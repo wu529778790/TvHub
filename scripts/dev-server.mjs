@@ -70,13 +70,19 @@ const assets = {
     try {
       const data = await readFile(filePath)
       return new Response(data, {
-        headers: { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' }
+        headers: {
+          'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+          'Cache-Control': 'no-store'
+        }
       })
     } catch {
       const data = await readFile(path.join(publicDir, 'index.html'))
       return new Response(data, {
         status: 200,
-        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store'
+        }
       })
     }
   }

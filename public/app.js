@@ -1643,11 +1643,14 @@ function mediaKind(url) {
 function showLoading() {
   const loading = document.getElementById('playerLoading')
   if (loading) loading.hidden = false
+  // 加载期间把 video/iframe 藏起来，否则浏览器原生的视频缓冲图标会和这里的转圈叠成两层
+  document.getElementById('playerShell')?.classList.add('is-loading')
 }
 
 function hideLoading() {
   const loading = document.getElementById('playerLoading')
   if (loading) loading.hidden = true
+  document.getElementById('playerShell')?.classList.remove('is-loading')
 }
 
 function setMessage(text) {

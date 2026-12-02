@@ -1550,6 +1550,11 @@ svg {
   display: none;
 }
 
+/* 加载中先不画 media，避免和浏览器原生的缓冲转圈叠在一起 */
+.player-shell.is-loading .player-media {
+  visibility: hidden;
+}
+
 .spinner {
   width: 30px;
   height: 30px;
