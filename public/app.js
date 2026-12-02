@@ -1270,7 +1270,7 @@ function updateDetailLoading(done, total, matched) {
 
 function detailMetaBits(group, meta) {
   const year = (group && group.year) || (meta && meta.year) || ''
-  const type = (group && group.type) || (meta && meta.type) || ''
+  const type = (meta && meta.type) || (group && group.type) || ''
   const area = (group && group.area) || (meta && meta.area) || ''
   const parts = []
   if (year) parts.push(`<span>${esc(year)}</span>`)
