@@ -1,4 +1,5 @@
 import { SOURCES, SOURCES_VERSION, publicSources } from './sources.js'
+import { loadDiscover } from './discover.js'
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
 const TIMEOUT_MS = 8000
@@ -7,6 +8,7 @@ const MAX_UPSTREAM_BYTES = 3 * 1024 * 1024
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const CACHE_SEARCH_TTL = 600
 const CACHE_DETAIL_TTL = 1800
+const CACHE_DISCOVER_TTL = 21600
 const CACHE_IMG_TTL = 604800
 
 class HttpError extends Error {
@@ -56,6 +58,8 @@ async function handleApi(request, env, ctx, url) {
       return handleDetail(request, env, ctx, url)
     case '/api/ping':
       return handlePing(request, env, url)
+    case '/api/discover':
+      return handleDiscover(request, env, ctx)
     case '/api/img':
       return handleImage(request, env, ctx, url)
     default:
@@ -123,6 +127,14 @@ async function handleDetail(request, env, ctx, url) {
   return json({ ok: true, ...value, cached }, 200, request, env)
 }
 
+async function handleDiscover(request, env, ctx) {
+  const provider = env && (env.TMDB_TOKEN || env.TMDB_API_KEY) ? 'tmdb' : 'douban'
+  const { value, cached } = await cachedJson(`discover/v2-${provider}`, CACHE_DISCOVER_TTL, () => loadDiscover(env), ctx, data => data.sections.length > 0)
+  return json({ ok: true, ...value, cached }, 200, request, env, {
+    'Cache-Control': 'public, max-age=600'
+  })
+}
+
 async function handlePing(request, env, url) {
   const source = resolveSource(url, env)
   const started = Date.now()
@@ -148,7 +160,7 @@ async function handleImage(request, env, ctx, url) {
   const target = normalizeRemoteUrl(raw)
   if (!target) throw new HttpError(400, '图片地址无效')
 
-  const referer = resolveImageReferer(url.searchParams.get('r'))
+  const referer = resolveImageReferer(url.searchParams.get('r')) || defaultImageReferer(target)
   const cacheKey = 'https://cache.yingxia.internal/img/' + cacheKeyOf(target, { referer })
   const cache = getCache()
 
@@ -168,6 +180,17 @@ async function handleImage(request, env, ctx, url) {
     ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}))
   }
   return response
+}
+
+function defaultImageReferer(target) {
+  try {
+    const host = new URL(target).hostname.toLowerCase()
+    // 豆瓣图床校验 Referer，缺了会返回 418
+    if (host === 'doubanio.com' || host.endsWith('.doubanio.com')) return 'https://movie.douban.com/'
+  } catch {
+    return ''
+  }
+  return ''
 }
 
 async function fetchImage(target, referer) {
@@ -433,6 +456,7 @@ function isPrivateIpv6(host) {
 
 function resolveImageReferer(sourceId) {
   if (!sourceId) return ''
+  if (sourceId === 'douban') return 'https://movie.douban.com/'
   const source = SOURCES.find(item => item.id === sourceId)
   if (!source) return ''
   try {

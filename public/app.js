@@ -61,6 +61,7 @@ const state = {
   favorites: [],
   watch: [],
   history: [],
+  discoverHtml: '',
   player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0 }
 }
 
@@ -233,20 +234,13 @@ function renderHome() {
       </section>
     ` : ''}
 
-    <section class="section">
+    <section class="section" id="discoverSection">
       <div class="section-head">
-        <div><p class="kicker">编辑片单</p><h2>不知道看什么，从这些开始</h2></div>
-        <p class="section-note">点一张卡片，直接开搜</p>
+        <div><p class="kicker">发现</p><h2>这周大家在看什么</h2></div>
+        <p class="section-note" id="discoverNote">片单来自公开榜单，点一张直接找片源</p>
       </div>
-      <div class="curated-grid">
-        ${CURATED.map((item, index) => `
-          <button type="button" class="curated-card" data-q="${escAttr(item.q)}" style="--hue:${item.hue}">
-            <span class="curated-index">${String(index + 1).padStart(2, '0')}</span>
-            <span class="curated-title">${esc(item.title)}</span>
-            <span class="curated-meta">${esc(item.meta)}</span>
-            <span class="curated-go">搜索 ${ICONS.arrow}</span>
-          </button>
-        `).join('')}
+      <div class="discover-body" id="discoverBody">
+        ${skeletonShelves()}
       </div>
     </section>
 
@@ -305,6 +299,99 @@ function renderHome() {
   if (!hasSources && state.sourcesError) {
     setTimeout(() => showToast(state.sourcesError), 300)
   }
+
+  loadDiscover(document.getElementById('discoverBody'))
+}
+
+function skeletonShelves() {
+  return `
+    <div class="shelf shelf-skeleton">
+      <div class="shelf-head"><h3>正在取片单…</h3></div>
+      <div class="shelf-track">
+        ${Array.from({ length: 8 }, (_, index) => `<span class="skeleton-poster" style="animation-delay:${index * 70}ms"></span>`).join('')}
+      </div>
+    </div>
+  `
+}
+
+async function loadDiscover(container) {
+  if (!container) return
+
+  if (state.discoverHtml) {
+    container.innerHTML = state.discoverHtml
+    bindShelf(container)
+    return
+  }
+
+  try {
+    const response = await fetch('/api/discover', { headers: { Accept: 'application/json' } })
+    const data = await response.json()
+    if (!response.ok || !data || data.ok === false) throw new Error((data && data.error) || '榜单加载失败')
+    const sections = (data.sections || []).filter(section => section.items && section.items.length >= 3)
+    if (!sections.length) throw new Error('榜单为空')
+
+    state.discoverHtml = sections.map(shelfMarkup).join('')
+    if (!container.isConnected) return
+    container.innerHTML = state.discoverHtml
+    bindShelf(container)
+  } catch {
+    if (!container.isConnected) return
+    container.innerHTML = `<div class="curated-grid">${CURATED.map(curatedCard).join('')}</div>`
+    const note = document.getElementById('discoverNote')
+    if (note) note.textContent = '榜单暂时取不到，先看编辑片单'
+    container.querySelectorAll('[data-q]').forEach(button => {
+      button.addEventListener('click', () => goSearch(button.dataset.q))
+    })
+  }
+}
+
+function shelfMarkup(section) {
+  return `
+    <div class="shelf">
+      <div class="shelf-head">
+        <h3>${esc(section.title)}</h3>
+        <span>${esc(section.note || '')}</span>
+      </div>
+      <div class="shelf-track">
+        ${section.items.map(shelfCard).join('')}
+      </div>
+    </div>
+  `
+}
+
+function shelfCard(item, index) {
+  const cover = item.cover ? `/api/img?u=${encodeURIComponent(item.cover)}&r=douban` : ''
+  const meta = [item.year, item.area || item.genres].filter(Boolean).join(' · ')
+  const tag = item.episodes || (item.kind === 'tv' ? '剧集' : '电影')
+  return `
+    <button type="button" class="shelf-card" data-title="${escAttr(item.title)}" data-year="${escAttr(item.year || '')}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
+      <span class="shelf-poster">
+        <span class="shelf-fallback">${esc(firstChar(item.title))}</span>
+        ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        ${item.rate ? `<b class="shelf-rate">${item.rate.toFixed(1)}</b>` : ''}
+        <span class="shelf-tag">${esc(tag)}</span>
+      </span>
+      <span class="shelf-name">${esc(item.title)}</span>
+      <span class="shelf-meta">${esc(meta || '年份未知')}</span>
+    </button>
+  `
+}
+
+function bindShelf(container) {
+  container.querySelectorAll('.shelf-card').forEach(card => {
+    card.addEventListener('click', () => openTitle(card.dataset.title, card.dataset.year))
+  })
+}
+
+function curatedCard(item, index) {
+  return `
+    <button type="button" class="curated-card" data-q="${escAttr(item.q)}" style="--hue:${item.hue}">
+      <span class="curated-index">${String(index + 1).padStart(2, '0')}</span>
+      <span class="curated-title">${esc(item.title)}</span>
+      <span class="curated-meta">${esc(item.meta)}</span>
+      <span class="curated-go">搜索 ${ICONS.arrow}</span>
+    </button>
+  `
 }
 
 function continueCard(record, index) {
@@ -854,7 +941,7 @@ async function renderDetailRoute(title, year) {
     if (routeToken !== state.routeToken) return
 
     const groups = buildGroups(items, title)
-    const match = groups.find(group => titlesMatch(group.title, title) && (!year || !group.year || group.year === year)) || groups[0]
+    const match = pickDetailMatch(groups, title, year)
 
     if (!match) {
       renderNotFound(title)
@@ -866,6 +953,33 @@ async function renderDetailRoute(title, year) {
   }
 }
 
+function pickDetailMatch(groups, title, year) {
+  const targetYear = String(year || '').trim()
+  let best = null
+  let bestScore = 0
+  for (const group of groups) {
+    const score = titleScore(group.title, title)
+    if (!score) continue
+    const total = score + (targetYear && group.year === targetYear ? 0.5 : 0)
+    if (total > bestScore) {
+      best = group
+      bestScore = total
+    }
+  }
+  return best
+}
+
+function titleScore(candidate, query) {
+  const left = baseTitle(candidate)
+  const right = baseTitle(query)
+  if (!left || !right) return 0
+  if (left === right) return 3
+  if (left.startsWith(right)) return 2
+  if (left.includes(right)) return 1.5
+  if (right.includes(left)) return 1
+  return 0
+}
+
 function renderNotFound(title, detail) {
   setTitle('没有找到 ' + title)
   app.innerHTML = `
@@ -875,12 +989,14 @@ function renderNotFound(title, detail) {
         <h2>没找到《${esc(title)}》</h2>
         <p>${esc(detail || '可能片源里暂时没有这部，换个关键词或启用更多片源再试。')}</p>
         <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-small" id="notFoundSearch">搜索《${esc(title)}》</button>
           <button type="button" class="btn btn-small" id="notFoundBack">返回搜索</button>
           <a class="btn btn-small" href="#/sources">检查片源</a>
         </div>
       </div>
     </div>
   `
+  document.getElementById('notFoundSearch')?.addEventListener('click', () => goSearch(title))
   document.getElementById('notFoundBack')?.addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = '#/'))
 }
 

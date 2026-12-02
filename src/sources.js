@@ -2,7 +2,7 @@
 // 只要接口支持 ?ac=detail&wd=关键词 与 ?ac=detail&ids=ID，就能加进来。
 // priority 越小越先请求，数字相同按数组顺序。
 
-export const SOURCES_VERSION = 1
+export const SOURCES_VERSION = 2
 
 export const SOURCES = [
   { id: 'bfzy', name: '暴风资源', url: 'https://bfzyapi.com/api.php/provide/vod/', priority: 1, enabled: true, note: 'm3u8 直连，速度稳定' },
@@ -18,7 +18,9 @@ export const SOURCES = [
   { id: 'hongniu', name: '红牛资源', url: 'https://www.hongniuzy2.com/api.php/provide/vod/', priority: 11, enabled: true, note: '网页线路为主' },
   { id: 'guangsu', name: '光速资源', url: 'https://api.guangsuapi.com/api.php/provide/vod/', priority: 12, enabled: true, note: '网页线路为主' },
   { id: 'ffzy', name: '非凡资源', url: 'http://ffzy5.tv/api.php/provide/vod/', priority: 13, enabled: true, note: '老牌采集站' },
-  { id: 'dytt', name: '电影天堂', url: 'http://caiji.dyttzyapi.com/api.php/provide/vod/', priority: 14, enabled: true, note: '老片资源多' }
+  { id: 'dytt', name: '电影天堂', url: 'http://caiji.dyttzyapi.com/api.php/provide/vod/', priority: 14, enabled: true, note: '老片资源多' },
+  { id: 'jinying', name: '金鹰资源', url: 'https://jinyingzy.com/api.php/provide/vod/', priority: 15, enabled: true, note: 'm3u8 直连，新片跟进快' },
+  { id: 'iqiyi', name: '爱奇艺资源', url: 'https://iqiyizyapi.com/api.php/provide/vod/', priority: 16, enabled: true, note: '片库偏少，带片头水印' }
 ]
 
 export function publicSources() {

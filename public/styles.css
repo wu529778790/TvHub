@@ -602,6 +602,166 @@ svg {
   transform: none;
 }
 
+/* ---------- discover shelves ---------- */
+
+.discover-body {
+  display: grid;
+  gap: 26px;
+}
+
+.shelf {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.shelf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shelf-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.shelf-head span {
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.shelf-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 132px;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scroll-snap-type: x proximity;
+}
+
+.shelf-track::-webkit-scrollbar {
+  height: 6px;
+}
+
+.shelf-card {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  scroll-snap-align: start;
+  animation: fade-up 0.4s ease both;
+}
+
+.shelf-poster {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.shelf-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shelf-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.22);
+  font-family: var(--serif);
+  font-size: 34px;
+}
+
+.shelf-card:hover .shelf-poster {
+  transform: translateY(-3px);
+  border-color: rgba(244, 193, 93, 0.45);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+}
+
+.shelf-card:focus-visible {
+  outline: none;
+}
+
+.shelf-card:focus-visible .shelf-poster {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(244, 193, 93, 0.35);
+}
+
+.shelf-rate {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(8, 9, 12, 0.72);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.shelf-tag {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  padding: 1px 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(8, 9, 12, 0.66);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-meta {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-skeleton .shelf-head h3 {
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.skeleton-poster {
+  display: block;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.05) 20%, rgba(255, 255, 255, 0.1) 40%, rgba(255, 255, 255, 0.05) 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
 /* ---------- how ---------- */
 
 .how-grid {
@@ -2050,6 +2210,19 @@ svg {
   .hero .lede {
     margin: 20px 0 28px;
     font-size: 14px;
+  }
+
+  .shelf-track {
+    grid-auto-columns: 108px;
+    gap: 10px;
+  }
+
+  .shelf-head h3 {
+    font-size: 15px;
+  }
+
+  .discover-body {
+    gap: 22px;
   }
 
   .search-large {

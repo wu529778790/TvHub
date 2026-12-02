@@ -17,13 +17,13 @@
 | 详情 | 搜索结果里已带播放地址 | 点开后再按 `ids` 拉详情，页面更轻 |
 | 换源 | 同一部片的不同来源散落在结果里 | 一次取多个源的线路，合并成线路列表，按 m3u8/https/集数排序 |
 | 播放失败 | 手动换源 | 自动换到下一线路，并尽量对齐同一集 |
-| 首页 | 豆瓣 Top 250 海报墙 | 编辑片单手写卡片 + 继续观看，不占包体 |
+| 首页 | 豆瓣 Top 250 海报墙 | 豆瓣公开榜单（热映/剧集/综艺/番剧）+ 继续观看，海报走代理不占包体 |
 | 弹幕 | 支持本地导入和在线匹配 | 暂未做，接口位置已留好 |
-| 片源 | 30 多个默认源 | 14 个实测可用的默认源，支持在页面里增删/排序/测速 |
+| 片源 | 30 多个默认源 | 16 个实测可搜索的默认源，支持在页面里增删/排序/测速 |
 
 ## 功能
 
-- 多源并发搜索：默认 14 个片源，6 路并发，结果渐进渲染。
+- 多源并发搜索：默认 16 个片源，6 路并发，结果渐进渲染。
 - 智能分组：片名归一化后按年份合并；同一片源的多条重复结果只保留信息最全的一条。
 - 筛选与排序：类型、年份、相关度 / 片源数 / 年份。
 - 多线路详情：点开一部片，同时向最多 8 个片源请求详情，合并线路并去重。
@@ -63,6 +63,7 @@ npm run deploy
 | --- | --- |
 | `ALLOWED_SOURCE_HOSTS` | 可选。允许自定义片源使用的域名，逗号分隔，例如 `api.example.com,api.example.org`。不填则不限制。内置片源不受影响。 |
 | `ALLOWED_ORIGIN` | 可选。允许跨域读取 API 的站点源，逗号分隔。默认只允许同源。 |
+| `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
 公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。
 
@@ -77,9 +78,34 @@ npm run deploy
 
 内置列表在 2026-12-02 实测可搜索、可拿详情、可播放。片源会失效，失效时在「片源」页关掉即可，或换一个新的。
 
+选源时踩过的坑，写下来省得重复试：
+
+- 大量标着「100% 可用」的接口（天涯、快车、丫丫、索尼、OK、牛牛、闪电、茅台）只开了列表，搜索返回「暂不支持搜索」或 `Current API forbids keyword search.`，做聚合搜索没用。
+- 卧龙、天空、黑木耳、豆瓣资源等域名返回的是 Cloudflare 跳转或广告页，不是 JSON。
+- 最大资源（`api.zuidapi.com`）忽略 `wd`，返回的是最新入库列表（体育赛程之类），不能当搜索源。
+- 量子（`cj.lziapi.com`）、优质（`api.yzzy-api.com`）、1080（`api.1080zyku.com`）、新浪（`api.xinlangapi.com`）搜索正常，但它们的播放 CDN 从本机访问持续 403/404，加进来只会多几条死线路，因此没有默认启用。
+
+社区里有几个值得定期看的清单，源失效时从这些地方捞新的：
+
+- [tongmaoa/LunaTV-config](https://github.com/tongmaoa/LunaTV-config) 的 `report.md`：每日探测 80 个 CMS 接口的可用率
+- [jiji262/awesome-tvbox](https://github.com/jiji262/awesome-tvbox)：TVBox 生态索引
+- [guoymwork/apple-cms-collector](https://github.com/guoymwork/apple-cms-collector)：批量搜索活跃采集站
+
+拿到新地址后，用 `GET {api}?ac=detail&wd=沙丘` 自测：能返回 JSON、`list` 里的片名确实包含关键词、`vod_play_url` 里有能打开（HTTP 200、内容是 `#EXTM3U`）的 m3u8，三条都满足再加进 `src/sources.js`。
+
 自定义片源也可以直接在页面里添加，存在 `localStorage`，不需要改代码。接口地址只接受 http/https，且路径需要看起来像采集接口（含 `api`/`vod`/`provide`，或以 `.php`、`/` 结尾）。
 
 新增内置源后，把 `src/sources.js` 里的 `SOURCES_VERSION` 加 1，老用户的本地配置才会合并新源。
+
+## 首页片单从哪来
+
+首页的「正在热映 / 热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, kind }`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
+
+电视盒子上的影视 App 常用 TMDB 做这件事（The Movie Database，`api.themoviedb.org/3/trending/movie/week`），数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。影匣选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
+
+想用 TMDB：申请 Key 后填进 `wrangler.toml` 的 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时首页五块改为「本周热门电影 / 热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
+
+榜单取不到时首页会自动退回内置的编辑片单（`public/app.js` 里的 `CURATED`），不会出现空白区。
 
 ## API
 
@@ -90,6 +116,7 @@ npm run deploy
 | `GET /api/search?url=https://.../api.php/provide/vod/&wd=庆余年` | 自定义源搜索 |
 | `GET /api/detail?source=bfzy&id=139284` | 单源详情，返回线路和分集 |
 | `GET /api/ping?source=bfzy` | 测速/探活 |
+| `GET /api/discover` | 首页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理 |
 
 所有接口都做了 8 秒上游超时、3MB 响应上限、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。
@@ -99,6 +126,7 @@ npm run deploy
 ```
 src/index.js          Worker：路由、聚合、归一化、缓存、安全校验
 src/sources.js        默认片源
+src/discover.js       首页片单（豆瓣公开榜单）
 public/index.html     页面骨架
 public/app.js         前端：路由、搜索、详情、播放器、片源管理
 public/styles.css     样式
