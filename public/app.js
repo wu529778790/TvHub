@@ -1354,7 +1354,15 @@ function lineScore(line) {
   else if (kind === 'mp4') score += 5
   score += Math.min(line.episodes.length, 100) / 100
   score += (100 - Math.min(line.priority || 99, 99)) / 100
+  // HTTPS 页面里 hls.js 拉 http 清单会被浏览器直接拦截，别让这类线路排在 https 网页线路前面
+  if (isInsecureLine(line)) score -= 12
   return score
+}
+
+function isInsecureLine(line) {
+  if (location.protocol !== 'https:') return false
+  const url = String((line.episodes[0] && line.episodes[0].url) || '')
+  return mediaKind(url) !== 'frame' && /^http:/i.test(url)
 }
 
 function applyResumePoint() {
@@ -1420,10 +1428,14 @@ function renderLineChips() {
   box.innerHTML = state.lines.map((line, index) => {
     const latency = lineLatencyState(line)
     const active = index === state.lineIndex
-    return `<button type="button" class="line-chip${active ? ' is-active' : ''}" data-line="${index}" role="radio" aria-checked="${active}" title="${escAttr(line.sourceName + ' · ' + line.lineName)}">
+    const insecure = isInsecureLine(line)
+    const title = line.sourceName + ' · ' + line.lineName +
+      (insecure ? '（http 线路，HTTPS 页面可能被浏览器拦截）' : '')
+    const detail = insecure ? '需 https' : latency.text
+    return `<button type="button" class="line-chip${active ? ' is-active' : ''}" data-line="${index}" role="radio" aria-checked="${active}" title="${escAttr(title)}">
       <i class="line-dot ${latency.tone}"></i>
       <b>${esc(shortSourceName(line.sourceName))}</b>
-      <span>${line.episodes.length}集 · ${latency.text}</span>
+      <span>${line.episodes.length}集 · ${esc(detail)}</span>
     </button>`
   }).join('')
 }
