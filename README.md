@@ -29,6 +29,8 @@
 - 观看进度：记录看到第几集、播放到哪一秒，首页「继续观看」可恢复。
 - 收藏：本地收藏片单，不需要账号。
 - 片源管理：启停、排序、测速、添加自定义采集接口、恢复默认。
+- 线路探测：服务端探测 m3u8/mp4 是否可达，线路选择器直接显示延迟或「测速失败」。
+- 移动端体验：底部标签栏、筛选条件横滑、选集正序/倒序、从详情返回保留搜索结果位置。
 - 图片代理：统一走 `/api/img`，带边缘缓存和大小限制，避免海报 403 与 http 混合内容。
 - 轻量部署：`npx wrangler deploy` 一条命令，使用 Workers Static Assets。
 
@@ -113,6 +115,7 @@ npm run deploy
 | `GET /api/search?url=https://.../api.php/provide/vod/&wd=庆余年` | 自定义源搜索 |
 | `GET /api/detail?source=bfzy&id=139284` | 单源详情，返回线路和分集 |
 | `GET /api/ping?source=bfzy` | 测速/探活 |
+| `GET /api/probe?u=<encodeURIComponent(播放地址)>` | 服务端探测 m3u8/mp4 是否可达（只接受视频地址，私有地址会拦截，成功结果缓存 2 分钟） |
 | `GET /api/discover` | 首页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理 |
 
@@ -138,6 +141,7 @@ wrangler.toml         Workers + Static Assets 配置
 - 片源都是第三方采集接口，可用性、画质、广告和内容都不受本项目控制；本站不存储、不转码任何影片。
 - 部分网页线路是 HTTP，HTTPS 页面里的 iframe 会被浏览器拦截；这类线路会排在直连 m3u8 后面。
 - 网页线路无法可靠判断播放失败，只能提示手动换源；直连 m3u8 的失败会自动换。
+- 线路测速是服务端单次探测，部分片源限制 Referer/UA 时会显示「测速失败」，不代表网页里一定播不了。
 - 搜索每个源只取第一页（最多 40 条），适合找片，不适合做全量索引。
 - 没有账号体系，换设备/清浏览器数据后收藏和进度会丢失。
 - 没有弹幕。需要的话可以接 [danmu_api](https://github.com/huangxd-/danmu_api)，播放器位置已经留出来了。

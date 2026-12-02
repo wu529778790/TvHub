@@ -8,6 +8,11 @@
   <meta name="description" content="影匣 · 一次搜索，比对全网影视片源线路。">
   <title>影匣 · 全网影视聚合搜索</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="影匣">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -50,6 +55,25 @@
       <p>收藏、观看记录与片源设置只保存在当前浏览器。</p>
     </div>
   </footer>
+
+  <nav class="tabbar" aria-label="底部导航">
+    <a href="#/" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      <span>发现</span>
+    </a>
+    <button type="button" id="tabSearch" data-tab="search">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>搜索</span>
+    </button>
+    <a href="#/library" data-tab="library">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      <span>我的</span>
+    </a>
+    <a href="#/sources" data-tab="sources">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="19" cy="17" r="2" stroke="currentColor" stroke-width="1.6"/></svg>
+      <span>片源</span>
+    </a>
+  </nav>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

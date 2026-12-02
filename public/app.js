@@ -48,6 +48,7 @@ const state = {
   visibleGroups: [],
   filters: { type: '', year: '' },
   sort: 'relevance',
+  episodeOrder: 'asc',
   pendingGroup: null,
   group: null,
   lines: [],
@@ -61,6 +62,8 @@ const state = {
   favorites: [],
   watch: [],
   history: [],
+  listScroll: 0,
+  listScrollHash: '',
   discoverHtml: '',
   player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0 }
 }
@@ -149,17 +152,44 @@ function route() {
   const view = parts[0] || 'home'
   const nav = view === 'library' ? 'library' : view === 'sources' ? 'sources' : 'home'
 
+  document.body.classList.toggle('is-detail', view === 'detail')
+
   document.querySelectorAll('.nav a').forEach(link => {
     link.classList.toggle('active', link.dataset.nav === nav)
   })
 
+  const tab = view === 'library' ? 'library' : view === 'sources' ? 'sources' : view === 'search' ? 'search' : 'home'
+  document.querySelectorAll('.tabbar [data-tab]').forEach(item => {
+    const active = item.dataset.tab === tab
+    item.classList.toggle('active', active)
+    if (active) item.setAttribute('aria-current', 'page')
+    else item.removeAttribute('aria-current')
+  })
+
   stopPlayer()
-  window.scrollTo(0, 0)
+
+  const canRestore = view === 'search' || view === 'library'
+  const restore = canRestore && state.listScrollHash === location.hash ? state.listScroll : null
+  if (restore == null) window.scrollTo({ top: 0, behavior: 'instant' })
 
   if (!parts.length) return renderHome()
-  if (view === 'search') return renderSearch(parts[1] || '')
+  if (view === 'search') {
+    const result = renderSearch(parts[1] || '')
+    if (restore != null) {
+      state.listScrollHash = ''
+      requestAnimationFrame(() => window.scrollTo({ top: restore, behavior: 'instant' }))
+    }
+    return result
+  }
   if (view === 'detail') return renderDetailRoute(parts[1] || '', new URLSearchParams(queryPart || '').get('year') || '')
-  if (view === 'library') return renderLibrary()
+  if (view === 'library') {
+    const result = renderLibrary()
+    if (restore != null) {
+      state.listScrollHash = ''
+      requestAnimationFrame(() => window.scrollTo({ top: restore, behavior: 'instant' }))
+    }
+    return result
+  }
   if (view === 'sources') return renderSources()
   return renderHome()
 }
@@ -172,14 +202,39 @@ function bindGlobal() {
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
 
+  const focusSearchInput = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    document.getElementById('homeKeyword')?.focus()
+  }
+
   const headerSearch = document.getElementById('headerSearch')
   if (headerSearch) {
     headerSearch.addEventListener('click', () => {
+      const current = document.getElementById('homeKeyword') || document.getElementById('searchKeyword')
+      if (current) {
+        current.focus()
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
       if (location.hash && location.hash !== '#/' && location.hash !== '#') {
         location.hash = '#/'
-        setTimeout(() => document.getElementById('homeKeyword')?.focus(), 80)
-      } else {
-        document.getElementById('homeKeyword')?.focus()
+        setTimeout(focusSearchInput, 80)
+      }
+    })
+  }
+
+  const tabSearch = document.getElementById('tabSearch')
+  if (tabSearch) {
+    tabSearch.addEventListener('click', () => {
+      const current = document.getElementById('homeKeyword') || document.getElementById('searchKeyword')
+      if (current) {
+        current.focus()
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      if (location.hash && location.hash !== '#/' && location.hash !== '#') {
+        location.hash = '#/'
+        setTimeout(focusSearchInput, 120)
       }
     })
   }
@@ -226,7 +281,10 @@ function renderHome() {
       <section class="section">
         <div class="section-head">
           <div><p class="kicker">继续观看</p><h2>上次看到这里</h2></div>
-          <p class="section-note">记录只存在这台设备</p>
+          <div class="section-tools">
+            <span class="section-note">记录只存在这台设备</span>
+            <button type="button" class="link-btn" id="clearWatch">清空</button>
+          </div>
         </div>
         <div class="continue-strip">
           ${watch.map((record, index) => continueCard(record, index)).join('')}
@@ -294,6 +352,15 @@ function renderHome() {
       persistWatch()
       renderHome()
     })
+  })
+
+  document.getElementById('clearWatch')?.addEventListener('click', () => {
+    if (!state.watch.length) return
+    if (!confirm('清空全部观看记录？')) return
+    state.watch = []
+    persistWatch()
+    renderHome()
+    showToast('已清空观看记录')
   })
 
   if (!hasSources && state.sourcesError) {
@@ -573,6 +640,8 @@ function paintSearch(immediate) {
 
 function renderAll() {
   state.groupsAll = buildGroups(state.search.items, state.search.keyword)
+  const keywordKey = baseTitle(state.search.keyword)
+  state.search.fuzzy = state.groupsAll.length > 0 && state.groupsAll.every(group => relevanceOf(group, keywordKey) >= 3)
   renderFilters()
   renderResults()
   renderSearchStatus()
@@ -608,7 +677,8 @@ function buildGroups(entries, keyword) {
   const keywordKey = baseTitle(keyword)
   const scored = groups.map(group => ({ group, relevance: relevanceOf(group, keywordKey) }))
   const precise = scored.filter(item => item.relevance < 3)
-  const list = precise.length ? precise : scored
+  const related = scored.filter(item => sharesKeyword(item.group.title, keyword))
+  const list = precise.length ? precise : related
 
   list.sort((a, b) => {
     if (a.relevance !== b.relevance) return a.relevance - b.relevance
@@ -669,6 +739,24 @@ function relevanceOf(group, keywordKey) {
   if (title.includes(keywordKey)) return 2
   if (String(group.title).toLowerCase().includes(keywordKey)) return 2
   return 3
+}
+
+// 没有精确结果时，至少要有片名片段重合，避免把完全无关的条目也摆上来。
+function sharesKeyword(title, keyword) {
+  const left = baseTitle(title)
+  const right = baseTitle(keyword)
+  if (!left || !right) return false
+  if (left.includes(right) || right.includes(left)) return true
+  if (right.length < 2) return false
+
+  const grams = new Set()
+  for (let index = 0; index + 2 <= right.length; index += 1) grams.add(right.slice(index, index + 2))
+
+  let hits = 0
+  for (let index = 0; index + 2 <= left.length; index += 1) {
+    if (grams.has(left.slice(index, index + 2))) hits += 1
+  }
+  return right.length <= 4 ? hits >= 1 : hits >= 2
 }
 
 function renderSearchStatus() {
@@ -753,21 +841,27 @@ function renderFilters() {
 
   bar.hidden = false
   bar.innerHTML = `
-    <div class="filter-group">
+    <div class="filter-row">
       <span class="filter-label">类型</span>
-      ${chipButton('type', '', '全部', state.filters.type === '')}
-      ${types.map(type => chipButton('type', type, type, state.filters.type === type)).join('')}
+      <div class="filter-scroll">
+        ${chipButton('type', '', '全部', state.filters.type === '')}
+        ${types.map(type => chipButton('type', type, type, state.filters.type === type)).join('')}
+      </div>
     </div>
-    <div class="filter-group">
+    <div class="filter-row">
       <span class="filter-label">年份</span>
-      ${chipButton('year', '', '全部', state.filters.year === '')}
-      ${years.map(year => chipButton('year', year, year, state.filters.year === year)).join('')}
-      <label class="filter-label" for="sortSelect">排序</label>
-      <select class="sort-select" id="sortSelect">
-        <option value="relevance"${state.sort === 'relevance' ? ' selected' : ''}>相关度</option>
-        <option value="sources"${state.sort === 'sources' ? ' selected' : ''}>片源数</option>
-        <option value="year"${state.sort === 'year' ? ' selected' : ''}>年份</option>
-      </select>
+      <div class="filter-scroll">
+        ${chipButton('year', '', '全部', state.filters.year === '')}
+        ${years.map(year => chipButton('year', year, year, state.filters.year === year)).join('')}
+      </div>
+      <label class="sort-wrap" for="sortSelect">
+        <span class="filter-label">排序</span>
+        <select class="sort-select" id="sortSelect">
+          <option value="relevance"${state.sort === 'relevance' ? ' selected' : ''}>相关度</option>
+          <option value="sources"${state.sort === 'sources' ? ' selected' : ''}>片源数</option>
+          <option value="year"${state.sort === 'year' ? ' selected' : ''}>年份</option>
+        </select>
+      </label>
     </div>
   `
 
@@ -875,7 +969,10 @@ function renderResults() {
     return
   }
 
-  grid.innerHTML = groups.map((group, index) => posterCard(group, index)).join('')
+  const fuzzyNote = state.search.fuzzy
+    ? '<div class="fuzzy-note"><b>没有精确匹配</b><span>下面是片名接近的结果，换个更短的关键词可能更准。</span></div>'
+    : ''
+  grid.innerHTML = fuzzyNote + groups.map((group, index) => posterCard(group, index)).join('')
 }
 
 function posterCard(group, index) {
@@ -901,7 +998,15 @@ function posterCard(group, index) {
   `
 }
 
+function rememberListScroll() {
+  if (location.hash.startsWith('#/search/') || location.hash === '#/library') {
+    state.listScroll = window.scrollY
+    state.listScrollHash = location.hash
+  }
+}
+
 function openGroup(group) {
+  rememberListScroll()
   state.pendingGroup = group
   const params = new URLSearchParams()
   if (group.year) params.set('year', group.year)
@@ -910,6 +1015,7 @@ function openGroup(group) {
 }
 
 function openTitle(title, year) {
+  rememberListScroll()
   const params = new URLSearchParams()
   if (year) params.set('year', year)
   const query = params.toString()
@@ -933,7 +1039,16 @@ async function renderDetailRoute(title, year) {
     return
   }
 
-  app.innerHTML = `<div class="loading-view"><span class="spinner"></span><p>正在重新找到《${esc(title)}》…</p></div>`
+  app.innerHTML = `
+    <div class="detail-loading">
+      <div class="detail-loading-hero">
+        <div class="detail-loading-poster"></div>
+        <div class="detail-loading-copy"><i></i><i></i><i></i></div>
+      </div>
+      <div class="detail-loading-player"></div>
+      <p class="detail-loading-text"><span class="spinner"></span>正在找到《${esc(title)}》…</p>
+    </div>
+  `
 
   try {
     const cached = state.search && state.search.finished && titlesMatch(state.search.keyword, title) ? state.search.items : null
@@ -1007,6 +1122,7 @@ function showDetail(group) {
   state.lineFailures = []
   state.lineIndex = 0
   state.episodeIndex = 0
+  state.episodeOrder = 'asc'
   state.lineToken += 1
 
   const year = group.year || '年份未知'
@@ -1015,6 +1131,8 @@ function showDetail(group) {
   const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
   const overlayNote = resume ? '从上次看到的位置继续' : '自动挑选可播的线路'
   const poster = posterSrc(group)
+  const sourceTags = group.sources.slice(0, 8)
+  const moreSources = group.sources.length - sourceTags.length
 
   app.innerHTML = `
     <section class="detail">
@@ -1035,6 +1153,14 @@ function showDetail(group) {
             <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
           </div>
         </div>
+        <div class="detail-side">
+          <p class="side-kicker">可用片源</p>
+          <div class="source-tags">
+            ${sourceTags.map(entry => `<span>${esc(shortSourceName(entry.source.name))}</span>`).join('')}
+            ${moreSources > 0 ? `<span>+${moreSources}</span>` : ''}
+          </div>
+          <p class="side-note">点「立即播放」会自动挑一条能播的线路；播放失败会按顺序换源。</p>
+        </div>
       </div>
 
       <div class="player-wrap">
@@ -1053,22 +1179,31 @@ function showDetail(group) {
         </div>
 
         <div class="player-bar">
-          <label for="lineSelect">线路</label>
-          <select class="line-select" id="lineSelect" disabled><option>正在获取线路…</option></select>
-          <button type="button" class="btn btn-small" id="retestBtn">测速</button>
-          <span class="line-status" id="lineStatus">正在向 ${group.sources.length} 个片源取播放地址…</span>
+          <div class="line-block">
+            <div class="line-meta">
+              <span class="line-label">线路</span>
+              <span class="line-status" id="lineStatus">正在向 ${group.sources.length} 个片源取播放地址…</span>
+            </div>
+            <div class="line-chips" id="lineChips" role="radiogroup" aria-label="播放线路">
+              <span class="line-empty">正在获取线路…</span>
+            </div>
+          </div>
           <div class="player-actions">
             <button type="button" class="btn btn-small" id="prevEp">上一集</button>
             <button type="button" class="btn btn-small" id="nextEp">下一集</button>
-            <a class="btn btn-small" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
+            <button type="button" class="btn btn-small btn-ghost" id="retestBtn">测速</button>
+            <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
           </div>
         </div>
       </div>
 
       <section class="episodes" id="episodeSection" hidden>
         <div class="ep-head">
-          <h2>选集</h2>
-          <p id="epMeta"></p>
+          <div class="ep-title">
+            <h2>选集</h2>
+            <p id="epMeta"></p>
+          </div>
+          <button type="button" class="btn btn-small btn-ghost" id="epOrder">倒序</button>
         </div>
         <div class="ep-grid" id="episodeGrid"></div>
       </section>
@@ -1112,14 +1247,22 @@ function showDetail(group) {
     }
   })
 
-  document.getElementById('lineSelect').addEventListener('change', event => {
-    selectLine(Number(event.target.value))
+  document.getElementById('lineChips').addEventListener('click', event => {
+    const chip = event.target.closest('[data-line]')
+    if (!chip) return
+    selectLine(Number(chip.dataset.line))
   })
   document.getElementById('retestBtn').addEventListener('click', () => {
     state.latency = {}
     refreshLineLabels()
     probeLines()
     showToast('重新测速中')
+  })
+  document.getElementById('epOrder').addEventListener('click', () => {
+    state.episodeOrder = state.episodeOrder === 'asc' ? 'desc' : 'asc'
+    const button = document.getElementById('epOrder')
+    if (button) button.textContent = state.episodeOrder === 'asc' ? '倒序' : '正序'
+    renderEpisodes()
   })
   document.getElementById('prevEp').addEventListener('click', prevEpisode)
   document.getElementById('nextEp').addEventListener('click', nextEpisode)
@@ -1167,11 +1310,8 @@ async function loadLines(group) {
   state.lineFailures = failures
 
   if (!state.lines.length) {
-    const select = document.getElementById('lineSelect')
-    if (select) {
-      select.innerHTML = '<option>没有可用线路</option>'
-      select.disabled = true
-    }
+    const chips = document.getElementById('lineChips')
+    if (chips) chips.innerHTML = '<span class="line-empty">没有可用线路</span>'
     const status = document.getElementById('lineStatus')
     if (status) status.textContent = '所有片源都没有返回可播放地址'
     setMessage('没有取到播放地址，返回换一部或稍后再试')
@@ -1179,10 +1319,6 @@ async function loadLines(group) {
     return
   }
 
-  const select = document.getElementById('lineSelect')
-  select.disabled = state.lines.length < 2
-  select.innerHTML = state.lines.map((line, index) => `<option value="${index}">${esc(lineLabel(line, index))}</option>`).join('')
-  select.value = '0'
   state.lineIndex = 0
   state.episodeIndex = 0
 
@@ -1190,6 +1326,7 @@ async function loadLines(group) {
   if (episodeSection) episodeSection.hidden = false
 
   applyResumePoint()
+  renderLineChips()
   renderEpisodes()
   updateOverlayLabel()
   renderAltSources(group)
@@ -1228,8 +1365,6 @@ function applyResumePoint() {
 
   state.lineIndex = lineIndex
   state.episodeIndex = Math.max(0, episodeIndex)
-  const select = document.getElementById('lineSelect')
-  if (select) select.value = String(lineIndex)
 }
 
 function updateOverlayLabel() {
@@ -1240,21 +1375,52 @@ function updateOverlayLabel() {
   if (note) note.textContent = record ? '从上次看到的位置继续' : '自动挑选可播的线路'
 }
 
-function lineLabel(line) {
+function shortSourceName(name) {
+  return String(name || '线路').replace(/资源$/, '') || '线路'
+}
+
+function lineLatency(line) {
   const url = line.episodes[0] && line.episodes[0].url
-  const latency = url && Object.prototype.hasOwnProperty.call(state.latency, url) ? state.latency[url] : undefined
-  let suffix = ''
-  if (typeof latency === 'number') suffix = ' · ' + latency + 'ms'
-  else if (latency === null) suffix = ' · 测速失败'
-  return `${line.sourceName} · ${line.lineName}（${line.episodes.length} 集）${suffix}`
+  if (!url) return undefined
+  return Object.prototype.hasOwnProperty.call(state.latency, url) ? state.latency[url] : undefined
+}
+
+function lineLatencyState(line) {
+  const latency = lineLatency(line)
+  if (latency === undefined) return { text: '未测速', tone: '' }
+  if (latency === null) return { text: '测速失败', tone: 'bad' }
+  const ms = Number(latency)
+  return { text: ms + 'ms', tone: ms < 900 ? 'ok' : ms < 2200 ? 'warn' : 'bad' }
+}
+
+function lineQualityLabel(name) {
+  const value = String(name || '').toLowerCase()
+  if (value.includes('m3u8')) return 'm3u8'
+  if (value.includes('mp4')) return 'mp4'
+  if (value.includes('yun')) return '网页'
+  return '线路'
+}
+
+function renderLineChips() {
+  const box = document.getElementById('lineChips')
+  if (!box) return
+  if (!state.lines.length) {
+    box.innerHTML = '<span class="line-empty">没有可用线路</span>'
+    return
+  }
+  box.innerHTML = state.lines.map((line, index) => {
+    const latency = lineLatencyState(line)
+    const active = index === state.lineIndex
+    return `<button type="button" class="line-chip${active ? ' is-active' : ''}" data-line="${index}" role="radio" aria-checked="${active}" title="${escAttr(line.sourceName + ' · ' + line.lineName)}">
+      <i class="line-dot ${latency.tone}"></i>
+      <b>${esc(shortSourceName(line.sourceName))}</b>
+      <span>${line.episodes.length}集 · ${latency.text}</span>
+    </button>`
+  }).join('')
 }
 
 function refreshLineLabels() {
-  const select = document.getElementById('lineSelect')
-  if (!select || !state.lines.length) return
-  state.lines.forEach((line, index) => {
-    if (select.options[index]) select.options[index].textContent = lineLabel(line, index)
-  })
+  renderLineChips()
 }
 
 async function probeLines() {
@@ -1273,30 +1439,13 @@ async function probeLines() {
   }))
 }
 
-function probeUrl(url) {
-  return new Promise(resolve => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      controller.abort()
-      resolve(null)
-    }, 4000)
-    const startedAt = performance.now()
-
-    fetch(url, {
-      method: 'HEAD',
-      mode: 'no-cors',
-      cache: 'no-store',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      signal: controller.signal
-    }).then(() => {
-      clearTimeout(timer)
-      resolve(Math.max(1, Math.round(performance.now() - startedAt)))
-    }).catch(() => {
-      clearTimeout(timer)
-      resolve(null)
-    })
-  })
+async function probeUrl(url) {
+  try {
+    const data = await getJSON('/api/probe?u=' + encodeURIComponent(url))
+    return data && data.reachable ? data.ms : null
+  } catch {
+    return null
+  }
 }
 
 function renderAltSources(group) {
@@ -1306,7 +1455,7 @@ function renderAltSources(group) {
   const lineCount = new Map()
   for (const line of state.lines) lineCount.set(line.sourceId, (lineCount.get(line.sourceId) || 0) + 1)
 
-  box.innerHTML = group.sources.map(entry => {
+  box.innerHTML = `<p class="alt-title">片源明细</p>` + group.sources.map(entry => {
     const count = lineCount.get(entry.source.id)
     const failed = state.lineFailures.find(item => item.entry.source.id === entry.source.id)
     return `
@@ -1324,20 +1473,32 @@ function renderEpisodes() {
   const line = state.lines[state.lineIndex]
   if (!grid || !line) return
 
-  grid.innerHTML = line.episodes.map((episode, index) => {
+  const indices = line.episodes.map((_, index) => index)
+  if (state.episodeOrder === 'desc') indices.reverse()
+
+  grid.innerHTML = indices.map(index => {
+    const episode = line.episodes[index]
     const number = episodeNumber(episode.name)
     const short = number != null ? String(number).padStart(2, '0') : episode.name
-    return `<button type="button" class="ep-btn${index === state.episodeIndex ? ' active' : ''}" data-ep="${index}" title="${escAttr(episode.name)}">${esc(short)}</button>`
+    const active = index === state.episodeIndex
+    return `<button type="button" class="ep-btn${active ? ' active' : ''}" data-ep="${index}"${active ? ' aria-current="true"' : ''} title="${escAttr(episode.name)}">${esc(short)}</button>`
   }).join('')
 
   grid.querySelectorAll('[data-ep]').forEach(button => {
     button.addEventListener('click', () => playEpisode(state.lineIndex, Number(button.dataset.ep), { scroll: true }))
   })
 
-  if (meta) meta.textContent = `${line.sourceName} · ${line.lineName} · 共 ${line.episodes.length} 集`
+  if (meta) meta.textContent = `${shortSourceName(line.sourceName)} · ${lineQualityLabel(line.lineName)} · 共 ${line.episodes.length} 集`
 
   const active = grid.querySelector('.ep-btn.active')
-  if (active) active.scrollIntoView({ block: 'nearest' })
+  if (active) {
+    // 只滚动选集容器，不用 scrollIntoView：后者会把整页一起带到选集区，
+    // 导致从搜索/榜单进详情时看不到标题和海报。
+    const gridRect = grid.getBoundingClientRect()
+    const activeRect = active.getBoundingClientRect()
+    if (activeRect.top < gridRect.top) grid.scrollTop -= gridRect.top - activeRect.top + 8
+    else if (activeRect.bottom > gridRect.bottom) grid.scrollTop += activeRect.bottom - gridRect.bottom + 8
+  }
 }
 
 function selectLine(index) {
@@ -1357,13 +1518,12 @@ function selectLine(index) {
 
   renderEpisodes()
   updateLineStatus()
+  renderLineChips()
 
   if (shouldPlay) {
     playEpisode(index, state.episodeIndex)
   } else {
     updateOverlayLabel()
-    const select = document.getElementById('lineSelect')
-    if (select) select.value = String(index)
   }
 }
 
@@ -1371,7 +1531,7 @@ function updateLineStatus() {
   const line = state.lines[state.lineIndex]
   const status = document.getElementById('lineStatus')
   if (!line || !status) return
-  status.textContent = `${line.sourceName} · ${line.lineName} · ${line.episodes.length} 集`
+  status.textContent = `${shortSourceName(line.sourceName)} · ${lineQualityLabel(line.lineName)} · ${line.episodes.length} 集`
 }
 
 function playInitial() {
@@ -1408,10 +1568,8 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   state.player.playing = false
   state.player.kind = mediaKind(episode.url)
 
-  const select = document.getElementById('lineSelect')
-  if (select) select.value = String(lineIndex)
-
   renderEpisodes()
+  renderLineChips()
   updateLineStatus()
   updateOverlayLabel()
 
@@ -2217,9 +2375,10 @@ function groupKey(group) {
 function baseTitle(name) {
   return String(name || '')
     .normalize('NFKC')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
     .toLowerCase()
     .replace(/[\[【(（](?:国语|粤语|英语|中字|中文字幕|双语|高清|超清|蓝光|4k|8k|2160p|1080p|720p|hd|bd|tc|ts|完整版|未删减|无删减)[\]】)）]/gi, '')
-    .replace(/[\s·・:：\-—_.,，。!！?？'"“”‘’、/\\|]/g, '')
+    .replace(/[\s·・:：\-—_.,，。!！?？'"“”‘’、/\\|$]/g, '')
     .replace(/(?:国语|粤语|英语|中字|中文字幕|双语|高清|超清|蓝光|完整版|未删减|无删减|4k|8k|2160p|1080p|720p|hd|bd)$/gi, '')
 }
 
