@@ -200,12 +200,14 @@ async function handlePing(request, env, url) {
 async function handleProbe(request, env, ctx, url) {
   const target = normalizeRemoteUrl(url.searchParams.get('u') || '')
   if (!target) throw new HttpError(400, '地址无效')
+  // 部分 CDN 校验 Referer，带上源站来源探测结果才更接近浏览器里的真实情况
+  const referer = resolveSourceReferer(url.searchParams.get('r'))
 
   const looksMedia = /\.(?:m3u8|mp4|webm|flv|mkv|m4v)(?:$|[?#])/i.test(target) ||
     /[?&](?:type|format)=m3u8/i.test(target)
   if (!looksMedia) throw new HttpError(400, '只支持视频地址探测')
 
-  const { value } = await cachedJson('probe/' + cacheKeyOf(target, {}), CACHE_PROBE_TTL, async () => {
+  const { value } = await cachedJson('probe/' + cacheKeyOf(target, { referer }), CACHE_PROBE_TTL, async () => {
     const started = Date.now()
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 5000)
@@ -217,7 +219,8 @@ async function handleProbe(request, env, ctx, url) {
         headers: {
           'User-Agent': UA,
           'Accept': '*/*',
-          'Range': 'bytes=0-1023'
+          'Range': 'bytes=0-1023',
+          ...(referer ? { 'Referer': referer } : {})
         },
         redirect: 'follow',
         signal: controller.signal
@@ -244,7 +247,7 @@ async function handleImage(request, env, ctx, url) {
   const target = normalizeRemoteUrl(raw)
   if (!target) throw new HttpError(400, '图片地址无效')
 
-  const referer = resolveImageReferer(url.searchParams.get('r')) || defaultImageReferer(target)
+  const referer = resolveSourceReferer(url.searchParams.get('r')) || defaultImageReferer(target)
   const cacheKey = 'https://cache.yingxia.internal/img/' + cacheKeyOf(target, { referer })
   const cache = getCache()
 
@@ -561,7 +564,7 @@ function isPrivateIpv6(host) {
   return false
 }
 
-function resolveImageReferer(sourceId) {
+function resolveSourceReferer(sourceId) {
   if (!sourceId) return ''
   if (sourceId === 'douban') return 'https://movie.douban.com/'
   const source = SOURCES.find(item => item.id === sourceId)

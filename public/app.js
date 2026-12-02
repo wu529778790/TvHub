@@ -1393,6 +1393,8 @@ function lineLatency(line) {
 }
 
 function lineLatencyState(line) {
+  // 网页线路不是媒体地址，服务端探测不了，也不该显示成「测速失败」
+  if (mediaKind(line.episodes[0] && line.episodes[0].url) === 'frame') return { text: '网页', tone: '' }
   const latency = lineLatency(line)
   if (latency === undefined) return { text: '未测速', tone: '' }
   if (latency === null) return { text: '测速失败', tone: 'bad' }
@@ -1432,23 +1434,29 @@ function refreshLineLabels() {
 
 async function probeLines() {
   const targets = []
+  const seen = new Set()
   for (const line of state.lines.slice(0, DETAIL_CONCURRENCY)) {
     const url = line.episodes[0] && line.episodes[0].url
-    if (!url) continue
+    if (!url || seen.has(url)) continue
+    seen.add(url)
+    // 网页线路交给 iframe，服务端只探测 m3u8/mp4
+    if (mediaKind(url) === 'frame') continue
     if (Object.prototype.hasOwnProperty.call(state.latency, url)) continue
-    targets.push(url)
+    targets.push({ url, sourceId: line.sourceId })
   }
   if (!targets.length) return
 
-  await Promise.all(targets.map(async url => {
-    state.latency[url] = await probeUrl(url)
+  await Promise.all(targets.map(async target => {
+    state.latency[target.url] = await probeUrl(target.url, target.sourceId)
     refreshLineLabels()
   }))
 }
 
-async function probeUrl(url) {
+async function probeUrl(url, sourceId) {
   try {
-    const data = await getJSON('/api/probe?u=' + encodeURIComponent(url))
+    const params = new URLSearchParams({ u: url })
+    if (sourceId) params.set('r', sourceId)
+    const data = await getJSON('/api/probe?' + params)
     return data && data.reachable ? data.ms : null
   } catch {
     return null
