@@ -77,9 +77,9 @@ init()
 
 async function init() {
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
-  state.favorites = readJSON(STORAGE.favorites, [])
-  state.watch = readJSON(STORAGE.watch, [])
-  state.history = readJSON(STORAGE.history, [])
+  state.favorites = readList(STORAGE.favorites, isRecord)
+  state.watch = readList(STORAGE.watch, isRecord)
+  state.history = readList(STORAGE.history, item => typeof item === 'string').slice(0, 8)
   bindGlobal()
   await loadSources()
   route()
@@ -2443,6 +2443,17 @@ function rememberKeyword(keyword) {
   if (!value) return
   state.history = [value, ...state.history.filter(item => item !== value)].slice(0, 8)
   writeJSON(STORAGE.history, state.history)
+}
+
+function isRecord(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+// localStorage 可能被旧版本或手动改成非数组，启动时先过滤，避免 .some/.slice 直接把页面带崩
+function readList(key, isValid) {
+  const value = readJSON(key, [])
+  if (!Array.isArray(value)) return []
+  return isValid ? value.filter(isValid) : value
 }
 
 function readJSON(key, fallback) {
