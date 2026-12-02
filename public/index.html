@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08090c">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="影匣 · 一次搜索，比对全网影视片源线路。">
+  <title>影匣 · 全网影视聚合搜索</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#/" aria-label="影匣首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="8" y="13" width="48" height="38" rx="8" stroke="currentColor" stroke-width="3.2"/>
+            <path d="M16 13v38M48 13v38" stroke="currentColor" stroke-width="3.2"/>
+            <path d="M16 21h7M16 30h7M16 39h7M16 47h7M41 21h7M41 30h7M41 39h7M41 47h7" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M28 24v16l13-8z" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-text"><strong>影匣</strong><small>YINGXIA</small></span>
+      </a>
+
+      <nav class="nav" aria-label="主导航">
+        <a href="#/" data-nav="home">发现</a>
+        <a href="#/library" data-nav="library">我的</a>
+        <a href="#/sources" data-nav="sources">片源</a>
+      </nav>
+
+      <button class="header-search" id="headerSearch" type="button" aria-label="搜索">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="app" class="wrap" aria-live="polite"></main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>影匣只做搜索聚合，不存储、不转码任何影片，播放内容由第三方片源提供。</p>
+      <p>收藏、观看记录与片源设置只保存在当前浏览器。</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="wrap noscript">影匣需要 JavaScript 才能搜索和播放，请开启后重试。</div>
+  </noscript>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

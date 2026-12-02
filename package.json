@@ -1,0 +1,15 @@
+{
+  "name": "yingxia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "影匣 · 全网影视聚合搜索",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:node": "node scripts/dev-server.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

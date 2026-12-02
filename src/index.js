@@ -1,0 +1,597 @@
+import { SOURCES, SOURCES_VERSION, publicSources } from './sources.js'
+
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
+const TIMEOUT_MS = 8000
+const TIMEOUT_IMG_MS = 10000
+const MAX_UPSTREAM_BYTES = 3 * 1024 * 1024
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+const CACHE_SEARCH_TTL = 600
+const CACHE_DETAIL_TTL = 1800
+const CACHE_IMG_TTL = 604800
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url)
+
+    if (url.pathname.startsWith('/api/')) {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: corsHeaders(request, env) })
+      }
+      try {
+        return await handleApi(request, env, ctx || {}, url)
+      } catch (error) {
+        if (error instanceof HttpError) {
+          return json({ ok: false, error: error.message }, error.status, request, env)
+        }
+        console.error('[yingxia] api error', url.pathname, error && error.message)
+        return json({ ok: false, error: '服务暂时不可用' }, 500, request, env)
+      }
+    }
+
+    if (env && env.ASSETS) {
+      return env.ASSETS.fetch(request)
+    }
+    return new Response('Not Found', { status: 404 })
+  }
+}
+
+async function handleApi(request, env, ctx, url) {
+  if (request.method !== 'GET') {
+    throw new HttpError(405, '只支持 GET 请求')
+  }
+
+  switch (url.pathname) {
+    case '/api/sources':
+      return handleSources(request, env)
+    case '/api/search':
+      return handleSearch(request, env, ctx, url)
+    case '/api/detail':
+      return handleDetail(request, env, ctx, url)
+    case '/api/ping':
+      return handlePing(request, env, url)
+    case '/api/img':
+      return handleImage(request, env, ctx, url)
+    default:
+      throw new HttpError(404, '接口不存在')
+  }
+}
+
+function handleSources(request, env) {
+  const headers = {
+    'Cache-Control': 'public, max-age=300',
+    ...corsHeaders(request, env)
+  }
+  return json({ ok: true, version: SOURCES_VERSION, sources: publicSources() }, 200, request, env, headers)
+}
+
+async function handleSearch(request, env, ctx, url) {
+  const source = resolveSource(url, env)
+  const keyword = cleanText(url.searchParams.get('wd'), 60)
+  if (!keyword) throw new HttpError(400, '请输入搜索关键词')
+  const page = clampInt(url.searchParams.get('page'), 1, 1, 20)
+
+  const cacheKey = `search/${cacheKeyOf(source, { wd: keyword, page })}`
+  const { value, cached } = await cachedJson(cacheKey, CACHE_SEARCH_TTL, async () => {
+    const raw = await fetchMac(source, { ac: 'detail', wd: keyword, pg: page }, TIMEOUT_MS)
+    const list = Array.isArray(raw.list) ? raw.list : []
+    const seen = new Set()
+    const items = []
+    for (const rawItem of list.slice(0, 40)) {
+      const item = normalizeListItem(rawItem)
+      if (!item || seen.has(item.id)) continue
+      seen.add(item.id)
+      items.push(item)
+    }
+    return {
+      source: { id: source.id, name: source.name },
+      keyword,
+      page,
+      total: Number(raw.total) || items.length,
+      items
+    }
+  }, ctx, value => value.items.length > 0)
+
+  return json({ ok: true, ...value, cached }, 200, request, env)
+}
+
+async function handleDetail(request, env, ctx, url) {
+  const source = resolveSource(url, env)
+  const id = cleanText(url.searchParams.get('id'), 40)
+  if (!id) throw new HttpError(400, '缺少影片 ID')
+
+  const cacheKey = `detail/${cacheKeyOf(source, { id })}`
+  const { value, cached } = await cachedJson(cacheKey, CACHE_DETAIL_TTL, async () => {
+    const raw = await fetchMac(source, { ac: 'detail', ids: id }, TIMEOUT_MS)
+    const list = Array.isArray(raw.list) ? raw.list : []
+    const first = list.find(item => item && String(item.vod_id) === String(id)) || list[0]
+    const item = normalizeListItem(first)
+    if (!item) throw new HttpError(404, '没有找到这部影片')
+    return {
+      source: { id: source.id, name: source.name },
+      item,
+      lines: parsePlayGroups(first)
+    }
+  }, ctx)
+
+  return json({ ok: true, ...value, cached }, 200, request, env)
+}
+
+async function handlePing(request, env, url) {
+  const source = resolveSource(url, env)
+  const started = Date.now()
+  try {
+    const raw = await fetchMac(source, { ac: 'detail', wd: '测试', pg: 1 }, 6000)
+    const list = Array.isArray(raw.list) ? raw.list : []
+    return json({
+      ok: true,
+      ms: Date.now() - started,
+      count: list.length
+    }, 200, request, env, corsHeaders(request, env))
+  } catch (error) {
+    return json({
+      ok: false,
+      ms: Date.now() - started,
+      error: error && error.message ? error.message : '连接失败'
+    }, 200, request, env, corsHeaders(request, env))
+  }
+}
+
+async function handleImage(request, env, ctx, url) {
+  const raw = url.searchParams.get('u') || ''
+  const target = normalizeRemoteUrl(raw)
+  if (!target) throw new HttpError(400, '图片地址无效')
+
+  const referer = resolveImageReferer(url.searchParams.get('r'))
+  const cacheKey = 'https://cache.yingxia.internal/img/' + cacheKeyOf(target, { referer })
+  const cache = getCache()
+
+  if (cache) {
+    const hit = await cache.match(cacheKey)
+    if (hit) {
+      const headers = new Headers(hit.headers)
+      headers.set('Cache-Control', `public, max-age=${CACHE_IMG_TTL}, immutable`)
+      headers.set('X-Content-Type-Options', 'nosniff')
+      for (const [key, value] of Object.entries(corsHeaders(request, env))) headers.set(key, value)
+      return new Response(hit.body, { status: 200, headers })
+    }
+  }
+
+  const response = await fetchImage(target, referer)
+  if (cache && ctx.waitUntil) {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}))
+  }
+  return response
+}
+
+async function fetchImage(target, referer) {
+  const tryFetch = async (withReferer) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_IMG_MS)
+    try {
+      return await fetch(target, {
+        headers: {
+          'User-Agent': UA,
+          'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          ...(withReferer && referer ? { 'Referer': referer } : {})
+        },
+        redirect: 'follow',
+        signal: controller.signal
+      })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  let response
+  try {
+    response = await tryFetch(true)
+    if (!response.ok) response = await tryFetch(false)
+  } catch {
+    throw new HttpError(504, '图片加载超时')
+  }
+
+  if (!response.ok) throw new HttpError(502, '图片源返回 ' + response.status)
+
+  const finalUrl = response.url || target
+  assertPublicUrl(finalUrl)
+
+  const contentType = String(response.headers.get('content-type') || '').toLowerCase()
+  const looksImage = contentType.startsWith('image/') ||
+    (contentType === 'application/octet-stream' && /\.(jpe?g|png|webp|gif|avif|bmp)(?:$|[?#])/i.test(finalUrl))
+  if (!looksImage) throw new HttpError(415, '该地址不是图片')
+
+  const body = await readBytesLimited(response, MAX_IMAGE_BYTES)
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': contentType.startsWith('image/') ? contentType : 'image/jpeg',
+      'Cache-Control': `public, max-age=${CACHE_IMG_TTL}, immutable`,
+      'X-Content-Type-Options': 'nosniff'
+    }
+  })
+}
+
+function resolveSource(url, env) {
+  const id = cleanText(url.searchParams.get('source'), 40)
+  if (id) {
+    const source = SOURCES.find(item => item.id === id)
+    if (!source) throw new HttpError(404, '片源不存在')
+    return source
+  }
+
+  const raw = url.searchParams.get('url') || ''
+  if (!raw) throw new HttpError(400, '缺少片源参数')
+
+  let parsed
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw new HttpError(400, '片源地址无效')
+  }
+  assertPublicUrl(parsed.toString())
+
+  const allowed = String((env && env.ALLOWED_SOURCE_HOSTS) || '')
+    .split(',')
+    .map(item => item.trim().toLowerCase())
+    .filter(Boolean)
+  if (allowed.length) {
+    const host = parsed.hostname.toLowerCase()
+    const pass = allowed.some(item => host === item || host.endsWith('.' + item))
+    if (!pass) throw new HttpError(403, '该域名不在允许列表中')
+  }
+
+  if (!looksLikeMacCms(parsed)) {
+    throw new HttpError(400, '仅支持苹果 CMS V10 采集接口地址')
+  }
+
+  return { id: 'custom', name: '自定义片源', url: parsed.toString(), priority: 99 }
+}
+
+function looksLikeMacCms(url) {
+  const path = url.pathname.toLowerCase()
+  return path.endsWith('.php') || path.endsWith('/') || /(?:api|vod|provide)/.test(path)
+}
+
+async function fetchMac(source, params, timeoutMs) {
+  const target = new URL(source.url)
+  for (const [key, value] of Object.entries(params)) {
+    target.searchParams.set(key, String(value))
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  let response
+  try {
+    response = await fetch(target.toString(), {
+      headers: {
+        'User-Agent': UA,
+        'Accept': 'application/json, text/plain, */*',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.6',
+        'Referer': target.origin + '/'
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+      cf: { cacheTtl: 180, cacheEverything: true }
+    })
+  } catch (error) {
+    if (error && error.name === 'AbortError') throw new HttpError(504, '片源响应超时')
+    throw new HttpError(502, '无法连接片源')
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (!response.ok) throw new HttpError(502, '片源返回 ' + response.status)
+
+  const text = await readTextLimited(response, MAX_UPSTREAM_BYTES)
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new HttpError(502, '片源数据格式异常')
+  }
+  if (!data || typeof data !== 'object') throw new HttpError(502, '片源数据格式异常')
+  return data
+}
+
+function normalizeListItem(raw) {
+  if (!raw || typeof raw !== 'object') return null
+
+  const id = cleanText(raw.vod_id != null ? raw.vod_id : raw.id, 40)
+  const name = stripTags(cleanText(raw.vod_name != null ? raw.vod_name : raw.name, 160))
+  if (!id || !name) return null
+
+  const fromNames = String(raw.vod_play_from || '').split('$$$').filter(Boolean)
+  const urlGroups = String(raw.vod_play_url || '').split('$$$').filter(Boolean)
+  let episodeCount = 0
+  for (const group of urlGroups) {
+    episodeCount += group.split('#').filter(Boolean).length
+  }
+
+  let year = cleanText(raw.vod_year, 8)
+  if (!/^\d{4}$/.test(year)) year = ''
+
+  return {
+    id,
+    name,
+    pic: normalizeRemoteUrl(raw.vod_pic) || '',
+    year,
+    area: stripTags(cleanText(raw.vod_area, 24)),
+    type: stripTags(cleanText(raw.type_name != null ? raw.type_name : raw.vod_class, 40)),
+    remarks: stripTags(cleanText(raw.vod_remarks, 60)),
+    score: Number(raw.vod_score) || 0,
+    lines: fromNames.length || urlGroups.length,
+    episodes: episodeCount
+  }
+}
+
+function parsePlayGroups(raw) {
+  if (!raw || typeof raw !== 'object') return []
+
+  const fromNames = String(raw.vod_play_from || '').split('$$$')
+  const urlGroups = String(raw.vod_play_url || '').split('$$$')
+  const groups = []
+
+  urlGroups.forEach((chunk, index) => {
+    if (!chunk) return
+    const episodes = []
+    chunk.split('#').forEach((segment, episodeIndex) => {
+      const separator = segment.indexOf('$')
+      let name = separator >= 0 ? segment.slice(0, separator) : ''
+      let link = separator >= 0 ? segment.slice(separator + 1) : ''
+      name = stripTags(cleanText(name, 60)) || '第' + (episodeIndex + 1) + '集'
+      link = normalizePlayUrl(link)
+      if (link) episodes.push({ name, url: link })
+    })
+    if (!episodes.length) return
+    groups.push({
+      name: cleanText(fromNames[index], 40) || '线路' + (index + 1),
+      episodes
+    })
+  })
+
+  return groups
+}
+
+function normalizePlayUrl(raw) {
+  let value = String(raw || '').trim()
+  if (!value) return ''
+  if (value.startsWith('//')) value = 'https:' + value
+  if (!/^https?:\/\//i.test(value)) return ''
+  return value.slice(0, 1000)
+}
+
+function normalizeRemoteUrl(raw) {
+  let value = String(raw || '').trim()
+  if (!value) return ''
+  if (value.startsWith('//')) value = 'https:' + value
+  if (!/^https?:\/\//i.test(value)) return ''
+  try {
+    const parsed = new URL(value)
+    assertPublicUrl(parsed.toString())
+    return parsed.toString().slice(0, 800)
+  } catch {
+    return ''
+  }
+}
+
+function assertPublicUrl(raw) {
+  let parsed
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw new HttpError(400, '地址无效')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new HttpError(400, '只支持 http/https 地址')
+  }
+  if (parsed.username || parsed.password) throw new HttpError(400, '地址不允许携带账号信息')
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (!host) throw new HttpError(400, '地址无效')
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new HttpError(403, '该地址不允许访问')
+  }
+
+  if (isPrivateIpv4(host) || isPrivateIpv6(host)) {
+    throw new HttpError(403, '该地址不允许访问')
+  }
+
+  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) {
+    throw new HttpError(403, '该地址不允许访问')
+  }
+}
+
+function isPrivateIpv4(host) {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return false
+  const parts = host.split('.').map(Number)
+  if (parts.some(part => part < 0 || part > 255)) return true
+  const [a, b] = parts
+  if (a === 0 || a === 10 || a === 127) return true
+  if (a === 169 && b === 254) return true
+  if (a === 172 && b >= 16 && b <= 31) return true
+  if (a === 192 && b === 168) return true
+  if (a === 100 && b >= 64 && b <= 127) return true
+  if (a >= 224) return true
+  return false
+}
+
+function isPrivateIpv6(host) {
+  const value = host.toLowerCase()
+  if (!value.includes(':')) return false
+  if (value === '::1' || value === '::') return true
+  if (value.startsWith('fc') || value.startsWith('fd')) return true
+  if (value.startsWith('fe80')) return true
+  return false
+}
+
+function resolveImageReferer(sourceId) {
+  if (!sourceId) return ''
+  const source = SOURCES.find(item => item.id === sourceId)
+  if (!source) return ''
+  try {
+    return new URL(source.url).origin + '/'
+  } catch {
+    return ''
+  }
+}
+
+async function readTextLimited(response, maxBytes) {
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let total = 0
+  let text = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new HttpError(413, '片源返回内容过大')
+      }
+      text += decoder.decode(value, { stream: true })
+    }
+    text += decoder.decode()
+    return text
+  } finally {
+    reader.releaseLock?.()
+  }
+}
+
+async function readBytesLimited(response, maxBytes) {
+  if (!response.body) return new Uint8Array()
+  const reader = response.body.getReader()
+  const chunks = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new HttpError(413, '图片过大')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock?.()
+  }
+  const buffer = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return buffer
+}
+
+function getCache() {
+  try {
+    return typeof caches !== 'undefined' && caches.default ? caches.default : null
+  } catch {
+    return null
+  }
+}
+
+async function cachedJson(key, ttl, loader, ctx, shouldCache) {
+  const cacheKey = 'https://cache.yingxia.internal/' + key
+  const cache = getCache()
+  if (cache) {
+    const hit = await cache.match(cacheKey)
+    if (hit) {
+      try {
+        return { value: await hit.json(), cached: true }
+      } catch {
+        // 缓存损坏时回源
+      }
+    }
+  }
+
+  const value = await loader()
+  if (cache && (!shouldCache || shouldCache(value))) {
+    const response = new Response(JSON.stringify(value), {
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=' + ttl
+      }
+    })
+    const put = cache.put(cacheKey, response).catch(() => {})
+    if (ctx && ctx.waitUntil) ctx.waitUntil(put)
+    else await put
+  }
+  return { value, cached: false }
+}
+
+function hashKey(input) {
+  let h1 = 0x811c9dc5
+  let h2 = 5381
+  for (let index = 0; index < input.length; index += 1) {
+    const code = input.charCodeAt(index)
+    h1 ^= code
+    h1 = Math.imul(h1, 16777619)
+    h2 = (Math.imul(h2, 33) + code) | 0
+  }
+  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36)
+}
+
+function cacheKeyOf(source, params) {
+  const sourcePart = typeof source === 'string' ? source : (source && source.url) || ''
+  const raw = JSON.stringify([sourcePart, params])
+  return raw.length.toString(36) + '-' + hashKey(raw)
+}
+
+function clampInt(value, fallback, min, max) {
+  const number = Number.parseInt(value, 10)
+  if (!Number.isFinite(number)) return fallback
+  return Math.min(max, Math.max(min, number))
+}
+
+function cleanText(value, maxLength) {
+  if (value == null) return ''
+  return String(value)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength)
+}
+
+function stripTags(value) {
+  return String(value || '').replace(/<[^>]*>/g, '').trim()
+}
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get('Origin')
+  if (!origin) return {}
+  const self = new URL(request.url).origin
+  const allowed = String((env && env.ALLOWED_ORIGIN) || '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+  if (origin !== self && !allowed.includes(origin)) return {}
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin'
+  }
+}
+
+function json(data, status, request, env, extraHeaders) {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...(request ? corsHeaders(request, env) : {}),
+    ...(extraHeaders || {})
+  }
+  return new Response(JSON.stringify(data), { status: status || 200, headers })
+}

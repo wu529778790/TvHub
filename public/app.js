@@ -1,0 +1,2215 @@
+const STORAGE = {
+  sources: 'yingxia:sources:v1',
+  favorites: 'yingxia:favorites:v1',
+  watch: 'yingxia:watch:v1',
+  history: 'yingxia:history:v1'
+}
+
+const SEARCH_CONCURRENCY = 6
+const DETAIL_CONCURRENCY = 8
+
+const HOT_KEYWORDS = ['庆余年', '流浪地球', '繁花', '沙丘', '周处除三害', '三体']
+
+const CURATED = [
+  { q: '星际穿越', title: '星际穿越', meta: '2014 · 科幻', hue: 32 },
+  { q: '沙丘2', title: '沙丘 2', meta: '2024 · 科幻', hue: 18 },
+  { q: '流浪地球2', title: '流浪地球 2', meta: '2023 · 科幻', hue: 204 },
+  { q: '霸王别姬', title: '霸王别姬', meta: '1993 · 剧情', hue: 348 },
+  { q: '无间道', title: '无间道', meta: '2002 · 犯罪', hue: 258 },
+  { q: '让子弹飞', title: '让子弹飞', meta: '2010 · 喜剧', hue: 44 },
+  { q: '庆余年', title: '庆余年', meta: '2019 · 剧集', hue: 168 },
+  { q: '繁花', title: '繁花', meta: '2023 · 剧集', hue: 318 },
+  { q: '漫长的季节', title: '漫长的季节', meta: '2023 · 剧集', hue: 210 },
+  { q: '狂飙', title: '狂飙', meta: '2023 · 剧集', hue: 2 },
+  { q: '三体', title: '三体', meta: '2023 · 剧集', hue: 190 },
+  { q: '千与千寻', title: '千与千寻', meta: '2001 · 动画', hue: 284 },
+  { q: '蜘蛛侠：纵横宇宙', title: '蜘蛛侠：纵横宇宙', meta: '2023 · 动画', hue: 152 },
+  { q: '周处除三害', title: '周处除三害', meta: '2023 · 犯罪', hue: 22 },
+  { q: '看不见的客人', title: '看不见的客人', meta: '2016 · 悬疑', hue: 240 },
+  { q: '沉默的真相', title: '沉默的真相', meta: '2020 · 剧集', hue: 300 },
+  { q: '请回答1988', title: '请回答 1988', meta: '2015 · 剧集', hue: 92 },
+  { q: '老友记', title: '老友记', meta: '1994 · 剧集', hue: 334 }
+]
+
+const ICONS = {
+  search: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+}
+
+const state = {
+  sources: [],
+  sourcesVersion: 0,
+  sourcesError: '',
+  search: null,
+  searchToken: 0,
+  searchAbort: null,
+  groupsAll: [],
+  visibleGroups: [],
+  filters: { type: '', year: '' },
+  sort: 'relevance',
+  pendingGroup: null,
+  group: null,
+  lines: [],
+  lineFailures: [],
+  lineIndex: 0,
+  episodeIndex: 0,
+  latency: {},
+  lineToken: 0,
+  routeToken: 0,
+  detailToken: 0,
+  favorites: [],
+  watch: [],
+  history: [],
+  player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0 }
+}
+
+const app = document.getElementById('app')
+
+/* ---------------- boot ---------------- */
+
+init()
+
+async function init() {
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
+  state.favorites = readJSON(STORAGE.favorites, [])
+  state.watch = readJSON(STORAGE.watch, [])
+  state.history = readJSON(STORAGE.history, [])
+  bindGlobal()
+  await loadSources()
+  route()
+}
+
+async function loadSources() {
+  try {
+    const res = await fetch('/api/sources', { headers: { Accept: 'application/json' } })
+    const data = await res.json()
+    if (!res.ok || !data || data.ok === false) throw new Error((data && data.error) || '片源列表加载失败')
+    state.sourcesVersion = data.version || 1
+    const stored = readJSON(STORAGE.sources, null)
+    state.sources = mergeSources(stored, data.sources || [])
+    state.sourcesError = ''
+    persistSources()
+  } catch (error) {
+    state.sourcesError = error.message || '片源列表加载失败'
+    const stored = readJSON(STORAGE.sources, null)
+    state.sources = Array.isArray(stored && stored.list) ? stored.list : []
+  }
+}
+
+function mergeSources(stored, defaults) {
+  const storedList = Array.isArray(stored && stored.list) ? stored.list : []
+  if (stored && stored.version === state.sourcesVersion && storedList.length) {
+    return storedList.map(source => ({ ...source }))
+  }
+
+  const byId = new Map(storedList.map(source => [source.id, source]))
+  const byUrl = new Map(storedList.map(source => [normalizeUrl(source.url), source]))
+  const merged = defaults.map(defaultSource => {
+    const old = byId.get(defaultSource.id) || byUrl.get(normalizeUrl(defaultSource.url))
+    return {
+      ...defaultSource,
+      builtin: true,
+      enabled: old ? old.enabled !== false : defaultSource.enabled !== false,
+      priority: old && old.priority ? old.priority : defaultSource.priority
+    }
+  })
+
+  for (const old of storedList) {
+    if (!old.custom) continue
+    if (merged.some(item => normalizeUrl(item.url) === normalizeUrl(old.url))) continue
+    merged.push({ ...old, custom: true })
+  }
+  return merged
+}
+
+function persistSources() {
+  writeJSON(STORAGE.sources, {
+    version: state.sourcesVersion,
+    list: state.sources.map(source => ({
+      id: source.id,
+      name: source.name,
+      url: source.url,
+      priority: source.priority,
+      enabled: source.enabled !== false,
+      note: source.note || '',
+      custom: !!source.custom,
+      builtin: !!source.builtin
+    }))
+  })
+}
+
+/* ---------------- routing ---------------- */
+
+function route() {
+  const raw = location.hash.replace(/^#/, '') || '/'
+  const [pathPart, queryPart] = raw.split('?')
+  const parts = pathPart.split('/').filter(Boolean).map(safeDecode)
+  const view = parts[0] || 'home'
+  const nav = view === 'library' ? 'library' : view === 'sources' ? 'sources' : 'home'
+
+  document.querySelectorAll('.nav a').forEach(link => {
+    link.classList.toggle('active', link.dataset.nav === nav)
+  })
+
+  stopPlayer()
+  window.scrollTo(0, 0)
+
+  if (!parts.length) return renderHome()
+  if (view === 'search') return renderSearch(parts[1] || '')
+  if (view === 'detail') return renderDetailRoute(parts[1] || '', new URLSearchParams(queryPart || '').get('year') || '')
+  if (view === 'library') return renderLibrary()
+  if (view === 'sources') return renderSources()
+  return renderHome()
+}
+
+function bindGlobal() {
+  window.addEventListener('hashchange', route)
+
+  const header = document.querySelector('.site-header')
+  const onScroll = () => header && header.classList.toggle('is-scrolled', window.scrollY > 8)
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+
+  const headerSearch = document.getElementById('headerSearch')
+  if (headerSearch) {
+    headerSearch.addEventListener('click', () => {
+      if (location.hash && location.hash !== '#/' && location.hash !== '#') {
+        location.hash = '#/'
+        setTimeout(() => document.getElementById('homeKeyword')?.focus(), 80)
+      } else {
+        document.getElementById('homeKeyword')?.focus()
+      }
+    })
+  }
+
+  window.addEventListener('pagehide', flushProgress)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushProgress()
+  })
+}
+
+/* ---------------- home ---------------- */
+
+function renderHome() {
+  setTitle('')
+  const enabled = enabledSources()
+  const total = state.sources.length
+  const watch = state.watch.slice(0, 6)
+  const hot = [...new Set([...state.history.slice(0, 3), ...HOT_KEYWORDS])].slice(0, 6)
+  const hasSources = enabled.length > 0
+
+  app.innerHTML = `
+    <section class="hero">
+      <p class="eyebrow">全网影视 · 聚合搜索</p>
+      <h1>今晚，<em>看点什么</em>？</h1>
+      <p class="lede">一次搜索，翻遍 ${total || '多个'} 个片源。把线路、集数和速度摆在一起，挑能播的那条。</p>
+
+      <form class="search-large" id="homeSearch" role="search">
+        <span class="search-icon">${ICONS.search}</span>
+        <input id="homeKeyword" type="search" autocomplete="off" spellcheck="false" placeholder="片名、剧名，或演员" aria-label="搜索影视">
+        <button type="submit">搜索</button>
+      </form>
+
+      <div class="hot-row">
+        <span class="hot-label">大家都在搜</span>
+        ${hot.map(keyword => `<button type="button" class="chip" data-hot="${escAttr(keyword)}">${esc(keyword)}</button>`).join('')}
+      </div>
+
+      <p class="hero-stats">
+        ${hasSources ? `已启用 ${enabled.length} 个片源 · 无需注册 · 收藏保存在本地` : '还没有可用片源，去「片源」页启用或添加一个'}
+      </p>
+    </section>
+
+    ${watch.length ? `
+      <section class="section">
+        <div class="section-head">
+          <div><p class="kicker">继续观看</p><h2>上次看到这里</h2></div>
+          <p class="section-note">记录只存在这台设备</p>
+        </div>
+        <div class="continue-strip">
+          ${watch.map((record, index) => continueCard(record, index)).join('')}
+        </div>
+      </section>
+    ` : ''}
+
+    <section class="section">
+      <div class="section-head">
+        <div><p class="kicker">编辑片单</p><h2>不知道看什么，从这些开始</h2></div>
+        <p class="section-note">点一张卡片，直接开搜</p>
+      </div>
+      <div class="curated-grid">
+        ${CURATED.map((item, index) => `
+          <button type="button" class="curated-card" data-q="${escAttr(item.q)}" style="--hue:${item.hue}">
+            <span class="curated-index">${String(index + 1).padStart(2, '0')}</span>
+            <span class="curated-title">${esc(item.title)}</span>
+            <span class="curated-meta">${esc(item.meta)}</span>
+            <span class="curated-go">搜索 ${ICONS.arrow}</span>
+          </button>
+        `).join('')}
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="how-grid">
+        <div class="how-card">
+          <b>01 / SEARCH</b>
+          <h3>一次搜索，多源并发</h3>
+          <p>同时查询已启用的采集接口，结果按片名和年份合并，重复资源只留一张卡。</p>
+        </div>
+        <div class="how-card">
+          <b>02 / COMPARE</b>
+          <h3>线路摆在一起比</h3>
+          <p>同一个片子可能有十几条线路。优先直连 m3u8，播放失败自动换下一条。</p>
+        </div>
+        <div class="how-card">
+          <b>03 / RESUME</b>
+          <h3>进度留在浏览器</h3>
+          <p>不需要账号。收藏、看到第几集、播放到哪里，都只存在你的本机。</p>
+        </div>
+      </div>
+    </section>
+  `
+
+  const form = document.getElementById('homeSearch')
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    goSearch(document.getElementById('homeKeyword').value)
+  })
+
+  app.querySelectorAll('[data-hot]').forEach(button => {
+    button.addEventListener('click', () => goSearch(button.dataset.hot))
+  })
+
+  app.querySelectorAll('[data-q]').forEach(button => {
+    button.addEventListener('click', () => goSearch(button.dataset.q))
+  })
+
+  app.querySelectorAll('.continue-card').forEach(card => {
+    card.addEventListener('click', event => {
+      if (event.target.closest('.continue-remove')) return
+      const record = state.watch[Number(card.dataset.index)]
+      if (record) openTitle(record.title, record.year)
+    })
+  })
+
+  app.querySelectorAll('.continue-remove').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation()
+      state.watch.splice(Number(button.dataset.remove), 1)
+      persistWatch()
+      renderHome()
+    })
+  })
+
+  if (!hasSources && state.sourcesError) {
+    setTimeout(() => showToast(state.sourcesError), 300)
+  }
+}
+
+function continueCard(record, index) {
+  const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
+  return `
+    <div class="continue-card" data-index="${index}" role="button" tabindex="0">
+      <div class="continue-poster">
+        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        <span>${esc(firstChar(record.title))}</span>
+      </div>
+      <div class="continue-body">
+        <h3>${esc(record.title)}</h3>
+        <p>${esc(record.episodeName || '正片')}${record.sourceName ? ' · ' + esc(record.sourceName) : ''}</p>
+        <div class="progress"><i style="width:${percent}%"></i></div>
+        <p>${percent ? `已看 ${percent}%` : '还没开始'} · ${timeAgo(record.updatedAt)}</p>
+      </div>
+      <button class="continue-remove" type="button" data-remove="${index}" aria-label="移除记录">×</button>
+    </div>
+  `
+}
+
+function goSearch(keyword) {
+  const value = String(keyword || '').trim()
+  if (!value) {
+    showToast('先输入一个片名')
+    return
+  }
+  rememberKeyword(value)
+  const next = '#/search/' + encodeURIComponent(value)
+  if (location.hash === next) {
+    renderSearch(value, { force: true })
+  } else {
+    location.hash = next
+  }
+}
+
+/* ---------------- search ---------------- */
+
+function renderSearch(keyword, options = {}) {
+  const query = String(keyword || '').trim()
+  if (!query) {
+    location.hash = '#/'
+    return
+  }
+
+  const reuse = state.search && state.search.keyword === query && !options.force
+  if (!reuse) {
+    startSearch(query)
+  }
+  setTitle('搜索 ' + query)
+
+  app.innerHTML = `
+    <section class="search-view">
+      <form class="search-inline" id="searchForm" role="search">
+        ${ICONS.search}
+        <input id="searchKeyword" type="search" value="${escAttr(query)}" autocomplete="off" spellcheck="false" aria-label="搜索影视">
+        <button type="submit">搜索</button>
+      </form>
+
+      <div class="search-meta">
+        <p class="search-status" id="searchStatus"></p>
+        <div class="source-dots" id="sourceDots"></div>
+      </div>
+
+      <div class="search-tools" id="filterBar" hidden></div>
+      <div class="poster-grid" id="resultGrid" data-keyword="${escAttr(query)}"></div>
+      <details class="error-box" id="errorBox" hidden></details>
+    </section>
+  `
+
+  const form = document.getElementById('searchForm')
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    const value = document.getElementById('searchKeyword').value.trim()
+    if (!value) return
+    rememberKeyword(value)
+    if (baseTitle(value) === baseTitle(query)) {
+      renderSearch(value, { force: true })
+    } else {
+      location.hash = '#/search/' + encodeURIComponent(value)
+    }
+  })
+
+  const grid = document.getElementById('resultGrid')
+  grid.addEventListener('click', event => {
+    const favorite = event.target.closest('[data-fav]')
+    if (favorite) {
+      const group = state.visibleGroups[Number(favorite.dataset.fav)]
+      if (group) toggleFavorite(group)
+      return
+    }
+    const card = event.target.closest('[data-group]')
+    if (card) {
+      const group = state.visibleGroups[Number(card.dataset.group)]
+      if (group) openGroup(group)
+    }
+  })
+  grid.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    const card = event.target.closest('[data-group]')
+    if (!card) return
+    event.preventDefault()
+    const group = state.visibleGroups[Number(card.dataset.group)]
+    if (group) openGroup(group)
+  })
+
+  paintSearch(true)
+}
+
+function startSearch(keyword) {
+  if (state.searchAbort) state.searchAbort.abort()
+  const abort = new AbortController()
+  state.searchAbort = abort
+  const token = ++state.searchToken
+  const sources = enabledSources()
+
+  state.search = {
+    keyword,
+    items: [],
+    errors: [],
+    status: new Map(),
+    done: 0,
+    total: sources.length,
+    startedAt: Date.now(),
+    finished: sources.length === 0,
+    token
+  }
+
+  if (!sources.length) return
+
+  runPool(sources, SEARCH_CONCURRENCY, async source => {
+    if (token !== state.searchToken) return
+    try {
+      const data = await getJSON(searchPath(source, keyword), { signal: abort.signal })
+      if (token !== state.searchToken) return
+      for (const item of data.items || []) {
+        if (!item || !item.name) continue
+        state.search.items.push({ source, item })
+      }
+      state.search.status.set(source.id, (data.items || []).length ? 'ok' : 'empty')
+    } catch (error) {
+      if (error.name === 'AbortError' || token !== state.searchToken) return
+      state.search.status.set(source.id, 'error')
+      state.search.errors.push({ source, message: error.message || '请求失败' })
+    } finally {
+      if (token === state.searchToken) {
+        state.search.done += 1
+        paintSearch()
+      }
+    }
+  }).then(() => {
+    if (token !== state.searchToken) return
+    state.search.finished = true
+    state.search.elapsed = (Date.now() - state.search.startedAt) / 1000
+    paintSearch(true)
+  })
+}
+
+let paintFrame = 0
+
+function paintSearch(immediate) {
+  if (!state.search) return
+  const grid = document.getElementById('resultGrid')
+  if (!grid || grid.dataset.keyword !== state.search.keyword) return
+
+  if (immediate) {
+    if (paintFrame) cancelAnimationFrame(paintFrame)
+    paintFrame = 0
+    renderAll()
+    return
+  }
+
+  if (paintFrame) return
+  paintFrame = requestAnimationFrame(() => {
+    paintFrame = 0
+    renderAll()
+  })
+}
+
+function renderAll() {
+  state.groupsAll = buildGroups(state.search.items, state.search.keyword)
+  renderFilters()
+  renderResults()
+  renderSearchStatus()
+  renderDots()
+  renderErrors()
+}
+
+function buildGroups(entries, keyword) {
+  const byTitle = new Map()
+  for (const entry of entries) {
+    if (!entry || !entry.item) continue
+    const title = baseTitle(entry.item.name) || entry.item.name
+    if (!byTitle.has(title)) byTitle.set(title, [])
+    byTitle.get(title).push(entry)
+  }
+
+  const groups = []
+  for (const list of byTitle.values()) {
+    const years = [...new Set(list.map(entry => entry.item.year).filter(Boolean))]
+    const buckets = new Map()
+    for (const entry of list) {
+      const year = entry.item.year || (years.length === 1 ? years[0] : '')
+      const bucketKey = year || '?'
+      if (!buckets.has(bucketKey)) buckets.set(bucketKey, [])
+      buckets.get(bucketKey).push(entry)
+    }
+    for (const [bucketKey, bucket] of buckets) {
+      const group = makeGroup(bucket, bucketKey === '?' ? '' : bucketKey)
+      if (group) groups.push(group)
+    }
+  }
+
+  const keywordKey = baseTitle(keyword)
+  const scored = groups.map(group => ({ group, relevance: relevanceOf(group, keywordKey) }))
+  const precise = scored.filter(item => item.relevance < 3)
+  const list = precise.length ? precise : scored
+
+  list.sort((a, b) => {
+    if (a.relevance !== b.relevance) return a.relevance - b.relevance
+    if (b.group.sources.length !== a.group.sources.length) return b.group.sources.length - a.group.sources.length
+    return (b.group.year || '').localeCompare(a.group.year || '')
+  })
+
+  return list.map(item => item.group)
+}
+
+function makeGroup(entries, year) {
+  const bySource = new Map()
+  for (const entry of entries) {
+    const current = bySource.get(entry.source.id)
+    if (!current || betterItem(entry.item, current.item)) bySource.set(entry.source.id, entry)
+  }
+
+  const sources = [...bySource.values()]
+    .map(entry => ({ source: entry.source, item: entry.item }))
+    .sort((a, b) => (a.source.priority || 99) - (b.source.priority || 99))
+
+  if (!sources.length) return null
+
+  const primary = sources
+    .slice()
+    .sort((a, b) => (b.item.episodes || 0) - (a.item.episodes || 0) || (a.source.priority || 99) - (b.source.priority || 99))[0]
+
+  const posterEntry = sources.find(entry => entry.item.pic && /^https:/i.test(entry.item.pic)) || sources.find(entry => entry.item.pic)
+
+  const type = sources.map(entry => entry.item.type).find(Boolean) || ''
+  const area = sources.map(entry => entry.item.area).find(Boolean) || ''
+  const remarks = primary.item.remarks || sources.map(entry => entry.item.remarks).find(Boolean) || ''
+
+  return {
+    title: primary.item.name,
+    year: year || primary.item.year || '',
+    type,
+    area,
+    remarks,
+    poster: posterEntry ? posterEntry.item.pic : '',
+    sources,
+    primary
+  }
+}
+
+function betterItem(next, current) {
+  const nextEpisodes = next.episodes || 0
+  const currentEpisodes = current.episodes || 0
+  if (nextEpisodes !== currentEpisodes) return nextEpisodes > currentEpisodes
+  return (next.lines || 0) > (current.lines || 0)
+}
+
+function relevanceOf(group, keywordKey) {
+  if (!keywordKey) return 0
+  const title = baseTitle(group.title)
+  if (title === keywordKey) return 0
+  if (title.startsWith(keywordKey)) return 1
+  if (title.includes(keywordKey)) return 2
+  if (String(group.title).toLowerCase().includes(keywordKey)) return 2
+  return 3
+}
+
+function renderSearchStatus() {
+  const status = document.getElementById('searchStatus')
+  if (!status || !state.search) return
+
+  const total = state.search.total
+  const done = state.search.done
+  const count = state.groupsAll.length
+  const seconds = state.search.finished
+    ? ((state.search.elapsed || 0).toFixed(state.search.elapsed > 9 ? 0 : 1))
+    : ((Date.now() - state.search.startedAt) / 1000).toFixed(1)
+
+  if (!total) {
+    status.innerHTML = '没有启用的片源，去 <a href="#/sources" style="color:var(--accent)">片源管理</a> 打开几个'
+    return
+  }
+
+  if (state.search.finished) {
+    status.innerHTML = count
+      ? `找到 <strong>${count}</strong> 部 · ${done}/${total} 个片源 · ${seconds}s`
+      : `没有搜到《${esc(state.search.keyword)}》 · ${done}/${total} 个片源 · ${seconds}s`
+  } else {
+    status.innerHTML = `正在搜索 <strong>${done}/${total}</strong> 个片源 · 已找到 ${count} 部 · ${seconds}s`
+  }
+}
+
+function renderDots() {
+  const box = document.getElementById('sourceDots')
+  if (!box || !state.search) return
+  const sources = enabledSources()
+  box.innerHTML = sources.map(source => {
+    const status = state.search.status.get(source.id) || 'pending'
+    return `<span class="dot ${status}" title="${escAttr(source.name)}：${statusText(status)}"></span>`
+  }).join('')
+}
+
+function statusText(status) {
+  if (status === 'ok') return '有结果'
+  if (status === 'empty') return '无结果'
+  if (status === 'error') return '失败'
+  return '搜索中'
+}
+
+function renderErrors() {
+  const box = document.getElementById('errorBox')
+  if (!box || !state.search) return
+  if (!state.search.errors.length) {
+    box.hidden = true
+    return
+  }
+  box.hidden = false
+  box.innerHTML = `
+    <summary>${state.search.errors.length} 个片源没有响应</summary>
+    <ul>
+      ${state.search.errors.map(item => `<li>${esc(item.source.name)} <code>${esc(item.message)}</code></li>`).join('')}
+    </ul>
+  `
+}
+
+function renderFilters() {
+  const bar = document.getElementById('filterBar')
+  if (!bar) return
+
+  if (!state.groupsAll.length) {
+    bar.hidden = true
+    return
+  }
+
+  const typeCount = new Map()
+  const yearCount = new Map()
+  for (const group of state.groupsAll) {
+    for (const type of groupTypes(group)) typeCount.set(type, (typeCount.get(type) || 0) + 1)
+    if (group.year) yearCount.set(group.year, (yearCount.get(group.year) || 0) + 1)
+  }
+
+  const types = [...typeCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(entry => entry[0])
+  const years = [...yearCount.keys()].sort((a, b) => b.localeCompare(a)).slice(0, 10)
+
+  if (state.filters.type && !types.includes(state.filters.type)) state.filters.type = ''
+  if (state.filters.year && !years.includes(state.filters.year)) state.filters.year = ''
+
+  bar.hidden = false
+  bar.innerHTML = `
+    <div class="filter-group">
+      <span class="filter-label">类型</span>
+      ${chipButton('type', '', '全部', state.filters.type === '')}
+      ${types.map(type => chipButton('type', type, type, state.filters.type === type)).join('')}
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">年份</span>
+      ${chipButton('year', '', '全部', state.filters.year === '')}
+      ${years.map(year => chipButton('year', year, year, state.filters.year === year)).join('')}
+      <label class="filter-label" for="sortSelect">排序</label>
+      <select class="sort-select" id="sortSelect">
+        <option value="relevance"${state.sort === 'relevance' ? ' selected' : ''}>相关度</option>
+        <option value="sources"${state.sort === 'sources' ? ' selected' : ''}>片源数</option>
+        <option value="year"${state.sort === 'year' ? ' selected' : ''}>年份</option>
+      </select>
+    </div>
+  `
+
+  bar.querySelectorAll('[data-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      state.filters[button.dataset.filter] = button.dataset.value
+      renderFilters()
+      renderResults()
+    })
+  })
+
+  const sortSelect = document.getElementById('sortSelect')
+  if (sortSelect) {
+    sortSelect.addEventListener('change', () => {
+      state.sort = sortSelect.value
+      renderResults()
+    })
+  }
+}
+
+function chipButton(filter, value, label, active) {
+  return `<button type="button" class="filter-chip${active ? ' is-active' : ''}" data-filter="${filter}" data-value="${escAttr(value)}">${esc(label)}</button>`
+}
+
+function groupTypes(group) {
+  return String(group.type || '')
+    .split(/[,，/、\s]+/)
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+
+function renderResults() {
+  const grid = document.getElementById('resultGrid')
+  if (!grid || !state.search) return
+
+  if (!state.groupsAll.length && !state.search.finished) {
+    grid.innerHTML = Array.from({ length: 10 }, () => `
+      <div class="poster-card skeleton-card">
+        <div class="poster-frame"></div>
+        <div class="skeleton-line"></div>
+        <div class="skeleton-line short"></div>
+      </div>
+    `).join('')
+    return
+  }
+
+  let groups = state.groupsAll.slice()
+
+  if (state.filters.type) {
+    groups = groups.filter(group => groupTypes(group).includes(state.filters.type))
+  }
+  if (state.filters.year) {
+    groups = groups.filter(group => group.year === state.filters.year)
+  }
+
+  if (state.sort === 'sources') {
+    groups.sort((a, b) => b.sources.length - a.sources.length || (b.year || '').localeCompare(a.year || ''))
+  } else if (state.sort === 'year') {
+    groups.sort((a, b) => (b.year || '').localeCompare(a.year || '') || b.sources.length - a.sources.length)
+  }
+
+  state.visibleGroups = groups
+
+  if (!groups.length) {
+    if (!state.search.total) {
+      grid.innerHTML = `
+        <div class="empty" style="grid-column:1/-1">
+          <span class="big">源</span>
+          <h2>还没有启用片源</h2>
+          <p>先打开片源管理，启用几个采集接口，再回来搜索。</p>
+          <a class="btn btn-small" href="#/sources">去设置片源</a>
+        </div>
+      `
+      return
+    }
+
+    if (!state.groupsAll.length) {
+      grid.innerHTML = `
+        <div class="empty" style="grid-column:1/-1">
+          <span class="big">无</span>
+          <h2>没有搜到《${esc(state.search.keyword)}》</h2>
+          <p>换一个更短的关键词，或去「片源」页多开几个源再试。</p>
+          <a class="btn btn-small" href="#/sources">管理片源</a>
+        </div>
+      `
+      return
+    }
+
+    grid.innerHTML = `
+      <div class="empty" style="grid-column:1/-1">
+        <span class="big">空</span>
+        <h2>没有符合筛选的片子</h2>
+        <p>换个类型或年份，也可以清空筛选重新看。</p>
+        <button type="button" class="btn btn-small" id="resetFilters">清空筛选</button>
+      </div>
+    `
+    const reset = document.getElementById('resetFilters')
+    if (reset) {
+      reset.addEventListener('click', () => {
+        state.filters = { type: '', year: '' }
+        renderFilters()
+        renderResults()
+      })
+    }
+    return
+  }
+
+  grid.innerHTML = groups.map((group, index) => posterCard(group, index)).join('')
+}
+
+function posterCard(group, index) {
+  const image = posterSrc(group)
+  const favorite = isFavorite(groupKey(group))
+  const meta = [group.year, group.type, group.area].filter(Boolean).join(' · ')
+  return `
+    <article class="poster-card" data-group="${index}" tabindex="0" role="link" aria-label="打开 ${escAttr(group.title)}" style="animation-delay:${Math.min(index * 18, 220)}ms">
+      <div class="poster-frame">
+        <span class="poster-fallback">${esc(firstChar(group.title))}</span>
+        ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        <div class="poster-shade"></div>
+        <span class="badge">${group.sources.length} 源</span>
+        <span class="play-hint">${ICONS.play} 播放</span>
+        <button type="button" class="fav-btn${favorite ? ' is-on' : ''}" data-fav="${index}" aria-label="${favorite ? '取消收藏' : '收藏'}">${favorite ? '★' : '☆'}</button>
+      </div>
+      <div class="poster-info">
+        <h3 class="poster-title">${esc(group.title)}</h3>
+        <p class="poster-sub">${esc(meta || '年份未知')}</p>
+        <p class="poster-remarks">${esc(group.remarks || '')}</p>
+      </div>
+    </article>
+  `
+}
+
+function openGroup(group) {
+  state.pendingGroup = group
+  const params = new URLSearchParams()
+  if (group.year) params.set('year', group.year)
+  const query = params.toString()
+  location.hash = '#/detail/' + encodeURIComponent(group.title) + (query ? '?' + query : '')
+}
+
+function openTitle(title, year) {
+  const params = new URLSearchParams()
+  if (year) params.set('year', year)
+  const query = params.toString()
+  location.hash = '#/detail/' + encodeURIComponent(title) + (query ? '?' + query : '')
+}
+
+/* ---------------- detail ---------------- */
+
+async function renderDetailRoute(title, year) {
+  if (!title) {
+    location.hash = '#/'
+    return
+  }
+
+  const pending = state.pendingGroup
+  state.pendingGroup = null
+  const routeToken = ++state.routeToken
+
+  if (pending && titlesMatch(pending.title, title) && (!year || !pending.year || pending.year === year)) {
+    showDetail(pending)
+    return
+  }
+
+  app.innerHTML = `<div class="loading-view"><span class="spinner"></span><p>正在重新找到《${esc(title)}》…</p></div>`
+
+  try {
+    const cached = state.search && state.search.finished && titlesMatch(state.search.keyword, title) ? state.search.items : null
+    const items = cached || (await collectItems(title)).items
+    if (routeToken !== state.routeToken) return
+
+    const groups = buildGroups(items, title)
+    const match = groups.find(group => titlesMatch(group.title, title) && (!year || !group.year || group.year === year)) || groups[0]
+
+    if (!match) {
+      renderNotFound(title)
+      return
+    }
+    showDetail(match)
+  } catch (error) {
+    if (routeToken === state.routeToken) renderNotFound(title, error.message)
+  }
+}
+
+function renderNotFound(title, detail) {
+  setTitle('没有找到 ' + title)
+  app.innerHTML = `
+    <div class="search-view">
+      <div class="empty">
+        <span class="big">无</span>
+        <h2>没找到《${esc(title)}》</h2>
+        <p>${esc(detail || '可能片源里暂时没有这部，换个关键词或启用更多片源再试。')}</p>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-small" id="notFoundBack">返回搜索</button>
+          <a class="btn btn-small" href="#/sources">检查片源</a>
+        </div>
+      </div>
+    </div>
+  `
+  document.getElementById('notFoundBack')?.addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = '#/'))
+}
+
+function showDetail(group) {
+  setTitle(group.title)
+  state.group = group
+  state.lines = []
+  state.lineFailures = []
+  state.lineIndex = 0
+  state.episodeIndex = 0
+  state.lineToken += 1
+
+  const year = group.year || '年份未知'
+  const meta = [year, group.type, group.area].filter(Boolean)
+  const resume = findWatch(group)
+  const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
+  const overlayNote = resume ? '从上次看到的位置继续' : '自动挑选可播的线路'
+  const poster = posterSrc(group)
+
+  app.innerHTML = `
+    <section class="detail">
+      <button type="button" class="back-btn" id="detailBack">← 返回</button>
+
+      <div class="detail-hero"${poster ? ` style="--hero:url('${escAttr(poster)}')"` : ''}>
+        <div class="detail-poster">
+          ${poster ? `<img src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+          <span>${esc(firstChar(group.title))}</span>
+        </div>
+        <div class="detail-info">
+          <p class="kicker">${group.sources.length} 个片源 · 自动匹配线路</p>
+          <h1>${esc(group.title)}</h1>
+          <p class="detail-meta">${meta.map(item => `<span>${esc(item)}</span>`).join('')}</p>
+          ${group.remarks ? `<p class="detail-remarks">${esc(group.remarks)}</p>` : ''}
+          <div class="detail-actions">
+            <button type="button" class="btn btn-primary" id="detailPlay">${ICONS.play} 立即播放</button>
+            <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="player-wrap">
+        <div class="player-shell" id="playerShell">
+          <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" hidden></video>
+          <iframe id="mediaFrame" class="player-media player-frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer" title="视频播放器" hidden></iframe>
+          <div class="player-overlay${poster ? '' : ' is-hidden'}" id="playerOverlay">
+            <div class="overlay-inner">
+              <span class="play-big">${ICONS.play}</span>
+              <b id="overlayLabel">${esc(overlayLabel)}</b>
+              <small id="overlayNote">${esc(overlayNote)}</small>
+            </div>
+          </div>
+          <div class="player-message" id="playerMessage"></div>
+          <div class="player-loading" id="playerLoading" hidden><span class="spinner"></span></div>
+        </div>
+
+        <div class="player-bar">
+          <label for="lineSelect">线路</label>
+          <select class="line-select" id="lineSelect" disabled><option>正在获取线路…</option></select>
+          <button type="button" class="btn btn-small" id="retestBtn">测速</button>
+          <span class="line-status" id="lineStatus">正在向 ${group.sources.length} 个片源取播放地址…</span>
+          <div class="player-actions">
+            <button type="button" class="btn btn-small" id="prevEp">上一集</button>
+            <button type="button" class="btn btn-small" id="nextEp">下一集</button>
+            <a class="btn btn-small" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
+          </div>
+        </div>
+      </div>
+
+      <section class="episodes" id="episodeSection" hidden>
+        <div class="ep-head">
+          <h2>选集</h2>
+          <p id="epMeta"></p>
+        </div>
+        <div class="ep-grid" id="episodeGrid"></div>
+      </section>
+
+      <section class="alt-sources" id="altSources"></section>
+    </section>
+  `
+
+  const overlay = document.getElementById('playerOverlay')
+  overlay.style.backgroundImage = poster ? `url("${poster}")` : ''
+
+  document.getElementById('detailBack').addEventListener('click', () => {
+    if (history.length > 1) history.back()
+    else location.hash = '#/'
+  })
+
+  document.getElementById('detailPlay').addEventListener('click', playInitial)
+  overlay.addEventListener('click', playInitial)
+  document.getElementById('detailFav').addEventListener('click', () => toggleFavorite(group, true))
+
+  const video = document.getElementById('mediaVideo')
+  video.addEventListener('error', () => {
+    if (state.player.playing) failover('视频加载失败')
+  })
+  video.addEventListener('playing', () => {
+    hideLoading()
+    setMessage('')
+  })
+  video.addEventListener('timeupdate', onTimeUpdate)
+  video.addEventListener('pause', onTimeUpdate)
+  video.addEventListener('ended', () => {
+    markProgressDone()
+    nextEpisode()
+  })
+
+  const frame = document.getElementById('mediaFrame')
+  frame.addEventListener('load', () => {
+    if (state.player.playing && state.player.kind === 'frame' && frame.src !== 'about:blank') {
+      hideLoading()
+      setMessage('网页线路，若画面空白或卡住，请换一条线路')
+    }
+  })
+
+  document.getElementById('lineSelect').addEventListener('change', event => {
+    selectLine(Number(event.target.value))
+  })
+  document.getElementById('retestBtn').addEventListener('click', () => {
+    state.latency = {}
+    refreshLineLabels()
+    probeLines()
+    showToast('重新测速中')
+  })
+  document.getElementById('prevEp').addEventListener('click', prevEpisode)
+  document.getElementById('nextEp').addEventListener('click', nextEpisode)
+
+  loadLines(group)
+}
+
+async function loadLines(group) {
+  const token = ++state.lineToken
+  const entries = group.sources.slice(0, DETAIL_CONCURRENCY)
+  const results = await Promise.allSettled(entries.map(entry => getJSON(detailPath(entry))))
+  if (token !== state.lineToken) return
+
+  const lines = []
+  const failures = []
+
+  entries.forEach((entry, index) => {
+    const result = results[index]
+    if (result.status !== 'fulfilled') {
+      failures.push({ entry, message: result.reason && result.reason.message ? result.reason.message : '取不到播放地址' })
+      return
+    }
+    for (const line of result.value.lines || []) {
+      if (!line || !Array.isArray(line.episodes) || !line.episodes.length) continue
+      lines.push({
+        sourceId: entry.source.id,
+        sourceName: entry.source.name,
+        lineName: line.name || '线路',
+        episodes: line.episodes,
+        priority: entry.source.priority || 99
+      })
+    }
+  })
+
+  const seen = new Set()
+  state.lines = lines
+    .filter(line => {
+      const key = line.episodes[0].url + '|' + line.episodes.length
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .sort((a, b) => lineScore(b) - lineScore(a))
+
+  state.lineFailures = failures
+
+  if (!state.lines.length) {
+    const select = document.getElementById('lineSelect')
+    if (select) {
+      select.innerHTML = '<option>没有可用线路</option>'
+      select.disabled = true
+    }
+    const status = document.getElementById('lineStatus')
+    if (status) status.textContent = '所有片源都没有返回可播放地址'
+    setMessage('没有取到播放地址，返回换一部或稍后再试')
+    renderAltSources(group)
+    return
+  }
+
+  const select = document.getElementById('lineSelect')
+  select.disabled = state.lines.length < 2
+  select.innerHTML = state.lines.map((line, index) => `<option value="${index}">${esc(lineLabel(line, index))}</option>`).join('')
+  select.value = '0'
+  state.lineIndex = 0
+  state.episodeIndex = 0
+
+  const episodeSection = document.getElementById('episodeSection')
+  if (episodeSection) episodeSection.hidden = false
+
+  applyResumePoint()
+  renderEpisodes()
+  updateOverlayLabel()
+  renderAltSources(group)
+  probeLines()
+
+  const status = document.getElementById('lineStatus')
+  if (status) {
+    status.textContent = `${state.lines.length} 条线路 · 来自 ${new Set(state.lines.map(line => line.sourceId)).size} 个片源`
+  }
+}
+
+function lineScore(line) {
+  const url = String((line.episodes[0] && line.episodes[0].url) || '')
+  const kind = mediaKind(url)
+  let score = 0
+  if (/^https:/i.test(url)) score += 4
+  if (kind === 'm3u8') score += 6
+  else if (kind === 'mp4') score += 5
+  score += Math.min(line.episodes.length, 100) / 100
+  score += (100 - Math.min(line.priority || 99, 99)) / 100
+  return score
+}
+
+function applyResumePoint() {
+  const record = findWatch(state.group)
+  if (!record) return
+  let lineIndex = state.lines.findIndex(line => line.sourceId === record.sourceId && line.lineName === record.lineName)
+  if (lineIndex < 0) lineIndex = state.lines.findIndex(line => line.sourceId === record.sourceId)
+  if (lineIndex < 0) return
+
+  const episodes = state.lines[lineIndex].episodes
+  const number = episodeNumber(record.episodeName)
+  let episodeIndex = number != null ? episodes.findIndex(episode => episodeNumber(episode.name) === number) : -1
+  if (episodeIndex < 0) episodeIndex = episodes.findIndex(episode => episode.name === record.episodeName)
+  if (episodeIndex < 0) episodeIndex = Math.min(record.episodeIndex || 0, episodes.length - 1)
+
+  state.lineIndex = lineIndex
+  state.episodeIndex = Math.max(0, episodeIndex)
+  const select = document.getElementById('lineSelect')
+  if (select) select.value = String(lineIndex)
+}
+
+function updateOverlayLabel() {
+  const record = findWatch(state.group)
+  const label = document.getElementById('overlayLabel')
+  const note = document.getElementById('overlayNote')
+  if (label) label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
+  if (note) note.textContent = record ? '从上次看到的位置继续' : '自动挑选可播的线路'
+}
+
+function lineLabel(line) {
+  const url = line.episodes[0] && line.episodes[0].url
+  const latency = url && Object.prototype.hasOwnProperty.call(state.latency, url) ? state.latency[url] : undefined
+  let suffix = ''
+  if (typeof latency === 'number') suffix = ' · ' + latency + 'ms'
+  else if (latency === null) suffix = ' · 测速失败'
+  return `${line.sourceName} · ${line.lineName}（${line.episodes.length} 集）${suffix}`
+}
+
+function refreshLineLabels() {
+  const select = document.getElementById('lineSelect')
+  if (!select || !state.lines.length) return
+  state.lines.forEach((line, index) => {
+    if (select.options[index]) select.options[index].textContent = lineLabel(line, index)
+  })
+}
+
+async function probeLines() {
+  const targets = []
+  for (const line of state.lines.slice(0, DETAIL_CONCURRENCY)) {
+    const url = line.episodes[0] && line.episodes[0].url
+    if (!url) continue
+    if (Object.prototype.hasOwnProperty.call(state.latency, url)) continue
+    targets.push(url)
+  }
+  if (!targets.length) return
+
+  await Promise.all(targets.map(async url => {
+    state.latency[url] = await probeUrl(url)
+    refreshLineLabels()
+  }))
+}
+
+function probeUrl(url) {
+  return new Promise(resolve => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      controller.abort()
+      resolve(null)
+    }, 4000)
+    const startedAt = performance.now()
+
+    fetch(url, {
+      method: 'HEAD',
+      mode: 'no-cors',
+      cache: 'no-store',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal
+    }).then(() => {
+      clearTimeout(timer)
+      resolve(Math.max(1, Math.round(performance.now() - startedAt)))
+    }).catch(() => {
+      clearTimeout(timer)
+      resolve(null)
+    })
+  })
+}
+
+function renderAltSources(group) {
+  const box = document.getElementById('altSources')
+  if (!box) return
+
+  const lineCount = new Map()
+  for (const line of state.lines) lineCount.set(line.sourceId, (lineCount.get(line.sourceId) || 0) + 1)
+
+  box.innerHTML = group.sources.map(entry => {
+    const count = lineCount.get(entry.source.id)
+    const failed = state.lineFailures.find(item => item.entry.source.id === entry.source.id)
+    return `
+      <div class="alt-row${count ? '' : ' fail'}">
+        <strong>${esc(entry.source.name)}</strong>
+        <span>${count ? `${count} 条线路 · ${entry.item.episodes || 0} 集` : esc((failed && failed.message) || '未取到播放地址')}</span>
+      </div>
+    `
+  }).join('')
+}
+
+function renderEpisodes() {
+  const grid = document.getElementById('episodeGrid')
+  const meta = document.getElementById('epMeta')
+  const line = state.lines[state.lineIndex]
+  if (!grid || !line) return
+
+  grid.innerHTML = line.episodes.map((episode, index) => {
+    const number = episodeNumber(episode.name)
+    const short = number != null ? String(number).padStart(2, '0') : episode.name
+    return `<button type="button" class="ep-btn${index === state.episodeIndex ? ' active' : ''}" data-ep="${index}" title="${escAttr(episode.name)}">${esc(short)}</button>`
+  }).join('')
+
+  grid.querySelectorAll('[data-ep]').forEach(button => {
+    button.addEventListener('click', () => playEpisode(state.lineIndex, Number(button.dataset.ep), { scroll: true }))
+  })
+
+  if (meta) meta.textContent = `${line.sourceName} · ${line.lineName} · 共 ${line.episodes.length} 集`
+
+  const active = grid.querySelector('.ep-btn.active')
+  if (active) active.scrollIntoView({ block: 'nearest' })
+}
+
+function selectLine(index) {
+  if (!state.lines[index]) return
+  const wasPlaying = state.player.playing
+  const overlay = document.getElementById('playerOverlay')
+  const shouldPlay = wasPlaying || (overlay && overlay.classList.contains('is-hidden'))
+  const currentEpisode = state.lines[state.lineIndex] && state.lines[state.lineIndex].episodes[state.episodeIndex]
+  const number = episodeNumber(currentEpisode && currentEpisode.name)
+
+  state.lineIndex = index
+  let episodeIndex = number != null
+    ? state.lines[index].episodes.findIndex(episode => episodeNumber(episode.name) === number)
+    : state.episodeIndex
+  if (episodeIndex < 0) episodeIndex = Math.min(state.episodeIndex, state.lines[index].episodes.length - 1)
+  state.episodeIndex = Math.max(0, episodeIndex)
+
+  renderEpisodes()
+  updateLineStatus()
+
+  if (shouldPlay) {
+    playEpisode(index, state.episodeIndex)
+  } else {
+    updateOverlayLabel()
+    const select = document.getElementById('lineSelect')
+    if (select) select.value = String(index)
+  }
+}
+
+function updateLineStatus() {
+  const line = state.lines[state.lineIndex]
+  const status = document.getElementById('lineStatus')
+  if (!line || !status) return
+  status.textContent = `${line.sourceName} · ${line.lineName} · ${line.episodes.length} 集`
+}
+
+function playInitial() {
+  if (!state.lines.length) {
+    showToast('还没有可用线路，稍等一下')
+    return
+  }
+  const record = findWatch(state.group)
+  if (record) {
+    let lineIndex = state.lines.findIndex(line => line.sourceId === record.sourceId && line.lineName === record.lineName)
+    if (lineIndex < 0) lineIndex = state.lines.findIndex(line => line.sourceId === record.sourceId)
+    if (lineIndex >= 0) {
+      const number = episodeNumber(record.episodeName)
+      let episodeIndex = number != null ? state.lines[lineIndex].episodes.findIndex(episode => episodeNumber(episode.name) === number) : -1
+      if (episodeIndex < 0) episodeIndex = Math.min(record.episodeIndex || 0, state.lines[lineIndex].episodes.length - 1)
+      playEpisode(lineIndex, Math.max(0, episodeIndex), {
+        resumeTime: record.time || 0,
+        scroll: true
+      })
+      return
+    }
+  }
+  playEpisode(0, 0, { scroll: true })
+}
+
+function playEpisode(lineIndex, episodeIndex, options = {}) {
+  const line = state.lines[lineIndex]
+  const episode = line && line.episodes[episodeIndex]
+  if (!line || !episode) return
+
+  state.lineIndex = lineIndex
+  state.episodeIndex = episodeIndex
+  if (!options.keepTried) state.player.tried = new Set()
+  state.player.playing = false
+  state.player.kind = mediaKind(episode.url)
+
+  const select = document.getElementById('lineSelect')
+  if (select) select.value = String(lineIndex)
+
+  renderEpisodes()
+  updateLineStatus()
+  updateOverlayLabel()
+
+  const overlay = document.getElementById('playerOverlay')
+  if (overlay) overlay.classList.add('is-hidden')
+
+  const rawLink = document.getElementById('rawLink')
+  if (rawLink) {
+    rawLink.href = episode.url
+    rawLink.hidden = false
+  }
+
+  resetPlayerMedia()
+  showLoading()
+  setMessage('正在加载：' + episode.name)
+
+  saveWatch(episode)
+
+  if (options.scroll && state.player.kind !== 'frame') {
+    document.getElementById('playerShell')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
+  if (state.player.kind === 'frame') {
+    playFrame(episode.url, options)
+  } else {
+    playMedia(episode.url, options)
+  }
+}
+
+function resetPlayerMedia() {
+  state.player.token += 1
+  clearTimeout(state.player.timer)
+  if (state.player.hls) {
+    try { state.player.hls.destroy() } catch {}
+    state.player.hls = null
+  }
+  const video = document.getElementById('mediaVideo')
+  if (video) {
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+    video.hidden = true
+  }
+  const frame = document.getElementById('mediaFrame')
+  if (frame) {
+    frame.hidden = true
+    frame.src = 'about:blank'
+  }
+  hideLoading()
+}
+
+async function playMedia(url, options) {
+  const token = ++state.player.token
+  const video = document.getElementById('mediaVideo')
+  const frame = document.getElementById('mediaFrame')
+  if (!video) return
+
+  video.hidden = false
+  if (frame) frame.hidden = true
+
+  const resumeTime = Number(options.resumeTime) || 0
+  const applyResume = () => {
+    if (resumeTime > 5 && video.duration && resumeTime < video.duration - 8) {
+      try { video.currentTime = resumeTime } catch {}
+    }
+  }
+
+  state.player.playing = true
+  state.player.kind = state.player.kind || 'mp4'
+
+  if (state.player.kind === 'mp4' || video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url
+    video.addEventListener('loadedmetadata', applyResume, { once: true })
+    video.play().catch(() => setMessage('点击播放按钮开始'))
+    armPlaybackTimeout(token)
+    return
+  }
+
+  try {
+    const Hls = await loadHls()
+    if (token !== state.player.token) return
+    if (!Hls || !Hls.isSupported()) throw new Error('HLS 不支持')
+
+    const hls = new Hls({ enableWorker: true, lowLatencyMode: false })
+    state.player.hls = hls
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data || !data.fatal || token !== state.player.token) return
+      failover('直链播放失败')
+    })
+    hls.loadSource(url)
+    hls.attachMedia(video)
+    hls.once(Hls.Events.MANIFEST_PARSED, () => {
+      if (token !== state.player.token) return
+      video.addEventListener('loadedmetadata', applyResume, { once: true })
+      video.play().catch(() => setMessage('点击播放按钮开始'))
+    })
+    armPlaybackTimeout(token)
+  } catch {
+    if (token === state.player.token) failover('播放器加载失败')
+  }
+}
+
+function playFrame(url, options) {
+  const video = document.getElementById('mediaVideo')
+  const frame = document.getElementById('mediaFrame')
+  if (!frame) return
+
+  const token = ++state.player.token
+  if (video) video.hidden = true
+  frame.hidden = false
+  frame.src = url
+  state.player.playing = true
+  state.player.kind = 'frame'
+
+  clearTimeout(state.player.timer)
+  state.player.timer = setTimeout(() => {
+    if (token === state.player.token) hideLoading()
+  }, 1200)
+
+  showLoading()
+  setMessage('网页线路，若画面空白或卡住，请换一条线路')
+}
+
+function armPlaybackTimeout(token) {
+  clearTimeout(state.player.timer)
+  state.player.timer = setTimeout(() => {
+    if (token !== state.player.token || !state.player.playing) return
+    const video = document.getElementById('mediaVideo')
+    if (video && video.currentTime > 0) return
+    setMessage('线路加载较慢，可点「测速」或换一条线路')
+    hideLoading()
+  }, 15000)
+}
+
+function failover(reason) {
+  if (!state.player.playing) return
+  const line = state.lines[state.lineIndex]
+  const episode = line && line.episodes[state.episodeIndex]
+  const number = episodeNumber(episode && episode.name)
+  state.player.tried.add(state.lineIndex + ':' + state.episodeIndex)
+
+  for (let step = 1; step <= state.lines.length; step += 1) {
+    const nextLineIndex = (state.lineIndex + step) % state.lines.length
+    if (nextLineIndex === state.lineIndex) continue
+    const nextLine = state.lines[nextLineIndex]
+    let nextEpisodeIndex = number != null
+      ? nextLine.episodes.findIndex(item => episodeNumber(item.name) === number)
+      : -1
+    if (nextEpisodeIndex < 0) nextEpisodeIndex = Math.min(state.episodeIndex, nextLine.episodes.length - 1)
+    if (nextEpisodeIndex < 0) continue
+    if (state.player.tried.has(nextLineIndex + ':' + nextEpisodeIndex)) continue
+
+    showToast('这条线路不行，已切换到：' + nextLine.sourceName)
+    playEpisode(nextLineIndex, nextEpisodeIndex, { keepTried: true })
+    return
+  }
+
+  state.player.playing = false
+  hideLoading()
+  setMessage(reason + '，所有线路都试过了。可以稍后刷新再试。')
+}
+
+function nextEpisode() {
+  const line = state.lines[state.lineIndex]
+  if (!line) return
+  if (state.episodeIndex + 1 < line.episodes.length) {
+    playEpisode(state.lineIndex, state.episodeIndex + 1, { scroll: true })
+  } else {
+    showToast('已经是最后一集')
+  }
+}
+
+function prevEpisode() {
+  const line = state.lines[state.lineIndex]
+  if (!line) return
+  if (state.episodeIndex > 0) {
+    playEpisode(state.lineIndex, state.episodeIndex - 1, { scroll: true })
+  } else {
+    showToast('已经是第一集')
+  }
+}
+
+let hlsPromise = null
+
+function loadHls() {
+  if (window.Hls) return Promise.resolve(window.Hls)
+  if (hlsPromise) return hlsPromise
+
+  hlsPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = '/vendor/hls.light.min.js'
+
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new Error('HLS 加载超时'))
+    }, 9000)
+
+    const cleanup = () => {
+      clearTimeout(timer)
+      if (!window.Hls) script.remove()
+    }
+
+    script.onload = () => {
+      clearTimeout(timer)
+      if (window.Hls) resolve(window.Hls)
+      else reject(new Error('HLS 不可用'))
+    }
+    script.onerror = () => {
+      cleanup()
+      reject(new Error('HLS 加载失败'))
+    }
+    document.head.append(script)
+  }).catch(error => {
+    hlsPromise = null
+    throw error
+  })
+
+  return hlsPromise
+}
+
+function mediaKind(url) {
+  const value = String(url || '')
+  const path = value.split(/[?#]/)[0].toLowerCase()
+  if (/\.m3u8$/i.test(path) || /[?&](?:type|format)=m3u8/i.test(value)) return 'm3u8'
+  if (/\.(?:mp4|webm|m4v|ogv|mov)$/i.test(path)) return 'mp4'
+  return 'frame'
+}
+
+function showLoading() {
+  const loading = document.getElementById('playerLoading')
+  if (loading) loading.hidden = false
+}
+
+function hideLoading() {
+  const loading = document.getElementById('playerLoading')
+  if (loading) loading.hidden = true
+}
+
+function setMessage(text) {
+  const message = document.getElementById('playerMessage')
+  if (message) message.textContent = text || ''
+}
+
+function stopPlayer() {
+  state.player.playing = false
+  state.player.token += 1
+  clearTimeout(state.player.timer)
+  if (state.player.hls) {
+    try { state.player.hls.destroy() } catch {}
+    state.player.hls = null
+  }
+  const video = document.getElementById('mediaVideo')
+  if (video) {
+    try { video.pause() } catch {}
+    video.removeAttribute('src')
+    try { video.load() } catch {}
+  }
+  const frame = document.getElementById('mediaFrame')
+  if (frame) frame.src = 'about:blank'
+}
+
+/* ---------------- watch / favorites ---------------- */
+
+function findWatch(group) {
+  if (!group) return null
+  const key = groupKey(group)
+  return state.watch.find(record => record.key === key) || null
+}
+
+function saveWatch(episode) {
+  const group = state.group
+  const line = state.lines[state.lineIndex]
+  if (!group || !line || !episode) return
+
+  const key = groupKey(group)
+  const existing = state.watch.find(record => record.key === key)
+  const record = {
+    key,
+    title: group.title,
+    year: group.year,
+    poster: group.poster,
+    type: group.type,
+    remarks: group.remarks,
+    sourceId: line.sourceId,
+    sourceName: line.sourceName,
+    lineName: line.lineName,
+    episodeIndex: state.episodeIndex,
+    episodeName: episode.name,
+    time: existing && existing.episodeName === episode.name && existing.lineName === line.lineName ? existing.time || 0 : 0,
+    duration: existing && existing.episodeName === episode.name ? existing.duration || 0 : 0,
+    progress: existing && existing.episodeName === episode.name ? existing.progress || 0 : 0,
+    updatedAt: Date.now()
+  }
+
+  if (existing) {
+    Object.assign(existing, record)
+    state.watch = [existing, ...state.watch.filter(item => item.key !== key)]
+  } else {
+    state.watch.unshift(record)
+  }
+  state.watch = state.watch.slice(0, 30)
+  persistWatch()
+}
+
+function onTimeUpdate() {
+  const video = document.getElementById('mediaVideo')
+  const group = state.group
+  if (!video || !group || !state.player.playing) return
+  const now = Date.now()
+  if (now - (state.player.lastSave || 0) < 4000) return
+  state.player.lastSave = now
+
+  const record = findWatch(group)
+  if (!record) return
+  record.time = video.currentTime || 0
+  record.duration = video.duration || 0
+  record.progress = record.duration ? Math.min(1, record.time / record.duration) : 0
+  record.updatedAt = Date.now()
+  persistWatch()
+}
+
+function markProgressDone() {
+  const record = findWatch(state.group)
+  if (!record) return
+  record.progress = 1
+  record.time = record.duration || record.time || 0
+  record.updatedAt = Date.now()
+  persistWatch()
+}
+
+function flushProgress() {
+  const video = document.getElementById('mediaVideo')
+  const group = state.group
+  if (!video || !group || !video.currentTime) return
+  const record = findWatch(group)
+  if (!record) return
+  record.time = video.currentTime || 0
+  record.duration = video.duration || record.duration || 0
+  record.progress = record.duration ? Math.min(1, record.time / record.duration) : 0
+  record.updatedAt = Date.now()
+  persistWatch()
+}
+
+function persistWatch() {
+  writeJSON(STORAGE.watch, state.watch.slice(0, 30))
+}
+
+function isFavorite(key) {
+  return state.favorites.some(item => item.key === key)
+}
+
+function toggleFavorite(group, fromDetail) {
+  const key = groupKey(group)
+  const index = state.favorites.findIndex(item => item.key === key)
+
+  if (index >= 0) {
+    state.favorites.splice(index, 1)
+    showToast('已取消收藏')
+  } else {
+    state.favorites.unshift({
+      key,
+      title: group.title,
+      year: group.year,
+      poster: group.poster,
+      type: group.type,
+      remarks: group.remarks,
+      sourceId: group.sources[0] ? group.sources[0].source.id : '',
+      updatedAt: Date.now()
+    })
+    showToast('已加入收藏')
+  }
+  writeJSON(STORAGE.favorites, state.favorites)
+
+  if (fromDetail) {
+    const button = document.getElementById('detailFav')
+    if (button) {
+      const active = isFavorite(key)
+      button.classList.toggle('is-on', active)
+      button.textContent = active ? '★ 已收藏' : '☆ 收藏'
+    }
+  } else {
+    renderResults()
+  }
+}
+
+function renderLibrary() {
+  setTitle('我的片匣')
+  const watch = state.watch.slice()
+  const favorites = state.favorites.slice()
+
+  app.innerHTML = `
+    <section class="library">
+      <div class="page-head">
+        <h1>我的片匣</h1>
+        <p>收藏和进度只存在这台设备，换个浏览器就看不到了。</p>
+      </div>
+
+      <div class="lib-block">
+        <h2>继续观看</h2>
+        ${watch.length ? `<div class="lib-list">${watch.map((record, index) => watchRow(record, index)).join('')}</div>` : `
+          <div class="empty">
+            <p>还没有观看记录，去搜一部试试。</p>
+          </div>
+        `}
+      </div>
+
+      <div class="lib-block">
+        <h2>收藏片单</h2>
+        ${favorites.length ? `<div class="poster-grid" id="favoriteGrid">${favorites.map((record, index) => favoriteCard(record, index)).join('')}</div>` : `
+          <div class="empty">
+            <p>还没有收藏。搜索结果卡片左上角的星标就是收藏按钮。</p>
+          </div>
+        `}
+      </div>
+    </section>
+  `
+
+  app.querySelectorAll('.lib-row').forEach(row => {
+    row.addEventListener('click', event => {
+      if (event.target.closest('[data-remove-watch]')) return
+      const record = state.watch[Number(row.dataset.index)]
+      if (record) openTitle(record.title, record.year)
+    })
+  })
+
+  app.querySelectorAll('[data-remove-watch]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation()
+      state.watch.splice(Number(button.dataset.removeWatch), 1)
+      persistWatch()
+      renderLibrary()
+    })
+  })
+
+  const favoriteGrid = document.getElementById('favoriteGrid')
+  if (favoriteGrid) {
+    favoriteGrid.addEventListener('click', event => {
+      const remove = event.target.closest('[data-remove-fav]')
+      if (remove) {
+        state.favorites.splice(Number(remove.dataset.removeFav), 1)
+        writeJSON(STORAGE.favorites, state.favorites)
+        renderLibrary()
+        return
+      }
+      const card = event.target.closest('[data-title]')
+      if (card) openTitle(card.dataset.title, card.dataset.year)
+    })
+  }
+}
+
+function watchRow(record, index) {
+  const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
+  return `
+    <div class="lib-row" data-index="${index}" role="button" tabindex="0">
+      <div class="lib-thumb">
+        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        <span>${esc(firstChar(record.title))}</span>
+      </div>
+      <div class="lib-main">
+        <h3>${esc(record.title)}</h3>
+        <p>${esc(record.episodeName || '正片')} · ${percent ? percent + '%' : '未开始'} · ${timeAgo(record.updatedAt)}</p>
+      </div>
+      <div class="lib-actions">
+        <button type="button" class="icon-btn" data-remove-watch="${index}" aria-label="移除记录">×</button>
+      </div>
+    </div>
+  `
+}
+
+function favoriteCard(record, index) {
+  const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
+  return `
+    <article class="poster-card" data-title="${escAttr(record.title)}" data-year="${escAttr(record.year || '')}" tabindex="0" role="link" aria-label="打开 ${escAttr(record.title)}">
+      <div class="poster-frame">
+        <span class="poster-fallback">${esc(firstChar(record.title))}</span>
+        ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        <div class="poster-shade"></div>
+        <button type="button" class="fav-btn is-on" data-remove-fav="${index}" aria-label="取消收藏">★</button>
+      </div>
+      <div class="poster-info">
+        <h3 class="poster-title">${esc(record.title)}</h3>
+        <p class="poster-sub">${esc(record.year || '年份未知')}</p>
+      </div>
+    </article>
+  `
+}
+
+/* ---------------- sources ---------------- */
+
+function renderSources() {
+  setTitle('片源管理')
+  const enabled = enabledSources()
+  const sorted = state.sources.slice().sort((a, b) => (a.priority || 99) - (b.priority || 99))
+
+  app.innerHTML = `
+    <section class="sources-page">
+      <div class="page-head">
+        <h1>片源管理</h1>
+        <p>影匣通过苹果 CMS V10 采集接口取数据。排序靠前的片源会优先展示，也可以随时关掉不稳定的源。</p>
+      </div>
+
+      <div class="source-toolbar">
+        <span>已启用 <b>${enabled.length}</b> / ${state.sources.length} 个片源 · 搜索时并发请求 6 个</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-small" id="resetSources">恢复默认</button>
+          <a class="btn btn-small" href="#/">去搜索</a>
+        </div>
+      </div>
+
+      ${state.sources.length ? `
+        <div class="source-list">
+          ${sorted.map((source, index) => sourceRow(source, index, sorted.length)).join('')}
+        </div>
+      ` : `
+        <div class="empty">
+          <h2>${state.sourcesError ? '片源列表加载失败' : '还没有片源'}</h2>
+          <p>${esc(state.sourcesError || '可以手动添加一个采集接口。')}</p>
+          <button type="button" class="btn btn-small" id="retrySources">重新加载</button>
+        </div>
+      `}
+
+      <form class="add-source" id="addSourceForm">
+        <input id="newSourceName" type="text" placeholder="名称，例如 我的片源" maxlength="24">
+        <input id="newSourceUrl" type="url" placeholder="接口地址，例如 https://example.com/api.php/provide/vod/" required>
+        <button type="submit">添加片源</button>
+        <p class="source-tip">接口需要支持 ?ac=detail&wd=关键词 搜索和 ?ac=detail&ids=ID 取详情。只接受 http/https 地址。</p>
+      </form>
+    </section>
+  `
+
+  document.getElementById('resetSources')?.addEventListener('click', async () => {
+    if (!confirm('恢复默认会丢弃自定义片源和启用状态，确定吗？')) return
+    localStorage.removeItem(STORAGE.sources)
+    await loadSources()
+    renderSources()
+    showToast('已恢复默认片源')
+  })
+
+  document.getElementById('retrySources')?.addEventListener('click', async () => {
+    await loadSources()
+    renderSources()
+    showToast(state.sourcesError || '已重新加载')
+  })
+
+  const list = document.querySelector('.source-list')
+  if (list) {
+    list.addEventListener('click', event => {
+      const test = event.target.closest('[data-test]')
+      if (test) {
+        const source = state.sources.find(item => item.id === test.dataset.test)
+        if (source) testSource(source, test)
+        return
+      }
+
+      const move = event.target.closest('[data-move]')
+      if (move) {
+        moveSource(move.dataset.moveId, Number(move.dataset.move))
+        return
+      }
+
+      const remove = event.target.closest('[data-remove-source]')
+      if (remove) {
+        const source = state.sources.find(item => item.id === remove.dataset.removeSource)
+        if (!source || !source.custom) return
+        if (!confirm(`删除自定义片源「${source.name}」？`)) return
+        state.sources = state.sources.filter(item => item.id !== source.id)
+        persistSources()
+        renderSources()
+        showToast('已删除')
+      }
+    })
+
+    list.addEventListener('change', event => {
+      const input = event.target.closest('[data-toggle]')
+      if (!input) return
+      const source = state.sources.find(item => item.id === input.dataset.toggle)
+      if (!source) return
+      source.enabled = input.checked
+      persistSources()
+      input.closest('.source-row')?.classList.toggle('is-off', !input.checked)
+      const enabled = enabledSources().length
+      const text = document.querySelector('.source-toolbar span')
+      if (text) text.innerHTML = `已启用 <b>${enabled}</b> / ${state.sources.length} 个片源 · 搜索时并发请求 6 个`
+    })
+  }
+
+  const form = document.getElementById('addSourceForm')
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    const nameInput = document.getElementById('newSourceName')
+    const urlInput = document.getElementById('newSourceUrl')
+    const url = urlInput.value.trim()
+    let parsed
+    try {
+      parsed = new URL(url)
+    } catch {
+      showToast('接口地址格式不对')
+      return
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      showToast('只支持 http/https 地址')
+      return
+    }
+    if (state.sources.some(item => normalizeUrl(item.url) === normalizeUrl(parsed.toString()))) {
+      showToast('这个地址已经添加过了')
+      return
+    }
+
+    const name = (nameInput.value.trim() || parsed.hostname).slice(0, 24)
+    state.sources.push({
+      id: 'custom-' + Date.now(),
+      name,
+      url: parsed.toString(),
+      priority: state.sources.length + 1,
+      enabled: true,
+      note: '自定义采集接口',
+      custom: true
+    })
+    persistSources()
+    renderSources()
+    showToast('已添加片源')
+  })
+}
+
+function sourceRow(source, index, total) {
+  let host = ''
+  let pathName = ''
+  try {
+    const parsed = new URL(source.url)
+    host = parsed.hostname
+    pathName = parsed.pathname
+  } catch {
+    host = source.url
+  }
+  const enabled = source.enabled !== false
+  return `
+    <div class="source-row${enabled ? '' : ' is-off'}" data-row="${escAttr(source.id)}">
+      <label class="switch" aria-label="启用 ${escAttr(source.name)}">
+        <input type="checkbox" data-toggle="${escAttr(source.id)}"${enabled ? ' checked' : ''}>
+        <span></span>
+      </label>
+      <div class="source-main">
+        <strong>${esc(source.name)}${source.custom ? '<span class="tag">自定义</span>' : ''}</strong>
+        <code>${esc(host)}${esc(pathName)}</code>
+        <p>${esc(source.note || '')}</p>
+      </div>
+      <span class="source-state" data-state="${escAttr(source.id)}">未测试</span>
+      <div class="source-actions">
+        <button type="button" data-move-id="${escAttr(source.id)}" data-move="-1"${index === 0 ? ' disabled' : ''} aria-label="上移">↑</button>
+        <button type="button" data-move-id="${escAttr(source.id)}" data-move="1"${index === total - 1 ? ' disabled' : ''} aria-label="下移">↓</button>
+        <button type="button" data-test="${escAttr(source.id)}">测速</button>
+        ${source.custom ? `<button type="button" data-remove-source="${escAttr(source.id)}">删除</button>` : ''}
+      </div>
+    </div>
+  `
+}
+
+function moveSource(id, delta) {
+  const sorted = state.sources.slice().sort((a, b) => (a.priority || 99) - (b.priority || 99))
+  const index = sorted.findIndex(item => item.id === id)
+  const target = index + delta
+  if (index < 0 || target < 0 || target >= sorted.length) return
+
+  const [item] = sorted.splice(index, 1)
+  sorted.splice(target, 0, item)
+  sorted.forEach((source, order) => { source.priority = order + 1 })
+  state.sources = sorted
+  persistSources()
+  renderSources()
+}
+
+async function testSource(source, button) {
+  const stateBox = document.querySelector(`[data-state="${cssEscape(source.id)}"]`)
+  button.disabled = true
+  if (stateBox) {
+    stateBox.textContent = '测试中'
+    stateBox.className = 'source-state'
+  }
+
+  try {
+    const params = new URLSearchParams()
+    if (source.custom) params.set('url', source.url)
+    else params.set('source', source.id)
+    const data = await getJSON('/api/ping?' + params)
+    if (data.ok) {
+      if (stateBox) {
+        stateBox.textContent = data.ms + ' ms'
+        stateBox.className = 'source-state ok'
+      }
+      showToast(`${source.name} 可用 · ${data.ms}ms`)
+    } else {
+      if (stateBox) {
+        stateBox.textContent = '失败'
+        stateBox.className = 'source-state bad'
+      }
+      showToast(`${source.name}：${data.error || '连接失败'}`)
+    }
+  } catch (error) {
+    if (stateBox) {
+      stateBox.textContent = '失败'
+      stateBox.className = 'source-state bad'
+    }
+    showToast(`${source.name}：${error.message}`)
+  } finally {
+    button.disabled = false
+  }
+}
+
+/* ---------------- data helpers ---------------- */
+
+async function collectItems(keyword, options = {}) {
+  const sources = enabledSources()
+  const items = []
+  const errors = []
+
+  await runPool(sources, SEARCH_CONCURRENCY, async source => {
+    try {
+      const data = await getJSON(searchPath(source, keyword), { signal: options.signal })
+      for (const item of data.items || []) {
+        if (item && item.name) items.push({ source, item })
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') errors.push({ source, message: error.message })
+    }
+  })
+
+  return { items, errors }
+}
+
+function searchPath(source, keyword) {
+  const params = new URLSearchParams()
+  params.set('wd', keyword)
+  params.set('page', '1')
+  if (source.custom) params.set('url', source.url)
+  else params.set('source', source.id)
+  return '/api/search?' + params
+}
+
+function detailPath(entry) {
+  const params = new URLSearchParams()
+  params.set('id', entry.item.id)
+  if (entry.source.custom) params.set('url', entry.source.url)
+  else params.set('source', entry.source.id)
+  return '/api/detail?' + params
+}
+
+async function getJSON(path, options = {}) {
+  const response = await fetch(path, {
+    signal: options.signal,
+    headers: { Accept: 'application/json' }
+  })
+  let data = null
+  try {
+    data = await response.json()
+  } catch {
+    data = null
+  }
+  if (!response.ok || !data || data.ok === false) {
+    const error = new Error((data && data.error) || `请求失败（${response.status}）`)
+    error.status = response.status
+    throw error
+  }
+  return data
+}
+
+async function runPool(items, limit, task) {
+  const queue = items.slice()
+  const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+    while (queue.length) {
+      const item = queue.shift()
+      await task(item)
+    }
+  })
+  await Promise.all(workers)
+}
+
+function enabledSources() {
+  return state.sources
+    .filter(source => source.enabled !== false)
+    .sort((a, b) => (a.priority || 99) - (b.priority || 99))
+}
+
+function posterSrc(group) {
+  if (!group || !group.poster) return ''
+  const entry = group.sources.find(item => item.item.pic === group.poster)
+  return imageUrl(group.poster, entry ? entry.source.id : '')
+}
+
+function imageUrl(url, sourceId) {
+  if (!url) return ''
+  const params = new URLSearchParams({ u: url, v: '2' })
+  if (sourceId) params.set('r', sourceId)
+  return '/api/img?' + params
+}
+
+function groupKey(group) {
+  return (baseTitle(group.title) || group.title || '') + '|' + (group.year || '')
+}
+
+function baseTitle(name) {
+  return String(name || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\[【(（](?:国语|粤语|英语|中字|中文字幕|双语|高清|超清|蓝光|4k|8k|2160p|1080p|720p|hd|bd|tc|ts|完整版|未删减|无删减)[\]】)）]/gi, '')
+    .replace(/[\s·・:：\-—_.,，。!！?？'"“”‘’、/\\|]/g, '')
+    .replace(/(?:国语|粤语|英语|中字|中文字幕|双语|高清|超清|蓝光|完整版|未删减|无删减|4k|8k|2160p|1080p|720p|hd|bd)$/gi, '')
+}
+
+function titlesMatch(a, b) {
+  const left = baseTitle(a)
+  const right = baseTitle(b)
+  if (!left || !right) return false
+  return left === right || left.includes(right) || right.includes(left)
+}
+
+function episodeNumber(name) {
+  const value = String(name || '').trim()
+  const patterns = [
+    /第\s*(\d{1,4})\s*[集话期]/,
+    /(?:^|[^a-z])ep?\s*(\d{1,4})(?:[^0-9]|$)/i,
+    /^(\d{1,4})$/
+  ]
+  for (const pattern of patterns) {
+    const match = pattern.exec(value)
+    if (match) return Number(match[1])
+  }
+  return null
+}
+
+function rememberKeyword(keyword) {
+  const value = String(keyword || '').trim()
+  if (!value) return
+  state.history = [value, ...state.history.filter(item => item !== value)].slice(0, 8)
+  writeJSON(STORAGE.history, state.history)
+}
+
+function readJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeJSON(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {}
+}
+
+function normalizeUrl(url) {
+  try {
+    const parsed = new URL(String(url || ''))
+    return (parsed.origin + parsed.pathname).replace(/\/+$/, '').toLowerCase()
+  } catch {
+    return String(url || '').toLowerCase()
+  }
+}
+
+/* ---------------- dom helpers ---------------- */
+
+function esc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function setTitle(text) {
+  document.title = text ? `${text} · 影匣` : '影匣 · 全网影视聚合搜索'
+}
+
+function escAttr(value) {
+  return esc(value)
+}
+
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+function firstChar(value) {
+  return String(value || '影').trim().charAt(0) || '影'
+}
+
+function timeAgo(timestamp) {
+  if (!timestamp) return '刚刚'
+  const diff = Date.now() - Number(timestamp)
+  if (diff < 60 * 1000) return '刚刚'
+  if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + ' 分钟前'
+  if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + ' 小时前'
+  if (diff < 30 * 24 * 60 * 60 * 1000) return Math.floor(diff / 86400000) + ' 天前'
+  const date = new Date(Number(timestamp))
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`
+}
+
+function cssEscape(value) {
+  if (window.CSS && typeof window.CSS.escape === 'function') return window.CSS.escape(String(value))
+  return String(value).replace(/["\\]/g, '\\$&')
+}
+
+let toastTimer = null
+
+function showToast(message) {
+  const toast = document.getElementById('toast')
+  if (!toast) return
+  toast.textContent = message
+  toast.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2400)
+}
