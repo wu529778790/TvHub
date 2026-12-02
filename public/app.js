@@ -955,10 +955,21 @@ function renderDots() {
   const box = document.getElementById('sourceDots')
   if (!box || !state.search) return
   const sources = enabledSources()
-  box.innerHTML = sources.map(source => {
+  // 只在片源列表变化时重建节点，其余情况原地改状态，避免整排点反复闪动
+  const signature = sources.map(source => source.id).join('|')
+  if (box.dataset.signature !== signature) {
+    box.innerHTML = sources.map(source => `<span class="dot" title="${escAttr(source.name)}"></span>`).join('')
+    box.dataset.signature = signature
+  }
+  sources.forEach((source, index) => {
+    const node = box.children[index]
+    if (!node) return
     const status = state.search.status.get(source.id) || 'pending'
-    return `<span class="dot ${dotClass(status)}" title="${escAttr(source.name)}：${statusText(status)}"></span>`
-  }).join('')
+    const className = `dot ${dotClass(status)}`
+    if (node.className !== className) node.className = className
+    const title = `${source.name}：${statusText(status)}`
+    if (node.title !== title) node.title = title
+  })
 }
 
 // empty 会与全局空状态样式 .empty 撞名，这里做一次映射
