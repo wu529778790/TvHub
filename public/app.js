@@ -1630,12 +1630,7 @@ function showDetail(group, meta, options = {}) {
       return
     }
     const lineBtn = event.target.closest('[data-line]')
-    if (lineBtn) {
-      pickAndPlayLine(Number(lineBtn.dataset.line))
-      return
-    }
-    const sourceBtn = event.target.closest('[data-play-source]')
-    if (sourceBtn) playSource(sourceBtn.dataset.playSource)
+    if (lineBtn) pickAndPlayLine(Number(lineBtn.dataset.line))
   })
   document.getElementById('retestBtn').addEventListener('click', () => {
     state.tests = {}
@@ -2266,21 +2261,14 @@ function renderAltSources(group) {
   if (!target) return
 
   const linesBySource = new Map()
+  const lineOrder = state.lines.map((_, index) => index)
   state.lines.forEach((line, index) => {
     if (!linesBySource.has(line.sourceId)) linesBySource.set(line.sourceId, [])
     linesBySource.get(line.sourceId).push(index)
   })
-  // 面板也按试播结果排：可用且快的片源在前，全部失败的最后
-  const sourceOrder = target.sources.map((entry, index) => ({ entry, index }))
+  // 平铺成一条列表：可用且快的线路在前，失败和未测速的在后
   if (!state.testing.size) {
-    sourceOrder.sort((a, b) => {
-      const rank = ids => (linesBySource.get(ids) || []).reduce((best, i) => Math.max(best, lineTestRank(state.lines[i])), 0)
-      const delta = rank(b.entry.source.id) - rank(a.entry.source.id)
-      return delta || a.index - b.index
-    })
-    for (const indices of linesBySource.values()) {
-      indices.sort((a, b) => lineTestRank(state.lines[b]) - lineTestRank(state.lines[a]) || a - b)
-    }
+    lineOrder.sort((a, b) => lineTestRank(state.lines[b]) - lineTestRank(state.lines[a]) || a - b)
   }
 
   const requested = state.requestedSources.size
@@ -2303,7 +2291,8 @@ function renderAltSources(group) {
     </div>
     <p class="sp-note" id="spNote">${esc(note)}</p>
     <div class="sp-list">
-      ${sourceOrder.map(item => sourcePanelRow(item.entry, linesBySource)).join('')}
+      ${lineOrder.map(linePanelRow).join('')}
+      ${target.sources.filter(entry => !linesBySource.has(entry.source.id)).map(sourceLoadRow).join('')}
     </div>
   `
   box.scrollTop = scrollTop
@@ -2311,48 +2300,43 @@ function renderAltSources(group) {
   updatePlayerStage()
 }
 
-function sourcePanelRow(entry, linesBySource) {
+function linePanelRow(index) {
+  const line = state.lines[index]
+  const latency = lineTestState(line)
+  const active = index === state.lineIndex
+  const playing = active && playbackStarted()
+  const tag = lineTag(line) || lineQualityLabel(line.lineName)
+  const dotTone = latency.tone === 'warn' ? 'ok' : latency.tone || 'idle'
+  const title = line.sourceName + ' · ' + line.lineName +
+    (isInsecureLine(line) ? '（http 线路，HTTPS 页面可能被浏览器拦截）' : '')
+  return `<button type="button" class="sp-row sp-line${active ? ' is-active' : ''}" data-line="${index}" aria-pressed="${active}" title="${escAttr(title)}">
+    <span class="sp-dot ${dotTone}"></span>
+    <span class="sp-line-name">${esc(tag)} · ${line.episodes.length} 集</span>
+    <span class="sp-line-source">${esc(shortSourceName(line.sourceName))}</span>
+    <span class="sp-line-state ${latency.tone}">${esc(latency.text)}</span>
+    ${active ? `<span class="sp-line-badge">${playing ? '正在播放' : '当前'}</span>` : ''}
+  </button>`
+}
+
+function sourceLoadRow(entry) {
   const id = entry.source.id
-  const indices = linesBySource.get(id) || []
   const pending = state.linePending.has(id)
   const requested = state.requestedSources.has(id)
   const failure = state.lineFailures.find(item => item.entry.source.id === id)
-  const tone = indices.length ? 'ok' : pending ? 'busy' : failure ? 'bad' : 'idle'
-  const stateText = indices.length
-    ? `${indices.length} 条线路`
-    : pending
-      ? '取线路中…'
-      : requested
-        ? (failure ? failureLabel(failure) : '无线路')
-        : `未取线路${entry.item.episodes ? ` · ${entry.item.episodes} 集` : ''}`
-  const action = !indices.length && !pending && !requested
+  const tone = pending ? 'busy' : failure ? 'bad' : 'idle'
+  const stateText = pending
+    ? '取线路中…'
+    : requested
+      ? (failure ? failureLabel(failure) : '无线路')
+      : `未取线路${entry.item.episodes ? ` · ${entry.item.episodes} 集` : ''}`
+  const action = !pending && !requested
     ? `<button type="button" class="sp-load" data-load-source="${escAttr(id)}">取线路</button>`
     : ''
-
-  const lineRows = indices.map(index => {
-    const line = state.lines[index]
-    const latency = lineTestState(line)
-    const active = index === state.lineIndex
-    const playing = active && playbackStarted()
-    const tag = lineTag(line) || lineQualityLabel(line.lineName)
-    const title = line.sourceName + ' · ' + line.lineName +
-      (isInsecureLine(line) ? '（http 线路，HTTPS 页面可能被浏览器拦截）' : '')
-    return `<button type="button" class="sp-line${active ? ' is-active' : ''}" data-line="${index}" aria-pressed="${active}" title="${escAttr(title)}">
-      <span class="sp-line-name">${esc(tag)} · ${line.episodes.length} 集</span>
-      <span class="sp-line-state ${latency.tone}">${esc(latency.text)}</span>
-      ${active ? `<span class="sp-line-badge">${playing ? '正在播放' : '当前'}</span>` : ''}
-    </button>`
-  }).join('')
-
-  const playLabel = `播放 ${entry.source.name}`
-  return `<div class="sp-row">
-    <div class="sp-row-head">
-      <button type="button" class="sp-dot ${tone}" data-play-source="${escAttr(id)}" aria-label="${escAttr(playLabel)}" title="${escAttr(playLabel)}"></button>
-      <b>${esc(shortSourceName(entry.source.name))}</b>
-      <span class="sp-row-state">${esc(stateText)}</span>
-      ${action}
-    </div>
-    ${lineRows ? `<div class="sp-lines">${lineRows}</div>` : ''}
+  return `<div class="sp-row sp-source-row">
+    <span class="sp-dot ${tone}"></span>
+    <span class="sp-line-name">${esc(stateText)}</span>
+    <span class="sp-line-source">${esc(shortSourceName(entry.source.name))}</span>
+    ${action}
   </div>`
 }
 
@@ -2461,15 +2445,6 @@ function pickAndPlayLine(index) {
   state.lineManual = true
   stopMediaTests()
   playEpisode(index, mappedEpisodeIndex(index), { scroll: true })
-}
-
-function playSource(sourceId) {
-  let target = -1
-  state.lines.forEach((line, index) => {
-    if (line.sourceId !== sourceId) return
-    if (target < 0 || lineTestRank(line) > lineTestRank(state.lines[target])) target = index
-  })
-  if (target >= 0) pickAndPlayLine(target)
 }
 
 function selectLine(index) {
