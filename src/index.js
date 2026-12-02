@@ -6,8 +6,10 @@ const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/6
 // 搜索要尽快出结果，等太久不如让这一源先失败；详情和图片可以多等一会儿。
 const TIMEOUT_SEARCH_MS = 5000
 const TIMEOUT_DETAIL_MS = 10000
+const TIMEOUT_MANIFEST_MS = 8000
 const TIMEOUT_IMG_MS = 10000
 const MAX_UPSTREAM_BYTES = 3 * 1024 * 1024
+const MAX_MANIFEST_BYTES = 1024 * 1024
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 // 图片代理只放行位图：image/svg+xml 在原站同源打开时可以执行脚本，等于给站点开了一个 XSS 口子。
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp'])
@@ -112,6 +114,8 @@ async function handleApi(request, env, ctx, url) {
       return handlePing(request, env, url)
     case '/api/probe':
       return handleProbe(request, env, ctx, url)
+    case '/api/m3u8':
+      return handleManifest(request, env, ctx, url)
     case '/api/discover':
       return handleDiscover(request, env, ctx)
     case '/api/board':
@@ -339,6 +343,101 @@ async function handleProbe(request, env, ctx, url) {
   }, ctx, value => value.reachable)
 
   return json({ ok: true, ...value }, 200, request, env)
+}
+
+// m3u8 清单代理：只取几 KB 的播放清单，把相对地址改写成源站绝对地址，
+// 分片依然直连源站，不把 Worker 当视频 CDN。
+async function handleManifest(request, env, ctx, url) {
+  const target = normalizeRemoteUrl(url.searchParams.get('u') || '')
+  if (!target) throw new HttpError(400, '播放清单地址无效')
+  if (!looksPlaylistUrl(target)) throw new HttpError(400, '只支持 m3u8 播放清单')
+
+  const referer = resolveSourceReferer(url.searchParams.get('r'))
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MANIFEST_MS)
+  let response
+  try {
+    response = await fetch(target, {
+      headers: {
+        'User-Agent': UA,
+        'Accept': '*/*',
+        ...(referer ? { 'Referer': referer } : {})
+      },
+      redirect: 'follow',
+      signal: controller.signal
+    })
+  } catch (error) {
+    if (error && error.name === 'AbortError') throw new HttpError(504, '播放清单响应超时', 'timeout')
+    throw new HttpError(502, '无法连接播放清单', 'network')
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (!response.ok) throw new HttpError(502, '播放清单返回 ' + response.status, 'upstream')
+
+  const finalUrl = response.url || target
+  assertPublicUrl(finalUrl)
+
+  const text = await readTextLimited(response, MAX_MANIFEST_BYTES)
+  if (!text.replace(/^\uFEFF/, '').trimStart().startsWith('#EXTM3U')) {
+    throw new HttpError(415, '该地址不是 m3u8 播放清单', 'not_playlist')
+  }
+
+  return new Response(rewriteManifest(text, finalUrl, url.searchParams.get('r')), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...corsHeaders(request, env)
+    }
+  })
+}
+
+// 相对地址按清单最终地址解析；分片/密钥指回源站，子清单继续走代理，
+// 这样才能把源站 Referer 一并带到嵌套清单上。
+function rewriteManifest(text, baseUrl, sourceId) {
+  return text.split(/\r?\n/).map(line => {
+    const value = line.trim()
+    if (!value) return line
+    if (value.startsWith('#')) {
+      if (!value.includes('URI="')) return line
+      return value.replace(/URI="([^"]*)"/g, (match, uri) => 'URI="' + rewriteManifestUri(uri, baseUrl, sourceId) + '"')
+    }
+    return rewriteManifestUri(value, baseUrl, sourceId)
+  }).join('\n')
+}
+
+function rewriteManifestUri(raw, baseUrl, sourceId) {
+  const value = String(raw || '').trim()
+  if (!value) return value
+  // HLS 变量替换（{$var}）交给播放器自己处理，改写会破坏变量名
+  if (value.includes('{$')) return value
+
+  let absolute
+  try {
+    absolute = new URL(value, baseUrl).toString()
+  } catch {
+    return value
+  }
+
+  return looksPlaylistUrl(absolute) ? manifestProxyPath(absolute, sourceId) : absolute
+}
+
+function manifestProxyPath(target, sourceId) {
+  const params = new URLSearchParams({ u: target })
+  if (sourceId) params.set('r', sourceId)
+  return '/api/m3u8?' + params.toString()
+}
+
+function looksPlaylistUrl(raw) {
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+    const path = parsed.pathname.toLowerCase()
+    return path.endsWith('.m3u8') || /[?&](?:type|format)=m3u8/i.test(parsed.search)
+  } catch {
+    return false
+  }
 }
 
 async function handleImage(request, env, ctx, url) {

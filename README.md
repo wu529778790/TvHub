@@ -27,6 +27,7 @@
 - 多线路详情：点开一部片，同时向最多 8 个片源请求详情，合并线路并去重；首屏 8 个片源都没线路时自动继续往后取，其余片源也能在「片源明细」里单独点「取线路」。
 - 线路选择器：同一片源的多条线路会带上线路名（如爱蛋的 `wjm3u8` / `1080zyk`），不会全撞成同一个名字。
 - 播放器：m3u8 用本地托管的 hls.js（Safari 走原生 HLS），mp4 直连，其余线路用 iframe；hls.js 在页面加载时预加载，点播放不再现下载。
+- 清单代理：m3u8 播放清单先走 `/api/m3u8`，由 Worker 带上源站 Referer 取回并改写相对地址；分片仍直连源站，不占 Worker 流量。
 - 自动换源：直链播放失败或 12 秒没有任何播放进度时自动换源，换源顺序按测速延迟排，测速失败的留到最后；线路还没到时点「开始播放」会自动在首条线路到达后起播。
 - 观看进度：记录看到第几集、播放到哪一秒，在「我的」页「继续观看」里恢复。
 - 片头片尾跳过：按片名+年份记住时间点，下一集自动跳过片头、片尾自动切下一集；设置和开关都只存本地。
@@ -68,7 +69,7 @@ npm run deploy
 | `TVBOX_PASSWORD` | 可选。设置后才开启 `/api/tvbox/config`，值作为 TVBox 订阅口令。不设置时接口返回 403。 |
 | `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
-公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。`/api/img` 和 `/api/probe` 同样是公网取数入口，建议在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理和可达性探测器。
+公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。`/api/img`、`/api/probe` 和 `/api/m3u8` 同样是公网取数入口，建议在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理和可达性探测器。
 
 页面响应统一带 `Content-Security-Policy`（脚本只允许同源）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 和 `Permissions-Policy`；图片代理只放行 jpeg/png/webp/gif/avif/bmp，SVG 会返回 415。
 
@@ -136,12 +137,15 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 | `GET /api/detail?source=bfzy&id=139284` | 单源详情，返回线路和分集 |
 | `GET /api/ping?source=bfzy` | 测速/探活 |
 | `GET /api/probe?u=<encodeURIComponent(播放地址)>&r=bfzy` | 服务端探测 m3u8/mp4 是否可达（`r` 为内置源 id，用于带源站 Referer；只接受视频地址，私有地址会拦截，成功结果缓存 2 分钟） |
+| `GET /api/m3u8?u=<encodeURIComponent(清单地址)>&r=bfzy` | m3u8 清单代理（带上源站 Referer，把相对地址改写成源站绝对地址；只接受 m3u8，1MB 上限，不缓存） |
 | `GET /api/discover` | 首页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
 | `GET /api/board?board=top250&page=1&size=60` | 完整榜单分页（`size` 12–60；返回 `total`、`hasMore` 和带 `rank` 的条目） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
 | `GET /api/tvbox/config?pwd=xxx` | TVBox 订阅配置（需先设置 `TVBOX_PASSWORD`，返回内置片源的 `sites` 列表） |
 
-所有接口都做了上游超时（搜索 5 秒、详情 10 秒、图片 10 秒、线路探测 5 秒）、3MB 响应上限、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
+所有接口都做了上游超时（搜索 5 秒、详情 10 秒、清单 8 秒、图片 10 秒、线路探测 5 秒）、响应大小上限（JSON 3MB、清单 1MB、海报 8MB）、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
+
+`/api/m3u8` 只改写播放清单：分片、密钥和 init 分片都换成源站绝对地址直连，只有子清单继续走代理。清单请求失败时播放器会自动回退直连一次；代理本身不解决分片的 Referer/CORS 限制。
 
 搜索在零结果且片名带年份/季数/括号注释时会自动降级重试，成功时响应里多一个 `fallbackQuery` 字段。失败响应统一是 `{ ok: false, error, code }`，`code` 取值 `timeout`、`network`、`upstream`、`bad_payload`、`too_large`、`not_found` 等，前端据此在错误面板里汇总「超时 / 网络错误 / 源站异常」。
 
@@ -167,6 +171,7 @@ wrangler.toml         Workers + Static Assets 配置
 - 部分网页线路是 HTTP，HTTPS 页面里的 iframe 会被浏览器拦截；这类线路会排在直连 m3u8 后面。
 - HTTPS 页面里的 http 直链（m3u8/mp4）会被浏览器按混合内容拦截，排序时已降权并标为「需 https」，不要指望它自动播放。
 - 网页线路无法可靠判断播放失败，只能提示手动换源；直连 m3u8 的失败会自动换。
+- m3u8 清单代理只解决清单层的 403/跨域；分片请求由浏览器直连源站，如果 CDN 对分片也校验 Referer，仍然会播不了。
 - 片头片尾跳过只对直连 m3u8/mp4 生效，网页 iframe 控制不到播放进度；还得先在能播的线路上把时间点记一次。
 - 线路测速是服务端单次探测，已经带上源站 Referer；仍有片源会按 IP/UA 限制，显示「测速失败」不代表网页里一定播不了，测速可达也不保证浏览器拉分片够快。网页线路不参与测速，显示「网页」。
 - 详情首屏向排序靠前的 8 个片源取播放地址；一条线路都没取到时会自动继续往后试，平时其余片源在明细里标为「未取线路」，可以点「取线路」按需加载。

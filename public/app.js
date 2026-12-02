@@ -2311,6 +2311,8 @@ async function playMedia(url, options) {
   const resumeTime = Number(options.resumeTime) || 0
   const points = state.skip.auto !== false ? skipPointsFor(state.group) : null
   const intro = points && points.intro > 3 ? points.intro : 0
+  const sourceUrl = proxyManifestUrl(url)
+  const usingProxy = sourceUrl !== url
   const applyStartPoint = () => {
     if (!video.duration) return
     const canResume = resumeTime > 5 && resumeTime < video.duration - 8
@@ -2326,7 +2328,7 @@ async function playMedia(url, options) {
   state.player.kind = state.player.kind || 'mp4'
 
   if (state.player.kind === 'mp4' || video.canPlayType('application/vnd.apple.mpegurl')) {
-    video.src = url
+    video.src = sourceUrl
     video.addEventListener('loadedmetadata', applyStartPoint, { once: true })
     video.addEventListener('loadeddata', () => nudgePlaybackTimeout(token), { once: true })
     video.play().catch(onPlayBlocked)
@@ -2352,14 +2354,22 @@ async function playMedia(url, options) {
       fragLoadingMaxRetry: 1
     })
     state.player.hls = hls
+    let retriedDirect = false
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data || !data.fatal || token !== state.player.token) return
+      // 清单代理可能遇到不兼容的写法（加密 URI、变量替换等），清单层失败时先回退直连一次
+      if (usingProxy && !retriedDirect && /^(?:manifest|level)(?:Load|Parsing)/i.test(String(data.details || ''))) {
+        retriedDirect = true
+        showToast('清单代理失败，改直连重试')
+        hls.loadSource(url)
+        return
+      }
       failover('直链播放失败')
     })
     // 每次有进展就重新计时，慢但能播的线路不该被判死
     hls.on(Hls.Events.LEVEL_LOADED, () => nudgePlaybackTimeout(token))
     hls.on(Hls.Events.FRAG_LOADED, () => nudgePlaybackTimeout(token))
-    hls.loadSource(url)
+    hls.loadSource(sourceUrl)
     hls.attachMedia(video)
     hls.once(Hls.Events.MANIFEST_PARSED, () => {
       if (token !== state.player.token) return
@@ -2553,6 +2563,15 @@ function mediaKind(url) {
   if (/\.m3u8$/i.test(path) || /[?&](?:type|format)=m3u8/i.test(value)) return 'm3u8'
   if (/\.(?:mp4|webm|m4v|ogv|mov)$/i.test(path)) return 'mp4'
   return 'frame'
+}
+
+// 清单走同源代理补 Referer/跨域，分片地址会被改写成源站绝对地址后直连
+function proxyManifestUrl(url) {
+  if (mediaKind(url) !== 'm3u8') return url
+  const line = state.lines[state.lineIndex]
+  const params = new URLSearchParams({ u: url })
+  if (line && line.sourceId) params.set('r', line.sourceId)
+  return location.origin + '/api/m3u8?' + params.toString()
 }
 
 function showLoading() {
