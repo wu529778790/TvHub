@@ -957,8 +957,13 @@ function renderDots() {
   const sources = enabledSources()
   box.innerHTML = sources.map(source => {
     const status = state.search.status.get(source.id) || 'pending'
-    return `<span class="dot ${status}" title="${escAttr(source.name)}：${statusText(status)}"></span>`
+    return `<span class="dot ${dotClass(status)}" title="${escAttr(source.name)}：${statusText(status)}"></span>`
   }).join('')
+}
+
+// empty 会与全局空状态样式 .empty 撞名，这里做一次映射
+function dotClass(status) {
+  return status === 'empty' ? 'noresult' : status
 }
 
 function statusText(status) {

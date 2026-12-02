@@ -981,7 +981,7 @@ svg {
   background: var(--ok);
 }
 
-.dot.empty {
+.dot.noresult {
   background: rgba(255, 255, 255, 0.28);
 }
 
