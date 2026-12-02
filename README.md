@@ -100,7 +100,9 @@ npm run deploy
 
 ## 首页片单从哪来
 
-首页的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, kind }`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
+首页的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
+
+首页每个 shelf 只取前 12 条做预览，标题右侧和轨道末尾都有「全部 N」入口，点进去是 `#/board/<id>` 完整榜单页，按 60 条一页走 `/api/board`，支持「加载更多」；Top 250 会完整展示 250 条并带排名角标。
 
 电视盒子上的影视 App 常用 TMDB 做这件事（The Movie Database，`api.themoviedb.org/3/trending/movie/week`），数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。影匣选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
 
@@ -119,6 +121,7 @@ npm run deploy
 | `GET /api/ping?source=bfzy` | 测速/探活 |
 | `GET /api/probe?u=<encodeURIComponent(播放地址)>&r=bfzy` | 服务端探测 m3u8/mp4 是否可达（`r` 为内置源 id，用于带源站 Referer；只接受视频地址，私有地址会拦截，成功结果缓存 2 分钟） |
 | `GET /api/discover` | 首页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
+| `GET /api/board?board=top250&page=1&size=60` | 完整榜单分页（`size` 12–60；返回 `total`、`hasMore` 和带 `rank` 的条目） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
 
 所有接口都做了 8 秒上游超时、3MB 响应上限、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
@@ -128,7 +131,7 @@ npm run deploy
 ```
 src/index.js          Worker：路由、聚合、归一化、缓存、安全校验
 src/sources.js        默认片源
-src/discover.js       首页片单（豆瓣公开榜单）
+src/discover.js       首页片单与完整榜单（豆瓣公开榜单 / TMDB）
 public/index.html     页面骨架
 public/app.js         前端：路由、搜索、详情、播放器、片源管理
 public/styles.css     样式

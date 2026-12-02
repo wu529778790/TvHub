@@ -1,5 +1,5 @@
 import { SOURCES, SOURCES_VERSION, publicSources } from './sources.js'
-import { loadDiscover } from './discover.js'
+import { DISCOVER_VERSION, loadBoard, loadDiscover } from './discover.js'
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
 const TIMEOUT_MS = 8000
@@ -104,6 +104,8 @@ async function handleApi(request, env, ctx, url) {
       return handleProbe(request, env, ctx, url)
     case '/api/discover':
       return handleDiscover(request, env, ctx)
+    case '/api/board':
+      return handleBoard(request, env, ctx, url)
     case '/api/img':
       return handleImage(request, env, ctx, url)
     default:
@@ -173,7 +175,35 @@ async function handleDetail(request, env, ctx, url) {
 
 async function handleDiscover(request, env, ctx) {
   const provider = env && (env.TMDB_TOKEN || env.TMDB_API_KEY) ? 'tmdb' : 'douban'
-  const { value, cached } = await cachedJson(`discover/v3-${provider}`, CACHE_DISCOVER_TTL, () => loadDiscover(env), ctx, data => data.sections.length > 0)
+  const { value, cached } = await cachedJson(`discover/v${DISCOVER_VERSION}-${provider}`, CACHE_DISCOVER_TTL, () => loadDiscover(env), ctx, data => data.sections.length > 0)
+  return json({ ok: true, ...value, cached }, 200, request, env, {
+    'Cache-Control': 'public, max-age=600'
+  })
+}
+
+async function handleBoard(request, env, ctx, url) {
+  const boardId = cleanText(url.searchParams.get('board'), 40)
+  if (!boardId) throw new HttpError(400, '缺少榜单参数')
+
+  const page = clampInt(url.searchParams.get('page'), 1, 1, 50)
+  const size = clampInt(url.searchParams.get('size'), 60, 12, 60)
+  const provider = env && (env.TMDB_TOKEN || env.TMDB_API_KEY) ? 'tmdb' : 'douban'
+
+  let result
+  try {
+    result = await cachedJson(
+      `board/v${DISCOVER_VERSION}-${provider}/${boardId}/${page}-${size}`,
+      CACHE_DISCOVER_TTL,
+      () => loadBoard(env, boardId, { page, size }),
+      ctx,
+      data => data && Array.isArray(data.items) && data.items.length > 0
+    )
+  } catch {
+    throw new HttpError(502, '榜单暂时取不到')
+  }
+
+  const { value, cached } = result
+  if (!value) throw new HttpError(404, '榜单不存在')
   return json({ ok: true, ...value, cached }, 200, request, env, {
     'Cache-Control': 'public, max-age=600'
   })

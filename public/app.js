@@ -74,6 +74,7 @@ const state = {
   listScroll: 0,
   listScrollHash: '',
   discoverHtml: '',
+  boardToken: 0,
   player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0 }
 }
 
@@ -199,6 +200,7 @@ function route() {
     return result
   }
   if (view === 'detail') return renderDetailRoute(parts[1] || '', new URLSearchParams(queryPart || '').get('year') || '')
+  if (view === 'board') return renderBoard(parts[1] || '')
   if (view === 'library') {
     const result = renderLibrary()
     if (restore != null) {
@@ -393,14 +395,29 @@ async function loadDiscover(container) {
 }
 
 function shelfMarkup(section) {
+  const total = Number(section.total) || 0
+  const moreLabel = total && total <= 300 ? `全部 ${total}` : '查看全部'
+  const href = '#/board/' + encodeURIComponent(section.id)
   return `
     <div class="shelf">
       <div class="shelf-head">
         <h3>${esc(section.title)}</h3>
-        <span>${esc(section.note || '')}</span>
+        <div class="shelf-head-side">
+          ${section.note ? `<span>${esc(section.note)}</span>` : ''}
+          <a class="shelf-more" href="${href}">${moreLabel} ${ICONS.arrow}</a>
+        </div>
       </div>
       <div class="shelf-track">
         ${section.items.map(shelfCard).join('')}
+        <a class="shelf-card shelf-more-card" href="${href}" aria-label="${escAttr(moreLabel + '：' + section.title)}">
+          <span class="shelf-poster shelf-more-poster">
+            <span class="shelf-more-arrow">${ICONS.arrow}</span>
+            <b>${moreLabel}</b>
+            <small>${total ? total + ' 部' : '完整榜单'}</small>
+          </span>
+          <span class="shelf-name">${moreLabel}</span>
+          <span class="shelf-meta">在完整榜单里挑</span>
+        </a>
       </div>
     </div>
   `
@@ -415,6 +432,7 @@ function shelfCard(item, index) {
       <span class="shelf-poster">
         <span class="shelf-fallback">${esc(firstChar(item.title))}</span>
         ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        ${item.rank ? `<b class="shelf-rank">${item.rank}</b>` : ''}
         ${item.rate ? `<b class="shelf-rate">${item.rate.toFixed(1)}</b>` : ''}
         <span class="shelf-tag">${esc(tag)}</span>
       </span>
@@ -425,7 +443,7 @@ function shelfCard(item, index) {
 }
 
 function bindShelf(container) {
-  container.querySelectorAll('.shelf-card').forEach(card => {
+  container.querySelectorAll('.shelf-card:not(.shelf-more-card)').forEach(card => {
     card.addEventListener('click', () => openTitle(card.dataset.title, card.dataset.year, {
       title: card.dataset.title,
       year: card.dataset.year,
@@ -447,6 +465,144 @@ function curatedCard(item, index) {
       <span class="curated-go">搜索 ${ICONS.arrow}</span>
     </button>
   `
+}
+
+/* ---------------- boards ---------------- */
+
+function renderBoard(boardId) {
+  const id = String(boardId || '').trim()
+  if (!id) {
+    location.hash = '#/'
+    return
+  }
+
+  const token = ++state.boardToken
+  setTitle('榜单')
+
+  app.innerHTML = `
+    <section class="board-page">
+      <a class="back-btn" href="#/">← 返回发现</a>
+      <div class="page-head board-head">
+        <h1 id="boardTitle">榜单</h1>
+        <p id="boardNote">正在加载完整榜单…</p>
+      </div>
+      <div class="board-grid" id="boardGrid">${boardSkeleton(12)}</div>
+      <div class="board-foot" id="boardFoot"></div>
+    </section>
+  `
+
+  const grid = document.getElementById('boardGrid')
+  const foot = document.getElementById('boardFoot')
+  const titleBox = document.getElementById('boardTitle')
+  const noteBox = document.getElementById('boardNote')
+
+  let page = 0
+  let total = 0
+  let loaded = 0
+  let loading = false
+  let hasMore = true
+
+  grid.addEventListener('click', event => {
+    const card = event.target.closest('[data-board-title]')
+    if (!card) return
+    openTitle(card.dataset.boardTitle, card.dataset.boardYear, {
+      title: card.dataset.boardTitle,
+      year: card.dataset.boardYear,
+      poster: card.dataset.boardPoster,
+      rate: Number(card.dataset.boardRate) || 0,
+      type: card.dataset.boardType,
+      area: card.dataset.boardArea,
+      remarks: card.dataset.boardRemarks
+    })
+  })
+
+  function renderFoot() {
+    if (!foot) return
+    if (hasMore) {
+      foot.innerHTML = `<button type="button" class="btn btn-small" id="boardMore">加载更多${total ? `（已显示 ${loaded} / ${total}）` : ''}</button>`
+      document.getElementById('boardMore')?.addEventListener('click', loadNext)
+      return
+    }
+    foot.innerHTML = loaded ? `<span class="board-done">已显示全部 ${loaded} 部</span>` : ''
+  }
+
+  async function loadNext() {
+    if (loading || !hasMore) return
+    loading = true
+    foot.innerHTML = `<span class="board-loading"><span class="spinner"></span>${loaded ? '加载更多…' : '正在取榜单…'}</span>`
+
+    try {
+      const params = new URLSearchParams({ board: id, page: String(page + 1), size: '60' })
+      const data = await getJSON('/api/board?' + params)
+      if (token !== state.boardToken || !grid.isConnected) return
+
+      page = Number(data.page) || page + 1
+      total = Number(data.total) || total
+      hasMore = !!data.hasMore
+
+      if (titleBox) titleBox.textContent = data.title || '榜单'
+      if (noteBox) {
+        noteBox.textContent = [data.note, total ? `共 ${total} 部` : '', data.provider === 'tmdb' ? 'TMDB' : '豆瓣']
+          .filter(Boolean)
+          .join(' · ')
+      }
+
+      if (!loaded) {
+        setTitle(data.title || '榜单')
+        grid.innerHTML = ''
+      }
+
+      const items = Array.isArray(data.items) ? data.items : []
+      grid.insertAdjacentHTML('beforeend', items.map((item, index) => boardCard(item, loaded + index)).join(''))
+      loaded += items.length
+
+      if (!loaded) {
+        grid.innerHTML = '<div class="empty board-empty"><p>这个榜单暂时没有内容。</p></div>'
+        foot.innerHTML = ''
+        return
+      }
+
+      renderFoot()
+    } catch (error) {
+      if (token !== state.boardToken || !grid.isConnected) return
+      if (!loaded) {
+        grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单暂时取不到')}</p></div>`
+      }
+      foot.innerHTML = '<button type="button" class="btn btn-small" id="boardRetry">重新加载</button>'
+      document.getElementById('boardRetry')?.addEventListener('click', loadNext)
+    } finally {
+      loading = false
+    }
+  }
+
+  loadNext()
+}
+
+function boardCard(item, index) {
+  const referer = /^https:\/\/img\d*\.doubanio\.com\//i.test(item.cover || '') ? 'douban' : ''
+  const cover = item.cover ? imageUrl(item.cover, referer) : ''
+  const meta = [item.year, item.area || item.genres].filter(Boolean).join(' · ')
+  const rank = Number(item.rank) || index + 1
+  const tag = item.episodes || (item.kind === 'tv' ? '剧集' : '电影')
+  return `
+    <button type="button" class="shelf-card board-card" data-board-title="${escAttr(item.title)}" data-board-year="${escAttr(item.year || '')}" data-board-poster="${escAttr(item.cover || '')}" data-board-rate="${escAttr(item.rate || '')}" data-board-type="${escAttr(item.genres || '')}" data-board-area="${escAttr(item.area || '')}" data-board-remarks="${escAttr(item.episodes || '')}" style="animation-delay:${Math.min((index % 20) * 30, 300)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
+      <span class="shelf-poster">
+        <span class="shelf-fallback">${esc(firstChar(item.title))}</span>
+        ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        <b class="shelf-rank">${rank}</b>
+        ${item.rate ? `<b class="shelf-rate">${item.rate.toFixed(1)}</b>` : ''}
+        <span class="shelf-tag">${esc(tag)}</span>
+      </span>
+      <span class="shelf-name">${esc(item.title)}</span>
+      <span class="shelf-meta">${esc(meta || '年份未知')}</span>
+    </button>
+  `
+}
+
+function boardSkeleton(count) {
+  return Array.from({ length: count }, (_, index) => (
+    `<span class="skeleton-poster board-skeleton" style="animation-delay:${index * 40}ms"></span>`
+  )).join('')
 }
 
 function goSearch(keyword) {

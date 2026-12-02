@@ -2,7 +2,7 @@
 // 如果配置了 TMDB_API_KEY / TMDB_TOKEN，则改用 TMDB（电视盒子常用那套）。
 // 这里只产出陈列用的元数据（标题、年份、评分、海报），播放仍走采集片源。
 
-export const DISCOVER_VERSION = 3
+export const DISCOVER_VERSION = 4
 
 export const BOARDS = [
   { id: 'tvhot', title: '热播剧集', note: '这几天在追的', collection: 'tv_hot' },
@@ -13,6 +13,7 @@ export const BOARDS = [
 
 const BOARD_LIMIT = 12
 const BOARD_TIMEOUT_MS = 7000
+const MAX_BOARD_PAGE = 50
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w342'
 
 const TMDB_BOARDS = {
@@ -65,13 +66,15 @@ async function loadBoards(boards) {
 
   results.forEach((result, index) => {
     if (result.status !== 'fulfilled') return
-    const items = result.value
-    if (!items || items.length < 3) return
+    const value = result.value || {}
+    const items = Array.isArray(value.items) ? value.items : []
+    if (items.length < 3) return
     const board = boards[index]
     sections.push({
       id: board.id,
       title: board.title,
       note: board.note,
+      total: Number(value.total) || items.length,
       items
     })
   })
@@ -79,10 +82,60 @@ async function loadBoards(boards) {
   return sections
 }
 
-async function fetchDoubanBoard(collection) {
+// 完整榜单页按页取，首页仍只取前 12 条。
+export async function loadBoard(env, boardId, options = {}) {
+  const board = BOARDS.find(item => item.id === boardId)
+  if (!board) return null
+
+  const page = Math.max(1, Number(options.page) || 1)
+  const size = Math.min(60, Math.max(12, Number(options.size) || 60))
+  const start = (page - 1) * size
+  const token = String((env && (env.TMDB_TOKEN || env.TMDB_API_KEY)) || '').trim()
+
+  if (token) {
+    try {
+      const result = await fetchTmdbBoard(token, TMDB_BOARDS[board.id], page)
+      if (result.items.length) {
+        return {
+          version: DISCOVER_VERSION,
+          provider: 'tmdb',
+          id: board.id,
+          title: TMDB_BOARDS[board.id].title,
+          note: TMDB_BOARDS[board.id].note,
+          page,
+          size,
+          total: result.total,
+          hasMore: result.hasMore && page < MAX_BOARD_PAGE,
+          items: result.items.map((item, index) => ({
+            ...item,
+            rank: item.rank || start + index + 1
+          }))
+        }
+      }
+    } catch {
+      // 和首页一样，TMDB 不可用时退回豆瓣
+    }
+  }
+
+  const result = await fetchDoubanBoard(board.collection, start, size)
+  return {
+    version: DISCOVER_VERSION,
+    provider: 'douban',
+    id: board.id,
+    title: board.title,
+    note: board.note,
+    page,
+    size,
+    total: result.total,
+    hasMore: page < MAX_BOARD_PAGE && start + result.items.length < result.total,
+    items: result.items
+  }
+}
+
+async function fetchDoubanBoard(collection, start = 0, count = BOARD_LIMIT) {
   const target = new URL(`https://m.douban.com/rexxar/api/v2/subject_collection/${collection}/items`)
-  target.searchParams.set('start', '0')
-  target.searchParams.set('count', String(BOARD_LIMIT))
+  target.searchParams.set('start', String(start))
+  target.searchParams.set('count', String(count))
 
   const data = await fetchJson(target.toString(), {
     'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
@@ -90,13 +143,16 @@ async function fetchDoubanBoard(collection) {
   })
 
   const raw = Array.isArray(data && data.subject_collection_items) ? data.subject_collection_items : []
-  return collect(raw.map(normalizeDoubanItem))
+  return {
+    items: collect(raw.map(normalizeDoubanItem)),
+    total: Number(data && data.total) || 0
+  }
 }
 
-async function fetchTmdbBoard(token, board) {
+async function fetchTmdbBoard(token, board, page = 1) {
   const target = new URL('https://api.themoviedb.org/3' + board.path)
   target.searchParams.set('language', 'zh-CN')
-  target.searchParams.set('page', '1')
+  target.searchParams.set('page', String(page))
   if (!token.startsWith('eyJ')) target.searchParams.set('api_key', token)
 
   const headers = {
@@ -105,7 +161,11 @@ async function fetchTmdbBoard(token, board) {
   }
   const data = await fetchJson(target.toString(), headers)
   const raw = Array.isArray(data && data.results) ? data.results : []
-  return collect(raw.map(item => normalizeTmdbItem(item, board.kind)))
+  return {
+    items: collect(raw.map(item => normalizeTmdbItem(item, board.kind))),
+    total: Number(data && data.total_results) || 0,
+    hasMore: Number(data && data.page) < Number(data && data.total_pages)
+  }
 }
 
 async function fetchJson(url, headers) {
@@ -169,6 +229,7 @@ function normalizeDoubanItem(raw) {
     cover: pickDoubanCover(raw),
     rate: rating > 0 ? Math.round(rating * 10) / 10 : 0,
     episodes: String(raw.episodes_info || '').trim().slice(0, 16),
+    rank: Number(raw.rank) || 0,
     kind: raw.type === 'tv' ? 'tv' : 'movie'
   }
 }
