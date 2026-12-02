@@ -66,6 +66,7 @@ const state = {
   resumeRecord: null,
   linePicked: false,
   playIntent: false,
+  autoPlayOnTest: false,
   lineIndex: 0,
   episodeIndex: 0,
   tests: {},
@@ -1238,6 +1239,8 @@ async function renderDetailRoute(title, year) {
   state.pendingGroup = null
   const meta = state.pendingMeta && titlesMatch(state.pendingMeta.title || title, title) ? state.pendingMeta : null
   state.pendingMeta = null
+  // 从列表卡片点进来，试播成功就直接起播；直接打开链接不自动播
+  state.autoPlayOnTest = !!pending || !!meta
   const routeToken = ++state.routeToken
 
   state.detailQuery = { title, year }
@@ -1246,7 +1249,7 @@ async function renderDetailRoute(title, year) {
 
   if (pending && titlesMatch(pending.title, title) && (!year || !pending.year || pending.year === year)) {
     state.detailSearchDone = true
-    showDetail(pending, meta)
+    showDetail(pending, meta, { keepIntent: true })
     return
   }
 
@@ -1273,7 +1276,7 @@ async function renderDetailRoute(title, year) {
         // 先让首个匹配结果上屏，后面的片源继续合并进来，不阻塞首屏
         if (!shown) {
           shown = true
-          showDetail(match, meta)
+          showDetail(match, meta, { keepIntent: true })
         } else {
           adoptDetailGroup(match, title, year)
         }
@@ -1292,7 +1295,7 @@ async function renderDetailRoute(title, year) {
     }
     if (!shown) {
       shown = true
-      showDetail(match, meta)
+      showDetail(match, meta, { keepIntent: true })
     } else {
       adoptDetailGroup(match, title, year)
       loadMoreLines(state.group)
@@ -1504,6 +1507,7 @@ function showDetail(group, meta, options = {}) {
   state.resumeRecord = findWatch(group) || null
   state.linePicked = false
   state.lineManual = false
+  state.autoPlayOnTest = options.keepIntent ? state.autoPlayOnTest : false
   state.tests = {}
   state.testing = new Set()
   stopMediaTests()
@@ -1520,7 +1524,9 @@ function showDetail(group, meta, options = {}) {
   const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
   const overlayNote = state.playIntent
     ? '线路到了自动播放，请稍候'
-    : resume ? '从上次看到的位置继续' : `从 ${group.sources.length} 个片源取线路，试播后自动选最快`
+    : state.autoPlayOnTest
+      ? '试播成功后直接播放'
+      : resume ? '从上次看到的位置继续' : `从 ${group.sources.length} 个片源取线路，试播后自动选最快`
   const poster = posterSrc(group) || metaPosterUrl(state.detailMeta)
   const remarks = group.remarks || (state.detailMeta && state.detailMeta.remarks) || ''
 
@@ -2031,7 +2037,10 @@ async function testLines() {
       const target = queue.shift()
       await runLineTest(target, token)
       state.testing.delete(target.url)
-      if (token === state.testToken) refreshLineViews()
+      if (token === state.testToken) {
+        refreshLineViews()
+        settleBestLine()
+      }
     }
   }))
   if (token !== state.testToken) return
@@ -2200,6 +2209,21 @@ function sortLinesByTest() {
 // 已经出画面就不动；还在转圈时允许换一次，免得用户对着死线路干等。
 function settleBestLine() {
   if (state.lineManual || state.resumePending) return
+
+  // 从列表进来的：第一条线路试播通过就直接起播，不用再点遮罩
+  if (state.autoPlayOnTest && !state.player.playing) {
+    const best = state.lines.findIndex(line => {
+      const test = lineTest(line)
+      return !!test && test.ok
+    })
+    if (best >= 0) {
+      state.autoPlayOnTest = false
+      if (state.resumeRecord) playInitial({ auto: true })
+      else playEpisode(best, mappedEpisodeIndex(best), { auto: true, scroll: true })
+      return
+    }
+  }
+
   // 打开时就有观看记录的，尊重上次看的那条线路，不要自作主张换掉
   if (state.resumeRecord) return
 
@@ -2521,6 +2545,7 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   state.episodeIndex = episodeIndex
   state.resumePending = false
   state.playIntent = false
+  state.autoPlayOnTest = false
   if (!options.keepTried) state.player.tried = new Set()
   state.player.playing = false
   state.player.outroDone = false
@@ -2583,6 +2608,9 @@ async function playMedia(url, options) {
   const video = document.getElementById('mediaVideo')
   const frame = document.getElementById('mediaFrame')
   if (!video) return
+
+  // 自动起播先静音出画面，避免浏览器拦截带声音的自动播放
+  if (options.auto) video.muted = true
 
   video.hidden = false
   if (frame) frame.hidden = true
