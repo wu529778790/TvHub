@@ -259,7 +259,6 @@ function renderHome() {
   setTitle('')
   const enabled = enabledSources()
   const total = state.sources.length
-  const watch = state.watch.slice(0, 6)
   const hot = [...new Set([...state.history.slice(0, 3), ...HOT_KEYWORDS])].slice(0, 6)
   const hasSources = enabled.length > 0
 
@@ -284,21 +283,6 @@ function renderHome() {
         ${hasSources ? `已启用 ${enabled.length} 个片源 · 无需注册 · 收藏保存在本地` : '还没有可用片源，去「片源」页启用或添加一个'}
       </p>
     </section>
-
-    ${watch.length ? `
-      <section class="section">
-        <div class="section-head">
-          <div><p class="kicker">继续观看</p><h2>上次看到这里</h2></div>
-          <div class="section-tools">
-            <span class="section-note">记录只存在这台设备</span>
-            <button type="button" class="link-btn" id="clearWatch">清空</button>
-          </div>
-        </div>
-        <div class="continue-strip">
-          ${watch.map((record, index) => continueCard(record, index)).join('')}
-        </div>
-      </section>
-    ` : ''}
 
     <section class="section" id="discoverSection">
       <div class="section-head">
@@ -343,32 +327,6 @@ function renderHome() {
 
   app.querySelectorAll('[data-q]').forEach(button => {
     button.addEventListener('click', () => goSearch(button.dataset.q))
-  })
-
-  app.querySelectorAll('.continue-card').forEach(card => {
-    card.addEventListener('click', event => {
-      if (event.target.closest('.continue-remove')) return
-      const record = state.watch[Number(card.dataset.index)]
-      if (record) openTitle(record.title, record.year)
-    })
-  })
-
-  app.querySelectorAll('.continue-remove').forEach(button => {
-    button.addEventListener('click', event => {
-      event.stopPropagation()
-      state.watch.splice(Number(button.dataset.remove), 1)
-      persistWatch()
-      renderHome()
-    })
-  })
-
-  document.getElementById('clearWatch')?.addEventListener('click', () => {
-    if (!state.watch.length) return
-    if (!confirm('清空全部观看记录？')) return
-    state.watch = []
-    persistWatch()
-    renderHome()
-    showToast('已清空观看记录')
   })
 
   if (!hasSources && state.sourcesError) {
@@ -466,25 +424,6 @@ function curatedCard(item, index) {
       <span class="curated-meta">${esc(item.meta)}</span>
       <span class="curated-go">搜索 ${ICONS.arrow}</span>
     </button>
-  `
-}
-
-function continueCard(record, index) {
-  const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
-  return `
-    <div class="continue-card" data-index="${index}" role="button" tabindex="0">
-      <div class="continue-poster">
-        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-        <span>${esc(firstChar(record.title))}</span>
-      </div>
-      <div class="continue-body">
-        <h3>${esc(record.title)}</h3>
-        <p>${esc(record.episodeName || '正片')}${record.sourceName ? ' · ' + esc(record.sourceName) : ''}</p>
-        <div class="progress"><i style="width:${percent}%"></i></div>
-        <p>${percent ? `已看 ${percent}%` : '还没开始'} · ${timeAgo(record.updatedAt)}</p>
-      </div>
-      <button class="continue-remove" type="button" data-remove="${index}" aria-label="移除记录">×</button>
-    </div>
   `
 }
 
