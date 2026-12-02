@@ -1360,7 +1360,7 @@ svg {
 /* ---------- detail ---------- */
 
 .detail {
-  padding: 16px 0 10px;
+  padding: 12px 0 10px;
   animation: fade-up 0.35s ease both;
 }
 
@@ -1368,8 +1368,8 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 12px;
-  padding: 6px 12px 6px 8px;
+  margin-bottom: 0;
+  padding: 4px 10px 4px 7px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
@@ -1383,42 +1383,49 @@ svg {
   border-color: var(--line-strong);
 }
 
-.detail-head {
+.back-btn-float {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+}
+
+.detail-title {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  margin-top: 16px;
+  gap: 12px;
+  margin: 14px 2px 0;
 }
 
-.detail-head.detail-head-top {
-  margin-top: 0;
-  margin-bottom: 14px;
-}
-
-.detail-head-main {
+.detail-title-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   min-width: 0;
 }
 
-.detail-head h1 {
+.detail-title h1 {
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(22px, 3vw, 30px);
+  font-size: clamp(20px, 2.2vw, 26px);
   line-height: 1.2;
   letter-spacing: 0.01em;
 }
 
-.detail-head .btn {
+.detail-title .btn {
   flex-shrink: 0;
 }
 
 .detail-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 8px 0 0;
+  gap: 4px 10px;
+  margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .detail-meta span {
@@ -1428,9 +1435,9 @@ svg {
 }
 
 .detail-remarks {
-  margin: 8px 0 0;
+  margin: 0;
   color: rgba(244, 193, 93, 0.8);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .btn {
@@ -2651,7 +2658,7 @@ svg {
     grid-template-columns: 1fr;
   }
 
-  .detail-head {
+  .detail-title {
     gap: 12px;
   }
 
@@ -2853,12 +2860,12 @@ svg {
     padding-top: 12px;
   }
 
-  .detail-head {
+  .detail-title {
     gap: 10px;
-    margin-top: 12px;
+    margin-top: 10px;
   }
 
-  .detail-head h1 {
+  .detail-title h1 {
     font-size: 20px;
   }
 

@@ -1307,25 +1307,14 @@ async function renderDetailRoute(title, year) {
 
 function renderDetailShell(title, year, meta) {
   const info = meta || {}
-  const bits = detailMetaBits(null, { ...info, year: info.year || year })
   const poster = metaPosterUrl(meta)
   const total = enabledSources().length
 
   app.innerHTML = `
     <section class="detail detail-loading">
-      <button type="button" class="back-btn" id="detailBack">← 返回</button>
-
-      <div class="detail-head detail-head-top">
-        <div class="detail-head-main">
-          <h1>${esc(info.title || title)}</h1>
-          <p class="detail-meta">${bits}</p>
-          ${info.remarks ? `<p class="detail-remarks">${esc(info.remarks)}</p>` : ''}
-        </div>
-        <span class="loading-fav" aria-hidden="true"></span>
-      </div>
-
       <div class="player-wrap">
         <div class="loading-player-shell${poster ? ' has-poster' : ''}">
+          <button type="button" class="back-btn back-btn-float" id="detailBack">← 返回</button>
           ${poster ? `<img class="loading-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
           <div class="loading-player-overlay">
             <span class="spinner"></span>
@@ -1379,7 +1368,7 @@ function updateDetailHeader(group) {
   const metaBox = document.getElementById('detailMeta')
   if (metaBox) metaBox.innerHTML = detailMetaBits(group, state.detailMeta)
 
-  const titleBox = document.querySelector('.detail-head h1')
+  const titleBox = document.querySelector('.detail-title h1')
   if (titleBox && group.title) titleBox.textContent = group.title
 
   const remarksBox = document.getElementById('detailRemarks')
@@ -1532,17 +1521,6 @@ function showDetail(group, meta, options = {}) {
 
   app.innerHTML = `
     <section class="detail">
-      <button type="button" class="back-btn" id="detailBack">← 返回</button>
-
-      <div class="detail-head detail-head-top">
-        <div class="detail-head-main">
-          <h1>${esc(group.title)}</h1>
-          <p class="detail-meta" id="detailMeta">${detailMetaBits(group, state.detailMeta)}</p>
-          <p class="detail-remarks" id="detailRemarks"${remarks ? '' : ' hidden'}>${esc(remarks)}</p>
-        </div>
-        <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
-      </div>
-
       <div class="watch-layout">
         <div class="watch-main">
           <div class="player-shell" id="playerShell">
@@ -1578,6 +1556,16 @@ function showDetail(group, meta, options = {}) {
               <label class="skip-auto"><input type="checkbox" id="skipAuto" checked> 自动跳过</label>
               <button type="button" class="btn btn-small btn-ghost" id="skipClear">清除</button>
             </div>
+          </div>
+
+          <div class="detail-title">
+            <button type="button" class="back-btn" id="detailBack">← 返回</button>
+            <div class="detail-title-main">
+              <h1>${esc(group.title)}</h1>
+              <p class="detail-meta" id="detailMeta">${detailMetaBits(group, state.detailMeta)}</p>
+              <p class="detail-remarks" id="detailRemarks"${remarks ? '' : ' hidden'}>${esc(remarks)}</p>
+            </div>
+            <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
           </div>
 
           <section class="episodes" id="episodeSection" hidden>
