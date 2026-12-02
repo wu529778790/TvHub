@@ -2418,6 +2418,62 @@ svg {
   cursor: default;
 }
 
+.tvbox-presets {
+  margin-top: 14px;
+}
+
+.tvbox-presets-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.tvbox-presets-head span {
+  opacity: 0.65;
+}
+
+.tvbox-preset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 112px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.tvbox-preset {
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.tvbox-preset:hover {
+  border-color: rgba(244, 193, 93, 0.4);
+  color: var(--text);
+}
+
+.tvbox-preset.is-active {
+  border-color: rgba(244, 193, 93, 0.55);
+  background: rgba(244, 193, 93, 0.12);
+  color: var(--accent);
+}
+
+.tvbox-preset.is-unknown {
+  opacity: 0.55;
+}
+
 .tvbox-result {
   margin-top: 14px;
   padding-top: 14px;

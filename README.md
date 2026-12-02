@@ -124,6 +124,8 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 
 反过来，网页端也能从 TVBox 配置导入片源：在「片源」页底部粘贴配置地址，Worker 通过 `/api/tvbox/import` 代取并解析 `sites[]`，只保留 `type=1` 的 CMS 站点（`type=3` 的 spider 需要 JS 运行时，不支持），勾选后存为自定义片源。默认片源不变；同一接口的 http/https 写法会去重，已经在用的地址标为「已添加」。多仓配置需要换成具体线路的配置地址。
 
+配置框上方还有一排「常用接口」预设，来自 [tvbox.shenzjd.com](https://tvbox.shenzjd.com/) 的接口清单（`/api/tvbox/presets`，服务端取回并缓存 30 分钟），点一下直接读取，不用手打地址。导航站最近一次检测没通过的接口会淡化显示，仍然可以点开试；清单拉取失败时只保留手工粘贴。
+
 ## 首页片单从哪来
 
 首页的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
@@ -152,6 +154,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
 | `GET /api/tvbox/config?pwd=xxx` | TVBox 订阅配置（需先设置 `TVBOX_PASSWORD`，返回内置片源的 `sites` 列表） |
 | `GET /api/tvbox/import?url=<encodeURIComponent(配置地址)>` | 代取 TVBox 配置并解析出可导入的 CMS 站点（只返回 `type=1`，按域名+路径去重，最多 80 条；只支持单个 `url`，多仓配置需换成具体线路地址） |
+| `GET /api/tvbox/presets` | TVBox 导航站的接口清单（过滤 `category=api`，带上最近一次检测状态；上游固定、无参数，边缘缓存 30 分钟） |
 
 所有接口都做了上游超时（搜索 5 秒、详情 10 秒、清单 8 秒、图片 10 秒、线路探测 5 秒）、响应大小上限（JSON 3MB、清单 1MB、海报 8MB）、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
 

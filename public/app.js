@@ -3280,6 +3280,7 @@ function renderSources() {
           <input id="tvboxConfigUrl" type="url" placeholder="配置地址，例如 https://example.com/tvbox.json" required>
           <button type="submit">读取配置</button>
         </div>
+        <div class="tvbox-presets" id="tvboxPresets" hidden></div>
         <div class="tvbox-result" id="tvboxResult" hidden></div>
       </form>
     </section>
@@ -3379,12 +3380,10 @@ function renderSources() {
   })
 
   const tvboxForm = document.getElementById('tvboxImportForm')
-  tvboxForm?.addEventListener('submit', async event => {
-    event.preventDefault()
+  const loadTvboxConfig = async raw => {
     const input = document.getElementById('tvboxConfigUrl')
     const submit = tvboxForm.querySelector('button[type="submit"]')
     const box = document.getElementById('tvboxResult')
-    const raw = input.value.trim()
     let parsed
     try {
       parsed = new URL(raw)
@@ -3396,6 +3395,7 @@ function renderSources() {
       showToast('只支持 http/https 地址')
       return
     }
+    if (input && input.value !== parsed.toString()) input.value = parsed.toString()
 
     submit.disabled = true
     submit.textContent = '读取中…'
@@ -3410,7 +3410,45 @@ function renderSources() {
       submit.disabled = false
       submit.textContent = '读取配置'
     }
+  }
+
+  tvboxForm?.addEventListener('submit', event => {
+    event.preventDefault()
+    loadTvboxConfig(document.getElementById('tvboxConfigUrl').value.trim())
   })
+
+  let presetItems = []
+  const presetBox = document.getElementById('tvboxPresets')
+  presetBox?.addEventListener('click', event => {
+    const chip = event.target.closest('[data-preset]')
+    if (!chip) return
+    const item = presetItems[Number(chip.dataset.preset)]
+    if (!item) return
+    presetBox.querySelectorAll('.tvbox-preset.is-active').forEach(el => el.classList.remove('is-active'))
+    chip.classList.add('is-active')
+    loadTvboxConfig(item.url)
+  })
+
+  ;(async () => {
+    if (!presetBox) return
+    try {
+      const data = await getJSON('/api/tvbox/presets')
+      presetItems = Array.isArray(data.presets) ? data.presets : []
+      if (!presetItems.length) return
+      const okCount = presetItems.filter(item => item.status === 'ok').length
+      presetBox.hidden = false
+      presetBox.innerHTML = `
+        <p class="tvbox-presets-head">常用接口 <span>${okCount} 个已验证</span></p>
+        <div class="tvbox-preset-list">
+          ${presetItems.map((item, index) => `
+            <button type="button" class="tvbox-preset${item.status === 'ok' ? '' : ' is-unknown'}" data-preset="${index}" title="${esc(item.url)}">${esc(item.name)}</button>
+          `).join('')}
+        </div>
+      `
+    } catch {
+      // 接口清单拉不到时保持手工粘贴地址
+    }
+  })()
 
   document.getElementById('tvboxResult')?.addEventListener('click', event => {
     const toggleAll = event.target.closest('[data-tvbox-all]')

@@ -109,6 +109,8 @@ async function handleApi(request, env, ctx, url) {
       return handleTvboxConfig(request, env, url)
     case '/api/tvbox/import':
       return handleTvboxImport(request, env, url)
+    case '/api/tvbox/presets':
+      return handleTvboxPresets(request, env, ctx)
     case '/api/search':
       return handleSearch(request, env, ctx, url)
     case '/api/detail':
@@ -241,6 +243,65 @@ async function handleTvboxImport(request, env, url) {
     sites,
     ...(sites.length ? {} : { message: '这个配置里没有可导入的 CMS 站点（type=1）' })
   }, 200, request, env, { 'Cache-Control': 'no-store' })
+}
+
+// TVBox 接口预设：从导航站的 /api/sources 取一份接口清单，供片源页一键读取。
+// 上游固定、接口无参数，避免变成任意地址代取入口；清单缓存 30 分钟。
+const TVBOX_PRESETS_URL = 'https://tvbox.shenzjd.com/api/sources'
+const CACHE_TVBOX_PRESETS_TTL = 1800
+
+async function handleTvboxPresets(request, env, ctx) {
+  const { value } = await cachedJson('tvbox/presets', CACHE_TVBOX_PRESETS_TTL, async () => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_CONFIG_MS)
+    let response
+    try {
+      response = await fetch(TVBOX_PRESETS_URL, {
+        headers: { 'User-Agent': UA, 'Accept': 'application/json' },
+        redirect: 'follow',
+        signal: controller.signal
+      })
+    } catch (error) {
+      if (error && error.name === 'AbortError') throw new HttpError(504, '接口列表读取超时', 'timeout')
+      throw new HttpError(502, '接口列表读取失败', 'network')
+    } finally {
+      clearTimeout(timer)
+    }
+    if (!response.ok) throw new HttpError(502, '接口列表返回 ' + response.status, 'upstream')
+
+    const text = await readTextLimited(response, MAX_UPSTREAM_BYTES)
+    let rows
+    try {
+      rows = JSON.parse(text.replace(/^\uFEFF/, '').trim())
+    } catch {
+      throw new HttpError(502, '接口列表格式异常', 'bad_payload')
+    }
+    if (!Array.isArray(rows)) throw new HttpError(502, '接口列表格式异常', 'bad_payload')
+
+    const seen = new Set()
+    const presets = []
+    for (const row of rows) {
+      if (!row || row.category !== 'api') continue
+      let target = ''
+      try {
+        target = normalizeRemoteUrl(row.url)
+      } catch {
+        target = ''
+      }
+      if (!target || seen.has(target)) continue
+      seen.add(target)
+      presets.push({
+        name: cleanText(stripTags(String(row.name || '')), 24) || new URL(target).hostname,
+        url: target,
+        status: row.status === 'ok' ? 'ok' : 'unknown'
+      })
+      if (presets.length >= 80) break
+    }
+    presets.sort((a, b) => (a.status === b.status ? 0 : a.status === 'ok' ? -1 : 1))
+    return { presets }
+  }, ctx, result => Array.isArray(result.presets) && result.presets.length > 0)
+
+  return json({ ok: true, ...value }, 200, request, env, { 'Cache-Control': 'public, max-age=600' })
 }
 
 async function handleSearch(request, env, ctx, url) {
