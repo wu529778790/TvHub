@@ -16,6 +16,24 @@ const CACHE_DISCOVER_TTL = 21600
 const CACHE_IMG_TTL = 604800
 const CACHE_PROBE_TTL = 120
 
+// 页面 CSP：脚本全部来自本域；播放器需要直连第三方 m3u8/mp4，所以 connect/media 放行 http(s)。
+// style 仍允许 inline，前端大量使用 style 属性（进度条、色相、动画延迟）。
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' https: http: blob:",
+  "connect-src 'self' https: http:",
+  "frame-src https: http:",
+  "worker-src 'self' blob:",
+  "font-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'"
+].join('; ')
+
 class HttpError extends Error {
   constructor(status, message) {
     super(message)
@@ -43,10 +61,27 @@ export default {
     }
 
     if (env && env.ASSETS) {
-      return env.ASSETS.fetch(request)
+      return withSecurityHeaders(await env.ASSETS.fetch(request), url)
     }
     return new Response('Not Found', { status: 404 })
   }
+}
+
+// 静态资源统一补安全头；CSP 只对 HTML 生效，避免影响 js/css 的缓存行为。
+function withSecurityHeaders(response, url) {
+  const headers = new Headers(response.headers)
+  headers.set('X-Content-Type-Options', 'nosniff')
+  headers.set('Referrer-Policy', 'no-referrer')
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+  if (url.protocol === 'https:') headers.set('Strict-Transport-Security', 'max-age=31536000')
+  if (String(headers.get('Content-Type') || '').toLowerCase().includes('text/html')) {
+    headers.set('Content-Security-Policy', CSP_POLICY)
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  })
 }
 
 async function handleApi(request, env, ctx, url) {

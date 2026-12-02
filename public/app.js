@@ -197,6 +197,13 @@ function route() {
 function bindGlobal() {
   window.addEventListener('hashchange', route)
 
+  // 海报加载失败时移除 img，露出模板里的首字占位。
+  // 用文档级捕获监听代替内联 onerror，CSP 才能把 script-src 收到 'self'。
+  document.addEventListener('error', event => {
+    const target = event.target
+    if (target && target.tagName === 'IMG') target.remove()
+  }, true)
+
   const header = document.querySelector('.site-header')
   const onScroll = () => header && header.classList.toggle('is-scrolled', window.scrollY > 8)
   window.addEventListener('scroll', onScroll, { passive: true })
@@ -434,7 +441,7 @@ function shelfCard(item, index) {
     <button type="button" class="shelf-card" data-title="${escAttr(item.title)}" data-year="${escAttr(item.year || '')}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
       <span class="shelf-poster">
         <span class="shelf-fallback">${esc(firstChar(item.title))}</span>
-        ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         ${item.rate ? `<b class="shelf-rate">${item.rate.toFixed(1)}</b>` : ''}
         <span class="shelf-tag">${esc(tag)}</span>
       </span>
@@ -466,7 +473,7 @@ function continueCard(record, index) {
   return `
     <div class="continue-card" data-index="${index}" role="button" tabindex="0">
       <div class="continue-poster">
-        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         <span>${esc(firstChar(record.title))}</span>
       </div>
       <div class="continue-body">
@@ -983,7 +990,7 @@ function posterCard(group, index) {
     <article class="poster-card" data-group="${index}" tabindex="0" role="link" aria-label="打开 ${escAttr(group.title)}" style="animation-delay:${Math.min(index * 18, 220)}ms">
       <div class="poster-frame">
         <span class="poster-fallback">${esc(firstChar(group.title))}</span>
-        ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         <div class="poster-shade"></div>
         <span class="badge">${group.sources.length} 源</span>
         <span class="play-hint">${ICONS.play} 播放</span>
@@ -1140,7 +1147,7 @@ function showDetail(group) {
 
       <div class="detail-hero"${poster ? ` style="--hero:url('${escAttr(poster)}')"` : ''}>
         <div class="detail-poster">
-          ${poster ? `<img src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+          ${poster ? `<img src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
           <span>${esc(firstChar(group.title))}</span>
         </div>
         <div class="detail-info">
@@ -2028,7 +2035,7 @@ function watchRow(record, index) {
   return `
     <div class="lib-row" data-index="${index}" role="button" tabindex="0">
       <div class="lib-thumb">
-        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         <span>${esc(firstChar(record.title))}</span>
       </div>
       <div class="lib-main">
@@ -2048,7 +2055,7 @@ function favoriteCard(record, index) {
     <article class="poster-card" data-title="${escAttr(record.title)}" data-year="${escAttr(record.year || '')}" tabindex="0" role="link" aria-label="打开 ${escAttr(record.title)}">
       <div class="poster-frame">
         <span class="poster-fallback">${esc(firstChar(record.title))}</span>
-        ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         <div class="poster-shade"></div>
         <button type="button" class="fav-btn is-on" data-remove-fav="${index}" aria-label="取消收藏">★</button>
       </div>
