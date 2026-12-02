@@ -8,7 +8,7 @@
 
 | | 常见写法 | 影匣 |
 | --- | --- | --- |
-| 形态 | 单文件 Worker，页面、图片、字体全内联 | `src/index.js` + `public/` 静态资源，Worker 约 29KB |
+| 形态 | 单文件 Worker，页面、图片、字体全内联 | `src/index.js` + `public/` 静态资源，Worker 约 36KB（gzip 约 10KB） |
 | 海报 | 图片转 base64 塞进脚本 | 不内置海报，走 `/api/img` 代理，解决防盗链和混合内容 |
 | 搜索 | 浏览器逐源请求，原始 JSON 原样透传 | 浏览器并发请求，Worker 归一化成统一字段并做边缘缓存 |
 | 合并 | 只按片名分组 | 按片名 + 年份分组，同名不同年不混在一起 |
@@ -29,10 +29,10 @@
 - 观看进度：记录看到第几集、播放到哪一秒，首页「继续观看」可恢复。
 - 收藏：本地收藏片单，不需要账号。
 - 片源管理：启停、排序、测速、添加自定义采集接口、恢复默认。
-- 线路探测：服务端探测 m3u8/mp4 是否可达，线路选择器直接显示延迟或「测速失败」。
+- 线路探测：服务端探测 m3u8/mp4 是否可达（带上源站 Referer），线路选择器直接显示延迟；网页线路不参与探测，标为「网页」。
 - 移动端体验：底部标签栏、筛选条件横滑、选集正序/倒序、从详情返回保留搜索结果位置。
-- 图片代理：统一走 `/api/img`，带边缘缓存和大小限制，避免海报 403 与 http 混合内容。
-- 轻量部署：`npx wrangler deploy` 一条命令，使用 Workers Static Assets。
+- 图片代理：统一走 `/api/img`，带边缘缓存和大小限制，避免海报 403 与 http 混合内容；只放行位图，SVG 等类型会直接拒绝。
+- 轻量部署：`npx wrangler deploy` 一条命令，使用 Workers Static Assets；页面响应带 CSP、nosniff、Referrer-Policy 等安全头。
 
 ## 快速开始
 
@@ -64,7 +64,9 @@ npm run deploy
 | `ALLOWED_ORIGIN` | 可选。允许跨域读取 API 的站点源，逗号分隔。默认只允许同源。 |
 | `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
-公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。
+公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。`/api/img` 和 `/api/probe` 同样是公网取数入口，建议在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理和可达性探测器。
+
+页面响应统一带 `Content-Security-Policy`（脚本只允许同源）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 和 `Permissions-Policy`；图片代理只放行 jpeg/png/webp/gif/avif/bmp，SVG 会返回 415。
 
 ## 片源
 
@@ -115,11 +117,11 @@ npm run deploy
 | `GET /api/search?url=https://.../api.php/provide/vod/&wd=庆余年` | 自定义源搜索 |
 | `GET /api/detail?source=bfzy&id=139284` | 单源详情，返回线路和分集 |
 | `GET /api/ping?source=bfzy` | 测速/探活 |
-| `GET /api/probe?u=<encodeURIComponent(播放地址)>` | 服务端探测 m3u8/mp4 是否可达（只接受视频地址，私有地址会拦截，成功结果缓存 2 分钟） |
+| `GET /api/probe?u=<encodeURIComponent(播放地址)>&r=bfzy` | 服务端探测 m3u8/mp4 是否可达（`r` 为内置源 id，用于带源站 Referer；只接受视频地址，私有地址会拦截，成功结果缓存 2 分钟） |
 | `GET /api/discover` | 首页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
-| `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理 |
+| `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
 
-所有接口都做了 8 秒上游超时、3MB 响应上限、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。
+所有接口都做了 8 秒上游超时、3MB 响应上限、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
 
 ## 目录结构
 
@@ -140,8 +142,10 @@ wrangler.toml         Workers + Static Assets 配置
 
 - 片源都是第三方采集接口，可用性、画质、广告和内容都不受本项目控制；本站不存储、不转码任何影片。
 - 部分网页线路是 HTTP，HTTPS 页面里的 iframe 会被浏览器拦截；这类线路会排在直连 m3u8 后面。
+- HTTPS 页面里的 http 直链（m3u8/mp4）会被浏览器按混合内容拦截，排序时已降权并标为「需 https」，不要指望它自动播放。
 - 网页线路无法可靠判断播放失败，只能提示手动换源；直连 m3u8 的失败会自动换。
-- 线路测速是服务端单次探测，部分片源限制 Referer/UA 时会显示「测速失败」，不代表网页里一定播不了。
+- 线路测速是服务端单次探测，已经带上源站 Referer；仍有片源会按 IP/UA 限制，显示「测速失败」不代表网页里一定播不了。网页线路不参与测速，显示「网页」。
+- 详情最多向排序靠前的 8 个片源取播放地址，其余片源在明细里标为「未请求」。
 - 搜索每个源只取第一页（最多 40 条），适合找片，不适合做全量索引。
 - 没有账号体系，换设备/清浏览器数据后收藏和进度会丢失。
 - 没有弹幕。需要的话可以接 [danmu_api](https://github.com/huangxd-/danmu_api)，播放器位置已经留出来了。
