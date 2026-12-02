@@ -1636,10 +1636,12 @@ function showDetail(group, meta, options = {}) {
       return
     }
     const lineBtn = event.target.closest('[data-line]')
-    if (!lineBtn) return
-    state.linePicked = true
-    state.lineManual = true
-    selectLine(Number(lineBtn.dataset.line))
+    if (lineBtn) {
+      pickAndPlayLine(Number(lineBtn.dataset.line))
+      return
+    }
+    const sourceBtn = event.target.closest('[data-play-source]')
+    if (sourceBtn) playSource(sourceBtn.dataset.playSource)
   })
   document.getElementById('retestBtn').addEventListener('click', () => {
     state.tests = {}
@@ -2309,9 +2311,10 @@ function sourcePanelRow(entry, linesBySource) {
     </button>`
   }).join('')
 
+  const playLabel = `播放 ${entry.source.name}`
   return `<div class="sp-row">
     <div class="sp-row-head">
-      <i class="sp-dot ${tone}"></i>
+      <button type="button" class="sp-dot ${tone}" data-play-source="${escAttr(id)}" aria-label="${escAttr(playLabel)}" title="${escAttr(playLabel)}"></button>
       <b>${esc(shortSourceName(entry.source.name))}</b>
       <span class="sp-row-state">${esc(stateText)}</span>
       ${action}
@@ -2403,21 +2406,48 @@ function renderEpisodes() {
   }
 }
 
+function mappedEpisodeIndex(index) {
+  const line = state.lines[index]
+  if (!line) return 0
+  const currentLine = state.lines[state.lineIndex]
+  const currentEpisode = currentLine && currentLine.episodes[state.episodeIndex]
+  const number = episodeNumber(currentEpisode && currentEpisode.name)
+  let episodeIndex = number != null
+    ? line.episodes.findIndex(episode => episodeNumber(episode.name) === number)
+    : state.episodeIndex
+  if (episodeIndex < 0) episodeIndex = Math.min(state.episodeIndex, line.episodes.length - 1)
+  return Math.max(0, episodeIndex)
+}
+
+// 手动点线路或片源圆点：立刻播放，别再只改选中态。
+function pickAndPlayLine(index) {
+  if (!state.lines[index]) return
+  clearTimeout(testTimer)
+  testTimer = null
+  state.linePicked = true
+  state.lineManual = true
+  stopMediaTests()
+  playEpisode(index, mappedEpisodeIndex(index), { scroll: true })
+}
+
+function playSource(sourceId) {
+  let target = -1
+  state.lines.forEach((line, index) => {
+    if (line.sourceId !== sourceId) return
+    if (target < 0 || lineTestRank(line) > lineTestRank(state.lines[target])) target = index
+  })
+  if (target >= 0) pickAndPlayLine(target)
+}
+
 function selectLine(index) {
   if (!state.lines[index]) return
   const wasPlaying = state.player.playing
   const overlay = document.getElementById('playerOverlay')
   const shouldPlay = wasPlaying || (overlay && overlay.classList.contains('is-hidden'))
-  const currentEpisode = state.lines[state.lineIndex] && state.lines[state.lineIndex].episodes[state.episodeIndex]
-  const number = episodeNumber(currentEpisode && currentEpisode.name)
 
   state.resumePending = false
   state.lineIndex = index
-  let episodeIndex = number != null
-    ? state.lines[index].episodes.findIndex(episode => episodeNumber(episode.name) === number)
-    : state.episodeIndex
-  if (episodeIndex < 0) episodeIndex = Math.min(state.episodeIndex, state.lines[index].episodes.length - 1)
-  state.episodeIndex = Math.max(0, episodeIndex)
+  state.episodeIndex = mappedEpisodeIndex(index)
 
   renderEpisodes()
   renderAltSources(state.group)
