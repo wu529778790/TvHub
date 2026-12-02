@@ -2025,10 +2025,8 @@ async function testLines() {
       const target = queue.shift()
       await runLineTest(target, token)
       state.testing.delete(target.url)
-      if (token === state.testToken) {
-        refreshLineViews()
-        settleBestLine()
-      }
+      // 先完成的不一定最快，等这一批都试完再统一决定自动播放哪条
+      if (token === state.testToken) refreshLineViews()
     }
   }))
   if (token !== state.testToken) return
@@ -2198,7 +2196,7 @@ function sortLinesByTest() {
 function settleBestLine() {
   if (state.lineManual || state.resumePending) return
 
-  // 从列表进来的：第一条线路试播通过就直接起播，不用再点遮罩
+  // 从列表进来的：这一批试播结束后直接起播最快的那条，不用再点遮罩
   if (state.autoPlayOnTest && !state.player.playing) {
     const best = state.lines.findIndex(line => {
       const test = lineTest(line)
