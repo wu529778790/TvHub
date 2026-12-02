@@ -2254,7 +2254,7 @@ async function playMedia(url, options) {
     video.src = url
     video.addEventListener('loadedmetadata', applyResume, { once: true })
     video.addEventListener('loadeddata', () => nudgePlaybackTimeout(token), { once: true })
-    video.play().catch(() => setMessage('点击播放按钮开始'))
+    video.play().catch(onPlayBlocked)
     armPlaybackTimeout(token)
     return
   }
@@ -2290,7 +2290,7 @@ async function playMedia(url, options) {
       if (token !== state.player.token) return
       nudgePlaybackTimeout(token)
       video.addEventListener('loadedmetadata', applyResume, { once: true })
-      video.play().catch(() => setMessage('点击播放按钮开始'))
+      video.play().catch(onPlayBlocked)
     })
     armPlaybackTimeout(token)
   } catch {
@@ -2317,6 +2317,25 @@ function playFrame(url, options) {
 
   showLoading()
   setMessage('网页线路，若画面空白或卡住，请换一条线路')
+}
+
+// 浏览器（尤其 iOS 低电量模式）会拦截带声音的自动播放，这时退回「点一下播放」而不是让用户对着黑屏
+function onPlayBlocked() {
+  if (state.player.kind === 'frame') return
+  state.player.playing = false
+  clearTimeout(state.player.timer)
+  hideLoading()
+  setMessage('')
+  const overlay = document.getElementById('playerOverlay')
+  if (!overlay) {
+    setMessage('点击播放按钮开始')
+    return
+  }
+  overlay.classList.remove('is-hidden')
+  const label = document.getElementById('overlayLabel')
+  const note = document.getElementById('overlayNote')
+  if (label) label.textContent = '点击播放'
+  if (note) note.textContent = '浏览器拦截了自动播放，点一下开始'
 }
 
 function armPlaybackTimeout(token) {
