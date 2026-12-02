@@ -2,7 +2,7 @@
 // 只要接口支持 ?ac=detail&wd=关键词 与 ?ac=detail&ids=ID，就能加进来。
 // priority 越小越先请求，数字相同按数组顺序。
 
-export const SOURCES_VERSION = 3
+export const SOURCES_VERSION = 4
 
 export const SOURCES = [
   { id: 'bfzy', name: '暴风资源', url: 'https://bfzyapi.com/api.php/provide/vod/', priority: 1, enabled: true, note: 'm3u8 直连，速度稳定' },
@@ -24,8 +24,13 @@ export const SOURCES = [
   { id: 'dytt', name: '电影天堂', url: 'http://caiji.dyttzyapi.com/api.php/provide/vod/', priority: 14, enabled: true, note: '老片资源多' },
   { id: 'jinying', name: '金鹰资源', url: 'https://jinyingzy.com/api.php/provide/vod/', priority: 15, enabled: true, note: 'm3u8 直连，新片跟进快' },
   { id: 'iqiyi', name: '爱奇艺资源', url: 'https://iqiyizyapi.com/api.php/provide/vod/', priority: 16, enabled: true, note: '片库偏少，带片头水印' },
-  { id: 'lziapi', name: '量子（镜像）', url: 'https://cj.lziapi.com/api.php/provide/vod', priority: 17, enabled: false, note: 'MoonTV 默认源，与量子资源同内容，默认关闭' },
-  { id: 'ikunm3u8', name: 'iKun m3u8 版', url: 'https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/', priority: 18, enabled: false, note: 'MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭' }
+  { id: 'yzzy', name: '优质资源', url: 'https://api.yzzy-api.com/inc/apijson.php', priority: 17, enabled: true, note: '十万级片库，m3u8 直连' },
+  { id: 'qilin', name: '麒麟影音', url: 'https://www.qlys.cc/api.php/provide/vod/', priority: 18, enabled: true, note: '西瓜线路，m3u8 直连' },
+  { id: 'taopian', name: '淘片资源', url: 'https://taopianapi.com/cjapi/mc/vod/json.html', priority: 19, enabled: true, note: '独立片库，m3u8 与网页线路' },
+  { id: 'xinlang', name: '新浪资源', url: 'https://api.xinlangapi.com/xinlangapi.php/provide/vod/', priority: 20, enabled: true, note: '与红牛同库，xluuss 独立线路' },
+  { id: 'huya', name: '虎牙资源', url: 'https://www.huyaapi.com/api.php/provide/vod/', priority: 21, enabled: true, note: '与红牛同库，huyall 独立线路' },
+  { id: 'lziapi', name: '量子（镜像）', url: 'https://cj.lziapi.com/api.php/provide/vod', priority: 22, enabled: false, note: 'MoonTV 默认源，与量子资源同内容，默认关闭' },
+  { id: 'ikunm3u8', name: 'iKun m3u8 版', url: 'https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/', priority: 23, enabled: false, note: 'MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭' }
 ]
 
 export function publicSources() {

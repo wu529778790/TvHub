@@ -3270,6 +3270,18 @@ function renderSources() {
         <button type="submit">添加片源</button>
         <p class="source-tip">接口需要支持 ?ac=detail&wd=关键词 搜索和 ?ac=detail&ids=ID 取详情。只接受 http/https 地址。</p>
       </form>
+
+      <form class="tvbox-import" id="tvboxImportForm">
+        <div class="tvbox-head">
+          <strong>从 TVBox 配置导入</strong>
+          <p>粘贴 TVBox 配置地址，会挑出里面的 CMS 采集站点（type=1），勾选后加为自定义片源。默认片源不受影响。</p>
+        </div>
+        <div class="tvbox-input">
+          <input id="tvboxConfigUrl" type="url" placeholder="配置地址，例如 https://example.com/tvbox.json" required>
+          <button type="submit">读取配置</button>
+        </div>
+        <div class="tvbox-result" id="tvboxResult" hidden></div>
+      </form>
     </section>
   `
 
@@ -3365,6 +3377,139 @@ function renderSources() {
     renderSources()
     showToast('已添加片源')
   })
+
+  const tvboxForm = document.getElementById('tvboxImportForm')
+  tvboxForm?.addEventListener('submit', async event => {
+    event.preventDefault()
+    const input = document.getElementById('tvboxConfigUrl')
+    const submit = tvboxForm.querySelector('button[type="submit"]')
+    const box = document.getElementById('tvboxResult')
+    const raw = input.value.trim()
+    let parsed
+    try {
+      parsed = new URL(raw)
+    } catch {
+      showToast('配置地址格式不对')
+      return
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      showToast('只支持 http/https 地址')
+      return
+    }
+
+    submit.disabled = true
+    submit.textContent = '读取中…'
+    box.hidden = false
+    box.innerHTML = '<p class="tvbox-empty">正在读取配置…</p>'
+    try {
+      const data = await getJSON('/api/tvbox/import?' + new URLSearchParams({ url: parsed.toString() }))
+      renderTvboxResult(box, data)
+    } catch (error) {
+      box.innerHTML = `<p class="tvbox-empty">${esc(error.message)}</p>`
+    } finally {
+      submit.disabled = false
+      submit.textContent = '读取配置'
+    }
+  })
+
+  document.getElementById('tvboxResult')?.addEventListener('click', event => {
+    const toggleAll = event.target.closest('[data-tvbox-all]')
+    if (toggleAll) {
+      const box = document.getElementById('tvboxResult')
+      const checked = toggleAll.dataset.tvboxAll === '1'
+      box.querySelectorAll('input[data-tvbox-index]').forEach(input => {
+        if (!input.disabled) input.checked = checked
+      })
+      updateTvboxCount()
+      return
+    }
+    if (event.target.closest('[data-tvbox-import]')) importTvboxSites()
+  })
+
+  document.getElementById('tvboxResult')?.addEventListener('change', event => {
+    if (event.target.closest('input[data-tvbox-index]')) updateTvboxCount()
+  })
+}
+
+let tvboxSites = []
+
+function renderTvboxResult(box, data) {
+  tvboxSites = Array.isArray(data.sites) ? data.sites : []
+  if (!tvboxSites.length) {
+    box.innerHTML = `<p class="tvbox-empty">${esc(data.message || '这个配置里没有可导入的 CMS 站点')}</p>`
+    return
+  }
+
+  const rows = tvboxSites.map((site, index) => {
+    const exists = state.sources.some(item => tvboxKey(item.url) === tvboxKey(site.api))
+    return `
+      <label class="tvbox-row${exists ? ' is-exists' : ''}">
+        <input type="checkbox" data-tvbox-index="${index}"${exists ? ' disabled' : ''}>
+        <span class="tvbox-name">${esc(site.name)}</span>
+        <code>${esc(site.host || '')}</code>
+        <span class="tvbox-flag">${exists ? '已添加' : '可导入'}</span>
+      </label>
+    `
+  }).join('')
+
+  box.innerHTML = `
+    <div class="tvbox-bar">
+      <span>${data.name ? esc(data.name) + ' · ' : ''}找到 <b>${tvboxSites.length}</b> 个 CMS 站点</span>
+      <div class="tvbox-actions">
+        <button type="button" class="btn btn-small" data-tvbox-all="1">全选</button>
+        <button type="button" class="btn btn-small" data-tvbox-all="0">清空</button>
+        <button type="button" class="tvbox-submit" data-tvbox-import>导入选中</button>
+      </div>
+    </div>
+    <div class="tvbox-list">${rows}</div>
+  `
+  updateTvboxCount()
+}
+
+function updateTvboxCount() {
+  const box = document.getElementById('tvboxResult')
+  const button = box && box.querySelector('[data-tvbox-import]')
+  if (!box || !button) return
+  const count = box.querySelectorAll('input[data-tvbox-index]:checked').length
+  button.textContent = count ? `导入选中（${count}）` : '导入选中'
+  button.disabled = count === 0
+}
+
+function importTvboxSites() {
+  const box = document.getElementById('tvboxResult')
+  if (!box) return
+  const picks = []
+  box.querySelectorAll('input[data-tvbox-index]:checked').forEach(input => {
+    const site = tvboxSites[Number(input.dataset.tvboxIndex)]
+    if (site) picks.push(site)
+  })
+  if (!picks.length) {
+    showToast('先勾选要导入的站点')
+    return
+  }
+
+  let added = 0
+  for (const site of picks) {
+    if (state.sources.some(item => tvboxKey(item.url) === tvboxKey(site.api))) continue
+    state.sources.push({
+      id: 'custom-' + Date.now() + '-' + added,
+      name: (site.name || 'TVBox 片源').slice(0, 24),
+      url: site.api,
+      priority: state.sources.length + 1,
+      enabled: true,
+      note: '来自 TVBox 配置',
+      custom: true
+    })
+    added += 1
+  }
+
+  if (!added) {
+    showToast('选中的站点都已经添加过了')
+    return
+  }
+  persistSources()
+  renderSources()
+  showToast(`已导入 ${added} 个片源`)
 }
 
 function sourceRow(source, index, total) {
@@ -3622,6 +3767,16 @@ function normalizeUrl(url) {
   try {
     const parsed = new URL(String(url || ''))
     return (parsed.origin + parsed.pathname).replace(/\/+$/, '').toLowerCase()
+  } catch {
+    return String(url || '').toLowerCase()
+  }
+}
+
+// 导入 TVBox 配置时按「域名 + 路径」判重，http/https 视为同一个接口
+function tvboxKey(url) {
+  try {
+    const parsed = new URL(String(url || ''))
+    return (parsed.hostname + parsed.pathname).replace(/\/+$/, '').toLowerCase()
   } catch {
     return String(url || '').toLowerCase()
   }

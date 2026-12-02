@@ -8,6 +8,7 @@ const TIMEOUT_SEARCH_MS = 5000
 const TIMEOUT_DETAIL_MS = 10000
 const TIMEOUT_MANIFEST_MS = 8000
 const TIMEOUT_IMG_MS = 10000
+const TIMEOUT_CONFIG_MS = 12000
 const MAX_UPSTREAM_BYTES = 3 * 1024 * 1024
 const MAX_MANIFEST_BYTES = 1024 * 1024
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -106,6 +107,8 @@ async function handleApi(request, env, ctx, url) {
       return handleSources(request, env)
     case '/api/tvbox/config':
       return handleTvboxConfig(request, env, url)
+    case '/api/tvbox/import':
+      return handleTvboxImport(request, env, url)
     case '/api/search':
       return handleSearch(request, env, ctx, url)
     case '/api/detail':
@@ -162,6 +165,82 @@ async function handleTvboxConfig(request, env, url) {
     'Cache-Control': 'no-store',
     'X-Robots-Tag': 'noindex'
   })
+}
+
+// TVBox 配置导入：服务端代取用户粘贴的配置地址，只挑 type=1（苹果 CMS）的站点。
+// 放服务端取是为了绕开配置源普遍缺失的 CORS 头；type=3 的 spider 需要 JS 运行时，不支持。
+async function handleTvboxImport(request, env, url) {
+  const target = normalizeRemoteUrl(url.searchParams.get('url') || '')
+  if (!target) throw new HttpError(400, '配置地址无效', 'bad_url')
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_CONFIG_MS)
+  let response
+  try {
+    response = await fetch(target, {
+      headers: {
+        'User-Agent': UA,
+        'Accept': 'application/json, text/plain, */*',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.6'
+      },
+      redirect: 'follow',
+      signal: controller.signal
+    })
+  } catch (error) {
+    if (error && error.name === 'AbortError') throw new HttpError(504, '配置读取超时', 'timeout')
+    throw new HttpError(502, '无法读取配置', 'network')
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (!response.ok) throw new HttpError(502, '配置地址返回 ' + response.status, 'upstream')
+  assertPublicUrl(response.url || target)
+
+  const text = await readTextLimited(response, MAX_UPSTREAM_BYTES)
+  let data
+  try {
+    data = JSON.parse(text.replace(/^\uFEFF/, '').trim())
+  } catch {
+    throw new HttpError(502, '配置不是有效的 JSON，检查一下地址是否填对', 'bad_payload')
+  }
+  if (!data || typeof data !== 'object') throw new HttpError(502, '配置格式不认识', 'bad_payload')
+
+  const rawSites = Array.isArray(data.sites) ? data.sites : null
+  if (!rawSites) {
+    const multi = Array.isArray(data.urls) || Array.isArray(data.repos) || Array.isArray(data.rule)
+    throw new HttpError(422, multi ? '这是多仓配置，请换成具体线路的配置地址' : '这个地址不像 TVBox 配置（缺少 sites 列表）', 'no_sites')
+  }
+
+  const seen = new Set()
+  const sites = []
+  for (const raw of rawSites) {
+    if (!raw || Number(raw.type) !== 1) continue
+    const api = normalizeRemoteUrl(raw.api)
+    if (!api) continue
+    let parsed
+    try {
+      parsed = new URL(api)
+    } catch {
+      continue
+    }
+    // 同一接口的 http/https 两种写法只保留一条
+    const key = (parsed.hostname + parsed.pathname).replace(/\/+$/, '').toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    sites.push({
+      name: cleanText(stripTags(raw.name), 24) || parsed.hostname,
+      api,
+      host: parsed.hostname
+    })
+    if (sites.length >= 80) break
+  }
+
+  return json({
+    ok: true,
+    name: cleanText(data.name, 60),
+    sites,
+    ...(sites.length ? {} : { message: '这个配置里没有可导入的 CMS 站点（type=1）' })
+  }, 200, request, env, { 'Cache-Control': 'no-store' })
 }
 
 async function handleSearch(request, env, ctx, url) {
