@@ -1294,7 +1294,6 @@ async function renderDetailRoute(title, year) {
     } else {
       adoptDetailGroup(match, title, year)
       loadMoreLines(state.group)
-      updateLineStatus(state.group)
     }
   } catch (error) {
     if (routeToken === state.routeToken) renderNotFound(title, error.message)
@@ -1437,7 +1436,6 @@ function adoptDetailGroup(next, title, year) {
   updateDetailHeader(state.group)
   renderAltSources(state.group)
   loadMoreLines(state.group)
-  updateLineStatus(state.group)
 }
 
 function pickDetailMatch(groups, title, year) {
@@ -1553,15 +1551,6 @@ function showDetail(group, meta, options = {}) {
           </div>
 
           <div class="player-bar">
-            <div class="line-block">
-              <div class="line-meta">
-                <span class="line-label">线路</span>
-                <span class="line-status" id="lineStatus">正在向最多 ${Math.min(group.sources.length, DETAIL_CONCURRENCY)} 个片源取播放地址…</span>
-              </div>
-              <div class="line-chips" id="lineChips" role="radiogroup" aria-label="播放线路">
-                <span class="line-empty">正在获取线路…</span>
-              </div>
-            </div>
             <div class="player-actions">
               <button type="button" class="btn btn-small" id="prevEp">上一集</button>
               <button type="button" class="btn btn-small" id="nextEp">下一集</button>
@@ -1629,12 +1618,6 @@ function showDetail(group, meta, options = {}) {
     }
   })
 
-  document.getElementById('lineChips').addEventListener('click', event => {
-    const chip = event.target.closest('[data-line]')
-    if (!chip) return
-    state.linePicked = true
-    selectLine(Number(chip.dataset.line))
-  })
   document.getElementById('altSources').addEventListener('click', event => {
     const loadBtn = event.target.closest('[data-load-source]')
     if (loadBtn) {
@@ -1651,7 +1634,7 @@ function showDetail(group, meta, options = {}) {
   })
   document.getElementById('retestBtn').addEventListener('click', () => {
     state.latency = {}
-    refreshLineLabels()
+    refreshLineViews()
     probeLines()
     showToast('重新测速中')
   })
@@ -1708,7 +1691,6 @@ function loadLines(group, subset) {
     state.requestedSources.add(entry.source.id)
     state.linePending.add(entry.source.id)
   }
-  updateLineStatus(group)
   renderAltSources(group)
 
   for (const entry of entries) {
@@ -1737,7 +1719,6 @@ function loadLines(group, subset) {
       .finally(() => {
         if (session !== state.lineToken) return
         state.linePending.delete(entry.source.id)
-        updateLineStatus(state.group)
         renderAltSources(state.group)
         finishLines(state.group, Math.min(state.group.sources.length, DETAIL_CONCURRENCY))
       })
@@ -1758,28 +1739,19 @@ function loadMoreLines(group) {
 function finishLines(group, target) {
   if (!group || state.linePending.size) return
   if (state.requestedSources.size < target) return
-  if (state.lines.length) {
-    updateLineStatus(group)
-    return
-  }
+  if (state.lines.length) return
 
   const rest = group.sources.filter(entry => !state.requestedSources.has(entry.source.id))
   if (rest.length) {
     loadLines(group, rest)
-    updateLineStatus(group)
     return
   }
-
-  const chips = document.getElementById('lineChips')
-  if (chips) chips.innerHTML = '<span class="line-empty">没有可用线路</span>'
-  const status = document.getElementById('lineStatus')
 
   if (!state.detailSearchDone) {
-    if (status) status.textContent = '已取的片源没有线路，继续搜索其余片源…'
+    renderAltSources(group)
     return
   }
 
-  if (status) status.textContent = '所有片源都没有返回可播放地址'
   setMessage('没有取到播放地址，返回换一部或稍后再试')
   state.playIntent = false
   updateOverlayLabel()
@@ -1842,10 +1814,8 @@ function mergeLines(fresh) {
   // 继续观看的那条线路可能比首个响应晚到，用户还没点播放时补一次定位
   if (!firstLoad && state.resumePending && !state.player.playing) applyResumePoint()
 
-  renderLineChips()
   renderEpisodes()
   updateOverlayLabel()
-  updateLineStatus(state.group)
   renderAltSources(state.group)
   scheduleProbeLines()
 
@@ -1963,42 +1933,7 @@ function lineCaption(line) {
   return lineTag(line) || lineQualityLabel(line && line.lineName)
 }
 
-function renderLineChips() {
-  const box = document.getElementById('lineChips')
-  if (!box) return
-  if (!state.lines.length) {
-    box.innerHTML = '<span class="line-empty">没有可用线路</span>'
-    return
-  }
-  box.innerHTML = state.lines.map((line, index) => {
-    const latency = lineLatencyState(line)
-    const active = index === state.lineIndex
-    const insecure = isInsecureLine(line)
-    const tag = lineTag(line)
-    const title = line.sourceName + ' · ' + line.lineName +
-      (insecure ? '（http 线路，HTTPS 页面可能被浏览器拦截）' : '')
-    const detail = insecure ? '需 https' : latency.text
-    return `<button type="button" class="line-chip${active ? ' is-active' : ''}" data-line="${index}" role="radio" aria-checked="${active}" title="${escAttr(title)}">
-      <i class="line-dot ${latency.tone}"></i>
-      <b>${esc(shortSourceName(line.sourceName))}</b>
-      <span>${tag ? esc(tag) + ' · ' : ''}${line.episodes.length}集 · ${esc(detail)}</span>
-    </button>`
-  }).join('')
-  ensureActiveChipVisible(box)
-}
-
-function ensureActiveChipVisible(box) {
-  const chip = box.querySelector('.line-chip.is-active')
-  if (!chip) return
-  const left = chip.offsetLeft
-  const right = left + chip.offsetWidth
-  if (left < box.scrollLeft) box.scrollLeft = Math.max(0, left - 10)
-  else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth + 10
-}
-
-function refreshLineLabels() {
-  renderLineChips()
-  updateLineStatus()
+function refreshLineViews() {
   renderAltSources(state.group)
 }
 
@@ -2037,7 +1972,7 @@ async function probeLines() {
     return
   }
 
-  refreshLineLabels()
+  refreshLineViews()
 
   // 一次只压 4 个探测，给即将开始的播放留出连接
   const queue = targets.slice()
@@ -2046,7 +1981,7 @@ async function probeLines() {
       const target = queue.shift()
       state.latency[target.url] = await probeUrl(target.url, target.sourceId)
       state.probing.delete(target.url)
-      refreshLineLabels()
+      refreshLineViews()
     }
   }))
   settleBestLine()
@@ -2170,7 +2105,9 @@ function sourcePanelRow(entry, linesBySource) {
     const active = index === state.lineIndex
     const playing = active && playbackStarted()
     const tag = lineTag(line) || lineQualityLabel(line.lineName)
-    return `<button type="button" class="sp-line${active ? ' is-active' : ''}" data-line="${index}" title="${escAttr(line.sourceName + ' · ' + line.lineName)}">
+    const title = line.sourceName + ' · ' + line.lineName +
+      (isInsecureLine(line) ? '（http 线路，HTTPS 页面可能被浏览器拦截）' : '')
+    return `<button type="button" class="sp-line${active ? ' is-active' : ''}" data-line="${index}" aria-pressed="${active}" title="${escAttr(title)}">
       <span class="sp-line-name">${esc(tag)} · ${line.episodes.length} 集</span>
       <span class="sp-line-state ${latency.tone}">${esc(latency.text)}</span>
       ${active ? `<span class="sp-line-badge">${playing ? '正在播放' : '当前'}</span>` : ''}
@@ -2288,8 +2225,6 @@ function selectLine(index) {
   state.episodeIndex = Math.max(0, episodeIndex)
 
   renderEpisodes()
-  updateLineStatus()
-  renderLineChips()
   renderAltSources(state.group)
 
   if (shouldPlay) {
@@ -2297,40 +2232,6 @@ function selectLine(index) {
   } else {
     updateOverlayLabel()
   }
-}
-
-function updateLineStatus(group) {
-  updatePlayerStage()
-  const status = document.getElementById('lineStatus')
-  if (!status) return
-
-  const box = group || state.group
-  const requested = state.requestedSources.size
-  const replied = Math.max(0, requested - state.linePending.size)
-  const unrequested = box ? box.sources.filter(entry => !state.requestedSources.has(entry.source.id)).length : 0
-
-  if (state.linePending.size) {
-    status.textContent = state.lines.length
-      ? `${state.lines.length} 条线路 · 已收到 ${replied}/${requested} 个片源 · 继续加载中…`
-      : `正在向 ${requested} 个片源取播放地址… 已收到 ${replied}/${requested}`
-    return
-  }
-
-  const more = unrequested > 0 ? ` · 还有 ${unrequested} 个片源未取` : ''
-  const line = state.lines[state.lineIndex]
-  if (line) {
-    status.textContent = `${shortSourceName(line.sourceName)} · ${lineCaption(line)} · ${line.episodes.length} 集 · ${state.lines.length} 条线路${more}`
-    return
-  }
-
-  if (unrequested > 0) {
-    status.textContent = `已取的 ${requested} 个片源没有线路 · 还有 ${unrequested} 个片源未取`
-    return
-  }
-
-  status.textContent = state.lines.length
-    ? `${state.lines.length} 条线路 · ${new Set(state.lines.map(item => item.sourceId)).size} 个片源`
-    : '正在获取线路…'
 }
 
 function playInitial(options = {}) {
@@ -2378,9 +2279,7 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   state.player.kind = mediaKind(episode.url)
 
   renderEpisodes()
-  renderLineChips()
   renderAltSources(state.group)
-  updateLineStatus()
   updateOverlayLabel()
 
   const overlay = document.getElementById('playerOverlay')
