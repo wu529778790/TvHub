@@ -283,15 +283,29 @@ function renderHome() {
   const enabled = enabledSources()
   const hot = [...new Set([...state.history.slice(0, 3), ...HOT_KEYWORDS])].slice(0, 6)
   const hasSources = enabled.length > 0
+  const resume = state.watch.slice(0, 3)
 
   app.innerHTML = `
     <section class="hero home-hero">
-      <p class="eyebrow">全网影视 · 聚合搜索</p>
-      <h1>今晚，<em>看点什么</em>？</h1>
-      <div class="hot-row">
-        <span class="hot-label">大家在搜</span>
-        ${hot.map(keyword => `<button type="button" class="chip" data-hot="${escAttr(keyword)}">${esc(keyword)}</button>`).join('')}
+      <div class="home-hero-copy">
+        <p class="eyebrow">全网影视 · 聚合搜索</p>
+        <h1>今晚，<em>看点什么</em>？</h1>
+        <div class="hot-row">
+          <span class="hot-label">大家在搜</span>
+          ${hot.map(keyword => `<button type="button" class="chip" data-hot="${escAttr(keyword)}">${esc(keyword)}</button>`).join('')}
+        </div>
       </div>
+      ${resume.length ? `
+        <aside class="hero-resume" aria-label="继续观看">
+          <div class="hero-resume-head">
+            <span>继续观看</span>
+            <a href="#/library">全部</a>
+          </div>
+          <div class="hero-resume-track">
+            ${resume.map((record, index) => resumeCard(record, index)).join('')}
+          </div>
+        </aside>
+      ` : ''}
     </section>
 
     <section class="section" id="discoverSection">
@@ -333,11 +347,44 @@ function renderHome() {
     button.addEventListener('click', () => goSearch(button.dataset.q))
   })
 
+  app.querySelectorAll('[data-resume]').forEach(card => {
+    card.addEventListener('click', () => {
+      const record = resume[Number(card.dataset.resume)]
+      if (!record) return
+      openTitle(record.title, record.year, {
+        title: record.title,
+        year: record.year,
+        poster: record.poster,
+        sourceId: record.sourceId,
+        type: record.type,
+        remarks: record.remarks
+      })
+    })
+  })
+
   if (!hasSources && state.sourcesError) {
     setTimeout(() => showToast(state.sourcesError), 300)
   }
 
   loadDiscover(document.getElementById('discoverBody'))
+}
+
+function resumeCard(record, index) {
+  const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
+  const cover = record.poster ? imageUrl(record.poster, record.sourceId) : ''
+  return `
+    <button type="button" class="resume-card" data-resume="${index}" aria-label="继续观看《${escAttr(record.title)}》">
+      <span class="resume-poster">
+        <span class="resume-fallback">${esc(firstChar(record.title))}</span>
+        ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        ${record.episodeName ? `<b class="resume-ep">${esc(record.episodeName)}</b>` : ''}
+        <span class="resume-play" aria-hidden="true">${ICONS.play}</span>
+        ${percent ? `<span class="resume-progress"><i style="width:${percent}%"></i></span>` : ''}
+      </span>
+      <span class="resume-title">${esc(record.title)}</span>
+      <span class="resume-meta">${percent ? `看到 ${percent}%` : '未开始'}</span>
+    </button>
+  `
 }
 
 function skeletonShelves() {
