@@ -1,6 +1,13 @@
 import { SOURCES, SOURCES_VERSION, publicSources } from './sources.js'
 import { DISCOVER_VERSION, loadBoard, loadDiscover } from './discover.js'
 import { fallbackQueryOf } from './search-title.js'
+import { HttpError } from './lib/errors.js'
+import { cleanText, stripTags } from './lib/text.js'
+import { assertPublicUrl, looksPlaylistUrl, normalizeRemoteUrl } from './lib/url.js'
+import { fetchWithTimeout, readTextLimited, readBytesLimited, corsHeaders, json } from './lib/http.js'
+import { collectSearchItems, normalizeListItem, parsePlayGroups } from './lib/maccms.js'
+import { rewriteManifest } from './lib/manifest.js'
+import { CACHE_SCHEMA, cachedJson, cacheKeyOf, getCache } from './lib/cache.js'
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
 // 搜索要尽快出结果，等太久不如让这一源先失败；详情和图片可以多等一会儿。
@@ -17,12 +24,12 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif
 const IMAGE_TYPE_BY_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp' }
 const IMAGE_CSP = "default-src 'none'; sandbox"
 const CACHE_SEARCH_TTL = 600
+// 搜不到结果的源也会被重试：给空结果一个短缓存，避免冷门关键词每次都把 26 个上游打一遍。
+const CACHE_SEARCH_EMPTY_TTL = 120
 const CACHE_DETAIL_TTL = 1800
 const CACHE_DISCOVER_TTL = 21600
 const CACHE_IMG_TTL = 604800
 const CACHE_PROBE_TTL = 120
-// 归一化结构变更时改这个版本号，旧缓存整体失效，避免前端读到旧字段
-const CACHE_SCHEMA = 'v1'
 
 // 页面 CSP：脚本全部来自本域；播放器需要直连第三方 m3u8/mp4，所以 connect/media 放行 http(s)。
 // style 仍允许 inline，前端大量使用 style 属性（进度条、色相、动画延迟）。
@@ -41,14 +48,6 @@ const CSP_POLICY = [
   "base-uri 'none'",
   "form-action 'self'"
 ].join('; ')
-
-class HttpError extends Error {
-  constructor(status, message, code) {
-    super(message)
-    this.status = status
-    this.code = code || ''
-  }
-}
 
 export default {
   async fetch(request, env, ctx) {
@@ -175,24 +174,19 @@ async function handleTvboxImport(request, env, url) {
   const target = normalizeRemoteUrl(url.searchParams.get('url') || '')
   if (!target) throw new HttpError(400, '配置地址无效', 'bad_url')
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_CONFIG_MS)
   let response
   try {
-    response = await fetch(target, {
+    response = await fetchWithTimeout(target, {
       headers: {
         'User-Agent': UA,
         'Accept': 'application/json, text/plain, */*',
         'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.6'
       },
-      redirect: 'follow',
-      signal: controller.signal
-    })
+      redirect: 'follow'
+    }, TIMEOUT_CONFIG_MS)
   } catch (error) {
     if (error && error.name === 'AbortError') throw new HttpError(504, '配置读取超时', 'timeout')
     throw new HttpError(502, '无法读取配置', 'network')
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) throw new HttpError(502, '配置地址返回 ' + response.status, 'upstream')
@@ -252,20 +246,15 @@ const CACHE_TVBOX_PRESETS_TTL = 1800
 
 async function handleTvboxPresets(request, env, ctx) {
   const { value } = await cachedJson('tvbox/presets', CACHE_TVBOX_PRESETS_TTL, async () => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_CONFIG_MS)
     let response
     try {
-      response = await fetch(TVBOX_PRESETS_URL, {
+      response = await fetchWithTimeout(TVBOX_PRESETS_URL, {
         headers: { 'User-Agent': UA, 'Accept': 'application/json' },
-        redirect: 'follow',
-        signal: controller.signal
-      })
+        redirect: 'follow'
+      }, TIMEOUT_CONFIG_MS)
     } catch (error) {
       if (error && error.name === 'AbortError') throw new HttpError(504, '接口列表读取超时', 'timeout')
       throw new HttpError(502, '接口列表读取失败', 'network')
-    } finally {
-      clearTimeout(timer)
     }
     if (!response.ok) throw new HttpError(502, '接口列表返回 ' + response.status, 'upstream')
 
@@ -282,12 +271,7 @@ async function handleTvboxPresets(request, env, ctx) {
     const presets = []
     for (const row of rows) {
       if (!row || row.category !== 'api') continue
-      let target = ''
-      try {
-        target = normalizeRemoteUrl(row.url)
-      } catch {
-        target = ''
-      }
+      const target = normalizeRemoteUrl(row.url)
       if (!target || seen.has(target)) continue
       seen.add(target)
       presets.push({
@@ -299,7 +283,7 @@ async function handleTvboxPresets(request, env, ctx) {
     }
     presets.sort((a, b) => (a.status === b.status ? 0 : a.status === 'ok' ? -1 : 1))
     return { presets }
-  }, ctx, result => Array.isArray(result.presets) && result.presets.length > 0)
+  }, ctx, result => (Array.isArray(result.presets) && result.presets.length > 0 ? CACHE_TVBOX_PRESETS_TTL : 0))
 
   return json({ ok: true, ...value }, 200, request, env, { 'Cache-Control': 'public, max-age=600' })
 }
@@ -344,22 +328,9 @@ async function handleSearch(request, env, ctx, url) {
       items,
       ...(fallbackQuery ? { fallbackQuery } : {})
     }
-  }, ctx, value => value.items.length > 0)
+  }, ctx, value => (value.items.length ? CACHE_SEARCH_TTL : CACHE_SEARCH_EMPTY_TTL))
 
-  return json({ ok: true, ...value, cached }, 200, request, env)
-}
-
-function collectSearchItems(raw) {
-  const list = Array.isArray(raw && raw.list) ? raw.list : []
-  const seen = new Set()
-  const items = []
-  for (const rawItem of list.slice(0, 40)) {
-    const item = normalizeListItem(rawItem)
-    if (!item || seen.has(item.id)) continue
-    seen.add(item.id)
-    items.push(item)
-  }
-  return items
+  return json({ ok: true, ...value, cached }, 200, request, env, { 'Cache-Control': 'public, max-age=60' })
 }
 
 async function handleDetail(request, env, ctx, url) {
@@ -381,12 +352,12 @@ async function handleDetail(request, env, ctx, url) {
     }
   }, ctx)
 
-  return json({ ok: true, ...value, cached }, 200, request, env)
+  return json({ ok: true, ...value, cached }, 200, request, env, { 'Cache-Control': 'public, max-age=300' })
 }
 
 async function handleDiscover(request, env, ctx) {
   const provider = env && (env.TMDB_TOKEN || env.TMDB_API_KEY) ? 'tmdb' : 'douban'
-  const { value, cached } = await cachedJson(`discover/v${DISCOVER_VERSION}-${provider}`, CACHE_DISCOVER_TTL, () => loadDiscover(env), ctx, data => data.sections.length > 0)
+  const { value, cached } = await cachedJson(`discover/v${DISCOVER_VERSION}-${provider}`, CACHE_DISCOVER_TTL, () => loadDiscover(env), ctx, data => (data.sections.length > 0 ? CACHE_DISCOVER_TTL : 0))
   return json({ ok: true, ...value, cached }, 200, request, env, {
     'Cache-Control': 'public, max-age=600'
   })
@@ -407,7 +378,7 @@ async function handleBoard(request, env, ctx, url) {
       CACHE_DISCOVER_TTL,
       () => loadBoard(env, boardId, { page, size }),
       ctx,
-      data => data && Array.isArray(data.items) && data.items.length > 0
+      data => (data && Array.isArray(data.items) && data.items.length > 0 ? CACHE_DISCOVER_TTL : 0)
     )
   } catch {
     throw new HttpError(502, '榜单暂时取不到')
@@ -452,22 +423,19 @@ async function handleProbe(request, env, ctx, url) {
 
   const { value } = await cachedJson('probe/' + cacheKeyOf(target, { referer }), CACHE_PROBE_TTL, async () => {
     const started = Date.now()
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 5000)
     let reachable = false
     let status = 0
     let error = ''
     try {
-      const response = await fetch(target, {
+      const response = await fetchWithTimeout(target, {
         headers: {
           'User-Agent': UA,
           'Accept': '*/*',
           'Range': 'bytes=0-1023',
           ...(referer ? { 'Referer': referer } : {})
         },
-        redirect: 'follow',
-        signal: controller.signal
-      })
+        redirect: 'follow'
+      }, 5000)
       assertPublicUrl(response.url || target)
       status = response.status
       reachable = response.ok
@@ -476,11 +444,9 @@ async function handleProbe(request, env, ctx, url) {
     } catch (err) {
       if (err instanceof HttpError) throw err
       error = err && err.name === 'AbortError' ? '超时' : '连接失败'
-    } finally {
-      clearTimeout(timer)
     }
     return { reachable, status, ms: Date.now() - started, error }
-  }, ctx, value => value.reachable)
+  }, ctx, value => (value.reachable ? CACHE_PROBE_TTL : 0))
 
   return json({ ok: true, ...value }, 200, request, env)
 }
@@ -493,24 +459,19 @@ async function handleManifest(request, env, ctx, url) {
   if (!looksPlaylistUrl(target)) throw new HttpError(400, '只支持 m3u8 播放清单')
 
   const referer = resolveSourceReferer(url.searchParams.get('r'))
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MANIFEST_MS)
   let response
   try {
-    response = await fetch(target, {
+    response = await fetchWithTimeout(target, {
       headers: {
         'User-Agent': UA,
         'Accept': '*/*',
         ...(referer ? { 'Referer': referer } : {})
       },
-      redirect: 'follow',
-      signal: controller.signal
-    })
+      redirect: 'follow'
+    }, TIMEOUT_MANIFEST_MS)
   } catch (error) {
     if (error && error.name === 'AbortError') throw new HttpError(504, '播放清单响应超时', 'timeout')
     throw new HttpError(502, '无法连接播放清单', 'network')
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) throw new HttpError(502, '播放清单返回 ' + response.status, 'upstream')
@@ -528,56 +489,10 @@ async function handleManifest(request, env, ctx, url) {
     headers: {
       'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
       ...corsHeaders(request, env)
     }
   })
-}
-
-// 相对地址按清单最终地址解析；分片/密钥指回源站，子清单继续走代理，
-// 这样才能把源站 Referer 一并带到嵌套清单上。
-function rewriteManifest(text, baseUrl, sourceId) {
-  return text.split(/\r?\n/).map(line => {
-    const value = line.trim()
-    if (!value) return line
-    if (value.startsWith('#')) {
-      if (!value.includes('URI="')) return line
-      return value.replace(/URI="([^"]*)"/g, (match, uri) => 'URI="' + rewriteManifestUri(uri, baseUrl, sourceId) + '"')
-    }
-    return rewriteManifestUri(value, baseUrl, sourceId)
-  }).join('\n')
-}
-
-function rewriteManifestUri(raw, baseUrl, sourceId) {
-  const value = String(raw || '').trim()
-  if (!value) return value
-  // HLS 变量替换（{$var}）交给播放器自己处理，改写会破坏变量名
-  if (value.includes('{$')) return value
-
-  let absolute
-  try {
-    absolute = new URL(value, baseUrl).toString()
-  } catch {
-    return value
-  }
-
-  return looksPlaylistUrl(absolute) ? manifestProxyPath(absolute, sourceId) : absolute
-}
-
-function manifestProxyPath(target, sourceId) {
-  const params = new URLSearchParams({ u: target })
-  if (sourceId) params.set('r', sourceId)
-  return '/api/m3u8?' + params.toString()
-}
-
-function looksPlaylistUrl(raw) {
-  try {
-    const parsed = new URL(raw)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-    const path = parsed.pathname.toLowerCase()
-    return path.endsWith('.m3u8') || /[?&](?:type|format)=m3u8/i.test(parsed.search)
-  } catch {
-    return false
-  }
 }
 
 async function handleImage(request, env, ctx, url) {
@@ -626,21 +541,14 @@ function defaultImageReferer(target) {
 
 async function fetchImage(target, referer) {
   const tryFetch = async (withReferer) => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_IMG_MS)
-    try {
-      return await fetch(target, {
-        headers: {
-          'User-Agent': UA,
-          'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-          ...(withReferer && referer ? { 'Referer': referer } : {})
-        },
-        redirect: 'follow',
-        signal: controller.signal
-      })
-    } finally {
-      clearTimeout(timer)
-    }
+    return fetchWithTimeout(target, {
+      headers: {
+        'User-Agent': UA,
+        'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        ...(withReferer && referer ? { 'Referer': referer } : {})
+      },
+      redirect: 'follow'
+    }, TIMEOUT_IMG_MS)
   }
 
   let response
@@ -727,11 +635,9 @@ async function fetchMac(source, params, timeoutMs) {
     target.searchParams.set(key, String(value))
   }
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
   let response
   try {
-    response = await fetch(target.toString(), {
+    response = await fetchWithTimeout(target.toString(), {
       headers: {
         'User-Agent': UA,
         'Accept': 'application/json, text/plain, */*',
@@ -739,17 +645,16 @@ async function fetchMac(source, params, timeoutMs) {
         'Referer': target.origin + '/'
       },
       redirect: 'follow',
-      signal: controller.signal,
       cf: { cacheTtl: 180, cacheEverything: true }
-    })
+    }, timeoutMs)
   } catch (error) {
     if (error && error.name === 'AbortError') throw new HttpError(504, '片源响应超时', 'timeout')
     throw new HttpError(502, '无法连接片源', 'network')
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) throw new HttpError(502, '片源返回 ' + response.status, 'upstream')
+  // 采集站可能 302 到别处，最终地址也要过一遍公网校验
+  assertPublicUrl(response.url || target.toString())
 
   const text = await readTextLimited(response, MAX_UPSTREAM_BYTES)
   let data
@@ -762,146 +667,6 @@ async function fetchMac(source, params, timeoutMs) {
   return data
 }
 
-// 采集站偶尔把两个片名用 $ 拼在一起（如「A$B」），展示时只取第一个；
-// 同时清掉标题尾部残留的 $ / # 分隔符，避免脏数据直接上屏。
-function cleanTitle(raw) {
-  let text = stripTags(cleanText(raw, 160))
-  const cut = text.indexOf('$')
-  if (cut > 0) text = text.slice(0, cut)
-  return text.replace(/[\s$#]+$/, '').trim()
-}
-
-function normalizeListItem(raw) {
-  if (!raw || typeof raw !== 'object') return null
-
-  const id = cleanText(raw.vod_id != null ? raw.vod_id : raw.id, 40)
-  const name = cleanTitle(raw.vod_name != null ? raw.vod_name : raw.name)
-  if (!id || !name) return null
-
-  const fromNames = String(raw.vod_play_from || '').split('$$$').filter(Boolean)
-  const urlGroups = String(raw.vod_play_url || '').split('$$$').filter(Boolean)
-  let episodeCount = 0
-  for (const group of urlGroups) {
-    episodeCount += group.split('#').filter(Boolean).length
-  }
-
-  let year = cleanText(raw.vod_year, 8)
-  if (!/^\d{4}$/.test(year)) year = ''
-
-  return {
-    id,
-    name,
-    pic: normalizeRemoteUrl(raw.vod_pic) || '',
-    year,
-    area: stripTags(cleanText(raw.vod_area, 24)),
-    type: stripTags(cleanText(raw.type_name != null ? raw.type_name : raw.vod_class, 40)),
-    remarks: stripTags(cleanText(raw.vod_remarks, 60)),
-    score: Number(raw.vod_score) || 0,
-    lines: fromNames.length || urlGroups.length,
-    episodes: episodeCount
-  }
-}
-
-function parsePlayGroups(raw) {
-  if (!raw || typeof raw !== 'object') return []
-
-  const fromNames = String(raw.vod_play_from || '').split('$$$')
-  const urlGroups = String(raw.vod_play_url || '').split('$$$')
-  const groups = []
-
-  urlGroups.forEach((chunk, index) => {
-    if (!chunk) return
-    const episodes = []
-    chunk.split('#').forEach((segment, episodeIndex) => {
-      const separator = segment.indexOf('$')
-      let name = separator >= 0 ? segment.slice(0, separator) : ''
-      let link = separator >= 0 ? segment.slice(separator + 1) : ''
-      name = stripTags(cleanText(name, 60)) || '第' + (episodeIndex + 1) + '集'
-      link = normalizePlayUrl(link)
-      if (link) episodes.push({ name, url: link })
-    })
-    if (!episodes.length) return
-    groups.push({
-      name: cleanText(fromNames[index], 40) || '线路' + (index + 1),
-      episodes
-    })
-  })
-
-  return groups
-}
-
-function normalizePlayUrl(raw) {
-  let value = String(raw || '').trim()
-  if (!value) return ''
-  if (value.startsWith('//')) value = 'https:' + value
-  if (!/^https?:\/\//i.test(value)) return ''
-  return value.slice(0, 1000)
-}
-
-function normalizeRemoteUrl(raw) {
-  let value = String(raw || '').trim()
-  if (!value) return ''
-  if (value.startsWith('//')) value = 'https:' + value
-  if (!/^https?:\/\//i.test(value)) return ''
-  try {
-    const parsed = new URL(value)
-    assertPublicUrl(parsed.toString())
-    return parsed.toString().slice(0, 800)
-  } catch {
-    return ''
-  }
-}
-
-function assertPublicUrl(raw) {
-  let parsed
-  try {
-    parsed = new URL(raw)
-  } catch {
-    throw new HttpError(400, '地址无效')
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new HttpError(400, '只支持 http/https 地址')
-  }
-  if (parsed.username || parsed.password) throw new HttpError(400, '地址不允许携带账号信息')
-
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (!host) throw new HttpError(400, '地址无效')
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-    throw new HttpError(403, '该地址不允许访问')
-  }
-
-  if (isPrivateIpv4(host) || isPrivateIpv6(host)) {
-    throw new HttpError(403, '该地址不允许访问')
-  }
-
-  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) {
-    throw new HttpError(403, '该地址不允许访问')
-  }
-}
-
-function isPrivateIpv4(host) {
-  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return false
-  const parts = host.split('.').map(Number)
-  if (parts.some(part => part < 0 || part > 255)) return true
-  const [a, b] = parts
-  if (a === 0 || a === 10 || a === 127) return true
-  if (a === 169 && b === 254) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a === 100 && b >= 64 && b <= 127) return true
-  if (a >= 224) return true
-  return false
-}
-
-function isPrivateIpv6(host) {
-  const value = host.toLowerCase()
-  if (!value.includes(':')) return false
-  if (value === '::1' || value === '::') return true
-  if (value.startsWith('fc') || value.startsWith('fd')) return true
-  if (value.startsWith('fe80')) return true
-  return false
-}
-
 function resolveSourceReferer(sourceId) {
   if (!sourceId) return ''
   if (sourceId === 'douban') return 'https://movie.douban.com/'
@@ -912,113 +677,6 @@ function resolveSourceReferer(sourceId) {
   } catch {
     return ''
   }
-}
-
-async function readTextLimited(response, maxBytes) {
-  if (!response.body) return ''
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let total = 0
-  let text = ''
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {})
-        throw new HttpError(413, '片源返回内容过大', 'too_large')
-      }
-      text += decoder.decode(value, { stream: true })
-    }
-    text += decoder.decode()
-    return text
-  } finally {
-    reader.releaseLock?.()
-  }
-}
-
-async function readBytesLimited(response, maxBytes) {
-  if (!response.body) return new Uint8Array()
-  const reader = response.body.getReader()
-  const chunks = []
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {})
-        throw new HttpError(413, '图片过大')
-      }
-      chunks.push(value)
-    }
-  } finally {
-    reader.releaseLock?.()
-  }
-  const buffer = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    buffer.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return buffer
-}
-
-function getCache() {
-  try {
-    return typeof caches !== 'undefined' && caches.default ? caches.default : null
-  } catch {
-    return null
-  }
-}
-
-async function cachedJson(key, ttl, loader, ctx, shouldCache) {
-  const cacheKey = 'https://cache.tvhub.internal/' + CACHE_SCHEMA + '/' + key
-  const cache = getCache()
-  if (cache) {
-    const hit = await cache.match(cacheKey)
-    if (hit) {
-      try {
-        return { value: await hit.json(), cached: true }
-      } catch {
-        // 缓存损坏时回源
-      }
-    }
-  }
-
-  const value = await loader()
-  if (cache && (!shouldCache || shouldCache(value))) {
-    const response = new Response(JSON.stringify(value), {
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=' + ttl
-      }
-    })
-    const put = cache.put(cacheKey, response).catch(() => {})
-    if (ctx && ctx.waitUntil) ctx.waitUntil(put)
-    else await put
-  }
-  return { value, cached: false }
-}
-
-function hashKey(input) {
-  let h1 = 0x811c9dc5
-  let h2 = 5381
-  for (let index = 0; index < input.length; index += 1) {
-    const code = input.charCodeAt(index)
-    h1 ^= code
-    h1 = Math.imul(h1, 16777619)
-    h2 = (Math.imul(h2, 33) + code) | 0
-  }
-  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36)
-}
-
-function cacheKeyOf(source, params) {
-  const sourcePart = typeof source === 'string' ? source : (source && source.url) || ''
-  const raw = JSON.stringify([sourcePart, params])
-  return raw.length.toString(36) + '-' + hashKey(raw)
 }
 
 function clampInt(value, fallback, min, max) {
@@ -1039,45 +697,4 @@ function safeEqual(left, right) {
     diff |= x ^ y
   }
   return diff === 0
-}
-
-function cleanText(value, maxLength) {
-  if (value == null) return ''
-  return String(value)
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLength)
-}
-
-function stripTags(value) {
-  return String(value || '').replace(/<[^>]*>/g, '').trim()
-}
-
-function corsHeaders(request, env) {
-  const origin = request.headers.get('Origin')
-  if (!origin) return {}
-  const self = new URL(request.url).origin
-  const allowed = String((env && env.ALLOWED_ORIGIN) || '')
-    .split(',')
-    .map(item => item.trim())
-    .filter(Boolean)
-  if (origin !== self && !allowed.includes(origin)) return {}
-  return {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Max-Age': '86400',
-    'Vary': 'Origin'
-  }
-}
-
-function json(data, status, request, env, extraHeaders) {
-  const headers = {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    ...(request ? corsHeaders(request, env) : {}),
-    ...(extraHeaders || {})
-  }
-  return new Response(JSON.stringify(data), { status: status || 200, headers })
 }
