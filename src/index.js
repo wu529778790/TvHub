@@ -15,6 +15,8 @@ const CACHE_DETAIL_TTL = 1800
 const CACHE_DISCOVER_TTL = 21600
 const CACHE_IMG_TTL = 604800
 const CACHE_PROBE_TTL = 120
+// 归一化结构变更时改这个版本号，旧缓存整体失效，避免前端读到旧字段
+const CACHE_SCHEMA = 'v1'
 
 // 页面 CSP：脚本全部来自本域；播放器需要直连第三方 m3u8/mp4，所以 connect/media 放行 http(s)。
 // style 仍允许 inline，前端大量使用 style 属性（进度条、色相、动画延迟）。
@@ -248,7 +250,7 @@ async function handleImage(request, env, ctx, url) {
   if (!target) throw new HttpError(400, '图片地址无效')
 
   const referer = resolveSourceReferer(url.searchParams.get('r')) || defaultImageReferer(target)
-  const cacheKey = 'https://cache.yingxia.internal/img/' + cacheKeyOf(target, { referer })
+  const cacheKey = 'https://cache.yingxia.internal/' + CACHE_SCHEMA + '/img/' + cacheKeyOf(target, { referer })
   const cache = getCache()
 
   if (cache) {
@@ -637,7 +639,7 @@ function getCache() {
 }
 
 async function cachedJson(key, ttl, loader, ctx, shouldCache) {
-  const cacheKey = 'https://cache.yingxia.internal/' + key
+  const cacheKey = 'https://cache.yingxia.internal/' + CACHE_SCHEMA + '/' + key
   const cache = getCache()
   if (cache) {
     const hit = await cache.match(cacheKey)
