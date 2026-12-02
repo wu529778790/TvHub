@@ -1,3 +1,25 @@
+import {
+  esc,
+  escAttr,
+  safeDecode,
+  firstChar,
+  timeAgo,
+  cssEscape,
+  isRecord,
+  normalizeUrl,
+  tvboxKey,
+  baseTitle,
+  titlesMatch,
+  episodeNumber
+} from './lib/text.js'
+import {
+  groupKey,
+  groupTypes,
+  buildGroups,
+  betterItem,
+  relevanceOf
+} from './lib/group.js'
+
 const STORAGE = {
   sources: 'tvhub:sources:v1',
   favorites: 'tvhub:favorites:v1',
@@ -813,116 +835,6 @@ function renderAll() {
   renderErrors()
 }
 
-function buildGroups(entries, keyword) {
-  const byTitle = new Map()
-  for (const entry of entries) {
-    if (!entry || !entry.item) continue
-    const title = baseTitle(entry.item.name) || entry.item.name
-    if (!byTitle.has(title)) byTitle.set(title, [])
-    byTitle.get(title).push(entry)
-  }
-
-  const groups = []
-  for (const list of byTitle.values()) {
-    const years = [...new Set(list.map(entry => entry.item.year).filter(Boolean))]
-    const buckets = new Map()
-    for (const entry of list) {
-      const year = entry.item.year || (years.length === 1 ? years[0] : '')
-      const bucketKey = year || '?'
-      if (!buckets.has(bucketKey)) buckets.set(bucketKey, [])
-      buckets.get(bucketKey).push(entry)
-    }
-    for (const [bucketKey, bucket] of buckets) {
-      const group = makeGroup(bucket, bucketKey === '?' ? '' : bucketKey)
-      if (group) groups.push(group)
-    }
-  }
-
-  const keywordKey = baseTitle(keyword)
-  const scored = groups.map(group => ({ group, relevance: relevanceOf(group, keywordKey) }))
-  const precise = scored.filter(item => item.relevance < 3)
-  const related = scored.filter(item => sharesKeyword(item.group.title, keyword))
-  const list = precise.length ? precise : related
-
-  list.sort((a, b) => {
-    if (a.relevance !== b.relevance) return a.relevance - b.relevance
-    if (b.group.sources.length !== a.group.sources.length) return b.group.sources.length - a.group.sources.length
-    return (b.group.year || '').localeCompare(a.group.year || '')
-  })
-
-  return list.map(item => item.group)
-}
-
-function makeGroup(entries, year) {
-  const bySource = new Map()
-  for (const entry of entries) {
-    const current = bySource.get(entry.source.id)
-    if (!current || betterItem(entry.item, current.item)) bySource.set(entry.source.id, entry)
-  }
-
-  const sources = [...bySource.values()]
-    .map(entry => ({ source: entry.source, item: entry.item }))
-    .sort((a, b) => (a.source.priority || 99) - (b.source.priority || 99))
-
-  if (!sources.length) return null
-
-  const primary = sources
-    .slice()
-    .sort((a, b) => (b.item.episodes || 0) - (a.item.episodes || 0) || (a.source.priority || 99) - (b.source.priority || 99))[0]
-
-  const posterEntry = sources.find(entry => entry.item.pic && /^https:/i.test(entry.item.pic)) || sources.find(entry => entry.item.pic)
-
-  const type = sources.map(entry => entry.item.type).find(Boolean) || ''
-  const area = sources.map(entry => entry.item.area).find(Boolean) || ''
-  const remarks = primary.item.remarks || sources.map(entry => entry.item.remarks).find(Boolean) || ''
-
-  return {
-    title: primary.item.name,
-    year: year || primary.item.year || '',
-    type,
-    area,
-    remarks,
-    poster: posterEntry ? posterEntry.item.pic : '',
-    sources,
-    primary
-  }
-}
-
-function betterItem(next, current) {
-  const nextEpisodes = next.episodes || 0
-  const currentEpisodes = current.episodes || 0
-  if (nextEpisodes !== currentEpisodes) return nextEpisodes > currentEpisodes
-  return (next.lines || 0) > (current.lines || 0)
-}
-
-function relevanceOf(group, keywordKey) {
-  if (!keywordKey) return 0
-  const title = baseTitle(group.title)
-  if (title === keywordKey) return 0
-  if (title.startsWith(keywordKey)) return 1
-  if (title.includes(keywordKey)) return 2
-  if (String(group.title).toLowerCase().includes(keywordKey)) return 2
-  return 3
-}
-
-// 没有精确结果时，至少要有片名片段重合，避免把完全无关的条目也摆上来。
-function sharesKeyword(title, keyword) {
-  const left = baseTitle(title)
-  const right = baseTitle(keyword)
-  if (!left || !right) return false
-  if (left.includes(right) || right.includes(left)) return true
-  if (right.length < 2) return false
-
-  const grams = new Set()
-  for (let index = 0; index + 2 <= right.length; index += 1) grams.add(right.slice(index, index + 2))
-
-  let hits = 0
-  for (let index = 0; index + 2 <= left.length; index += 1) {
-    if (grams.has(left.slice(index, index + 2))) hits += 1
-  }
-  return right.length <= 4 ? hits >= 1 : hits >= 2
-}
-
 function renderSearchStatus() {
   const status = document.getElementById('searchStatus')
   if (!status || !state.search) return
@@ -1092,13 +1004,6 @@ function chipButton(filter, value, label, active) {
   return `<button type="button" class="filter-chip${active ? ' is-active' : ''}" data-filter="${filter}" data-value="${escAttr(value)}">${esc(label)}</button>`
 }
 
-function groupTypes(group) {
-  return String(group.type || '')
-    .split(/[,，/、\s]+/)
-    .map(item => item.trim())
-    .filter(Boolean)
-}
-
 function renderResults() {
   const grid = document.getElementById('resultGrid')
   if (!grid || !state.search) return
@@ -1236,6 +1141,9 @@ async function renderDetailRoute(title, year) {
     location.hash = '#/'
     return
   }
+
+  // 只有进详情才可能播放；首页/搜索/我的不再为 300KB 的 hls.js 白下载一次
+  preloadHls()
 
   const pending = state.pendingGroup
   state.pendingGroup = null
@@ -2777,6 +2685,18 @@ function prevEpisode() {
 
 let hlsPromise = null
 let hlsWarmed = false
+let hlsPreloaded = false
+
+// 详情页大概率要点播放：先只发 preload，让浏览器按优先级下载，真正用到时已就绪。
+function preloadHls() {
+  if (hlsPreloaded) return
+  hlsPreloaded = true
+  const link = document.createElement('link')
+  link.rel = 'preload'
+  link.as = 'script'
+  link.href = '/vendor/hls.light.min.js'
+  document.head.append(link)
+}
 
 // hls.light 有 300 多 KB，等用户点播放才下载会把点击延迟拖长；
 // 线路确定后趁空闲预热，真正播放时直接命中缓存。
@@ -3749,50 +3669,11 @@ function imageUrl(url, sourceId) {
   return '/api/img?' + params
 }
 
-function groupKey(group) {
-  return (baseTitle(group.title) || group.title || '') + '|' + (group.year || '')
-}
-
-function baseTitle(name) {
-  return String(name || '')
-    .normalize('NFKC')
-    .replace(/[\u200b-\u200d\ufeff]/g, '')
-    .toLowerCase()
-    .replace(/[\[【(（](?:国语|粤语|英语|中字|中文字幕|双语|高清|超清|蓝光|4k|8k|2160p|1080p|720p|hd|bd|tc|ts|完整版|未删减|无删减)[\]】)）]/gi, '')
-    .replace(/[\s·・:：\-—_.,，。!！?？'"“”‘’、/\\|$]/g, '')
-    .replace(/(?:国语|粤语|英语|中字|中文字幕|双语|高清|超清|蓝光|完整版|未删减|无删减|4k|8k|2160p|1080p|720p|hd|bd)$/gi, '')
-}
-
-function titlesMatch(a, b) {
-  const left = baseTitle(a)
-  const right = baseTitle(b)
-  if (!left || !right) return false
-  return left === right || left.includes(right) || right.includes(left)
-}
-
-function episodeNumber(name) {
-  const value = String(name || '').trim()
-  const patterns = [
-    /第\s*(\d{1,4})\s*[集话期]/,
-    /(?:^|[^a-z])ep?\s*(\d{1,4})(?:[^0-9]|$)/i,
-    /^(\d{1,4})$/
-  ]
-  for (const pattern of patterns) {
-    const match = pattern.exec(value)
-    if (match) return Number(match[1])
-  }
-  return null
-}
-
 function rememberKeyword(keyword) {
   const value = String(keyword || '').trim()
   if (!value) return
   state.history = [value, ...state.history.filter(item => item !== value)].slice(0, 8)
   writeJSON(STORAGE.history, state.history)
-}
-
-function isRecord(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
 // localStorage 可能被旧版本或手动改成非数组，启动时先过滤，避免 .some/.slice 直接把页面带崩
@@ -3817,70 +3698,10 @@ function writeJSON(key, value) {
   } catch {}
 }
 
-function normalizeUrl(url) {
-  try {
-    const parsed = new URL(String(url || ''))
-    return (parsed.origin + parsed.pathname).replace(/\/+$/, '').toLowerCase()
-  } catch {
-    return String(url || '').toLowerCase()
-  }
-}
-
-// 导入 TVBox 配置时按「域名 + 路径」判重，http/https 视为同一个接口
-function tvboxKey(url) {
-  try {
-    const parsed = new URL(String(url || ''))
-    return (parsed.hostname + parsed.pathname).replace(/\/+$/, '').toLowerCase()
-  } catch {
-    return String(url || '').toLowerCase()
-  }
-}
-
 /* ---------------- dom helpers ---------------- */
-
-function esc(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
 
 function setTitle(text) {
   document.title = text ? `${text} · TVHub` : 'TVHub · 全网影视聚合搜索'
-}
-
-function escAttr(value) {
-  return esc(value)
-}
-
-function safeDecode(value) {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
-function firstChar(value) {
-  return String(value || '影').trim().charAt(0) || '影'
-}
-
-function timeAgo(timestamp) {
-  if (!timestamp) return '刚刚'
-  const diff = Date.now() - Number(timestamp)
-  if (diff < 60 * 1000) return '刚刚'
-  if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + ' 分钟前'
-  if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + ' 小时前'
-  if (diff < 30 * 24 * 60 * 60 * 1000) return Math.floor(diff / 86400000) + ' 天前'
-  const date = new Date(Number(timestamp))
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`
-}
-
-function cssEscape(value) {
-  if (window.CSS && typeof window.CSS.escape === 'function') return window.CSS.escape(String(value))
-  return String(value).replace(/["\\]/g, '\\$&')
 }
 
 let toastTimer = null
