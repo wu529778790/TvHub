@@ -1263,6 +1263,11 @@ svg {
   margin-top: 16px;
 }
 
+.detail-head.detail-head-top {
+  margin-top: 0;
+  margin-bottom: 14px;
+}
+
 .detail-head-main {
   min-width: 0;
 }
@@ -2141,9 +2146,56 @@ svg {
 }
 
 .loading-player-shell {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 16 / 9;
   border: 1px solid var(--line);
   border-radius: 18px;
+}
+
+.loading-player-shell.has-poster {
+  background: #0a0b10;
+  animation: none;
+}
+
+.loading-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.45;
+}
+
+.loading-player-shell.has-poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 70% at 50% 45%, rgba(8, 9, 12, 0.2), rgba(8, 9, 12, 0.86));
+}
+
+.loading-player-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.loading-player-overlay p {
+  margin: 0;
+}
+
+.loading-player-overlay .spinner {
+  width: 20px;
+  height: 20px;
+  border-width: 1.5px;
 }
 
 .loading-player-bar {

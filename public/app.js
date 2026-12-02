@@ -50,16 +50,24 @@ const state = {
   sort: 'relevance',
   episodeOrder: 'asc',
   pendingGroup: null,
+  pendingMeta: null,
   group: null,
+  detailMeta: null,
+  detailQuery: null,
+  detailAbort: null,
+  detailSearchDone: false,
   lines: [],
   lineFailures: [],
   requestedSources: new Set(),
+  linePending: new Set(),
+  resumeApplied: false,
+  resumePending: false,
   lineIndex: 0,
   episodeIndex: 0,
   latency: {},
+  probing: new Set(),
   lineToken: 0,
   routeToken: 0,
-  detailToken: 0,
   favorites: [],
   watch: [],
   history: [],
@@ -152,6 +160,14 @@ function route() {
   const parts = pathPart.split('/').filter(Boolean).map(safeDecode)
   const view = parts[0] || 'home'
   const nav = view === 'library' ? 'library' : view === 'sources' ? 'sources' : 'home'
+
+  if (view !== 'detail') {
+    state.pendingMeta = null
+    if (state.detailAbort) {
+      state.detailAbort.abort()
+      state.detailAbort = null
+    }
+  }
 
   document.body.classList.toggle('is-detail', view === 'detail')
 
@@ -395,7 +411,7 @@ function shelfCard(item, index) {
   const meta = [item.year, item.area || item.genres].filter(Boolean).join(' · ')
   const tag = item.episodes || (item.kind === 'tv' ? '剧集' : '电影')
   return `
-    <button type="button" class="shelf-card" data-title="${escAttr(item.title)}" data-year="${escAttr(item.year || '')}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
+    <button type="button" class="shelf-card" data-title="${escAttr(item.title)}" data-year="${escAttr(item.year || '')}" data-poster="${escAttr(item.cover || '')}" data-rate="${escAttr(item.rate || '')}" data-type="${escAttr(item.genres || '')}" data-area="${escAttr(item.area || '')}" data-remarks="${escAttr(item.episodes || '')}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
       <span class="shelf-poster">
         <span class="shelf-fallback">${esc(firstChar(item.title))}</span>
         ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
@@ -410,7 +426,15 @@ function shelfCard(item, index) {
 
 function bindShelf(container) {
   container.querySelectorAll('.shelf-card').forEach(card => {
-    card.addEventListener('click', () => openTitle(card.dataset.title, card.dataset.year))
+    card.addEventListener('click', () => openTitle(card.dataset.title, card.dataset.year, {
+      title: card.dataset.title,
+      year: card.dataset.year,
+      poster: card.dataset.poster,
+      rate: Number(card.dataset.rate) || 0,
+      type: card.dataset.type,
+      area: card.dataset.area,
+      remarks: card.dataset.remarks
+    }))
   })
 }
 
@@ -959,8 +983,9 @@ function openGroup(group) {
   location.hash = '#/detail/' + encodeURIComponent(group.title) + (query ? '?' + query : '')
 }
 
-function openTitle(title, year) {
+function openTitle(title, year, meta) {
   rememberListScroll()
+  state.pendingMeta = meta || null
   const params = new URLSearchParams()
   if (year) params.set('year', year)
   const query = params.toString()
@@ -977,61 +1002,230 @@ async function renderDetailRoute(title, year) {
 
   const pending = state.pendingGroup
   state.pendingGroup = null
+  const meta = state.pendingMeta && titlesMatch(state.pendingMeta.title || title, title) ? state.pendingMeta : null
+  state.pendingMeta = null
   const routeToken = ++state.routeToken
 
+  state.detailQuery = { title, year }
+  state.detailMeta = meta
+  setTitle(title)
+
   if (pending && titlesMatch(pending.title, title) && (!year || !pending.year || pending.year === year)) {
-    showDetail(pending)
+    state.detailSearchDone = true
+    showDetail(pending, meta)
     return
   }
 
-  app.innerHTML = `
-    <section class="detail detail-loading">
-      <div class="loading-back"></div>
-      <div class="loading-player-shell"></div>
-      <div class="loading-player-bar"><i></i><i></i></div>
-      <div class="detail-head">
-        <div class="loading-head-main">
-          <div class="loading-title"></div>
-          <div class="loading-meta"><i></i><i></i><i></i></div>
-        </div>
-        <div class="loading-fav"></div>
-      </div>
-      <p class="detail-loading-text"><span class="spinner"></span>正在找到《${esc(title)}》…</p>
-    </section>
-  `
+  if (state.detailAbort) state.detailAbort.abort()
+  const abort = new AbortController()
+  state.detailAbort = abort
+  state.detailSearchDone = false
+
+  renderDetailShell(title, year, meta)
+
+  let shown = false
+  let fallback = null
 
   try {
-    const cached = state.search && state.search.finished && titlesMatch(state.search.keyword, title) ? state.search.items : null
-    const items = cached || (await collectItems(title)).items
+    const result = await collectItemsProgressive(title, {
+      signal: abort.signal,
+      onProgress: ({ done, total, items, errors }) => {
+        if (routeToken !== state.routeToken) return
+        const groups = buildGroups(items, title)
+        updateDetailLoading(done, total, items.length ? groups.length : 0)
+        const match = pickDetailMatch(groups, title, year)
+        if (!match) return
+        fallback = match
+        // 先让首个匹配结果上屏，后面的片源继续合并进来，不阻塞首屏
+        if (!shown) {
+          shown = true
+          showDetail(match, meta)
+        } else {
+          adoptDetailGroup(match, title, year)
+        }
+      }
+    })
     if (routeToken !== state.routeToken) return
 
-    const groups = buildGroups(items, title)
-    const match = pickDetailMatch(groups, title, year)
+    state.detailSearchDone = true
+    const groups = buildGroups(result.items, title)
+    const match = pickDetailMatch(groups, title, year) || fallback
 
     if (!match) {
-      renderNotFound(title)
+      const reason = result.errors.length === result.total ? result.errors[0].message : ''
+      renderNotFound(title, reason)
       return
     }
-    showDetail(match)
+    if (!shown) {
+      shown = true
+      showDetail(match, meta)
+    } else {
+      adoptDetailGroup(match, title, year)
+      loadMoreLines(state.group)
+      updateLineStatus(state.group)
+    }
   } catch (error) {
     if (routeToken === state.routeToken) renderNotFound(title, error.message)
   }
 }
 
+function renderDetailShell(title, year, meta) {
+  const info = meta || {}
+  const bits = detailMetaBits(null, { ...info, year: info.year || year })
+  const poster = metaPosterUrl(meta)
+  const total = enabledSources().length
+
+  app.innerHTML = `
+    <section class="detail detail-loading">
+      <button type="button" class="back-btn" id="detailBack">← 返回</button>
+
+      <div class="detail-head detail-head-top">
+        <div class="detail-head-main">
+          <h1>${esc(info.title || title)}</h1>
+          <p class="detail-meta">${bits}</p>
+          ${info.remarks ? `<p class="detail-remarks">${esc(info.remarks)}</p>` : ''}
+        </div>
+        <span class="loading-fav" aria-hidden="true"></span>
+      </div>
+
+      <div class="player-wrap">
+        <div class="loading-player-shell${poster ? ' has-poster' : ''}">
+          ${poster ? `<img class="loading-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
+          <div class="loading-player-overlay">
+            <span class="spinner"></span>
+            <p id="detailLoadingText">正在 ${total} 个片源里找《${esc(title)}》…</p>
+          </div>
+        </div>
+        <div class="loading-player-bar"><i></i><i></i></div>
+      </div>
+    </section>
+  `
+
+  document.getElementById('detailBack').addEventListener('click', goBack)
+}
+
+function updateDetailLoading(done, total, matched) {
+  const text = document.getElementById('detailLoadingText')
+  if (!text) return
+  text.textContent = matched
+    ? `已检查 ${done}/${total} 个片源 · 找到 ${matched} 个相关结果`
+    : `正在 ${total} 个片源里找《${state.detailQuery ? state.detailQuery.title : ''}》… ${done}/${total}`
+}
+
+function detailMetaBits(group, meta) {
+  const year = (group && group.year) || (meta && meta.year) || ''
+  const type = (group && group.type) || (meta && meta.type) || ''
+  const area = (group && group.area) || (meta && meta.area) || ''
+  const parts = []
+  if (year) parts.push(`<span>${esc(year)}</span>`)
+  if (type) parts.push(`<span>${esc(type)}</span>`)
+  if (area) parts.push(`<span>${esc(area)}</span>`)
+  if (group && Array.isArray(group.sources)) parts.push(`<span>${group.sources.length} 个片源</span>`)
+  const rate = Number(meta && meta.rate)
+  if (rate > 0) parts.push(`<span class="detail-rate">★ ${rate.toFixed(1)}</span>`)
+  return parts.join('')
+}
+
+function metaPosterUrl(meta) {
+  if (!meta) return ''
+  if (meta.posterUrl) return meta.posterUrl
+  if (!meta.poster) return ''
+  const referer = meta.sourceId || (/^https:\/\/img\d*\.doubanio\.com\//i.test(meta.poster) ? 'douban' : '')
+  return imageUrl(meta.poster, referer)
+}
+
+function goBack() {
+  if (history.length > 1) history.back()
+  else location.hash = '#/'
+}
+
+function updateDetailHeader(group) {
+  const metaBox = document.getElementById('detailMeta')
+  if (metaBox) metaBox.innerHTML = detailMetaBits(group, state.detailMeta)
+
+  const titleBox = document.querySelector('.detail-head h1')
+  if (titleBox && group.title) titleBox.textContent = group.title
+
+  const remarksBox = document.getElementById('detailRemarks')
+  const remarks = group.remarks || (state.detailMeta && state.detailMeta.remarks) || ''
+  if (remarksBox) {
+    remarksBox.textContent = remarks
+    remarksBox.hidden = !remarks
+  }
+
+  const overlay = document.getElementById('playerOverlay')
+  const poster = posterSrc(group) || metaPosterUrl(state.detailMeta)
+  if (overlay) overlay.style.backgroundImage = poster ? `url("${poster}")` : ''
+}
+
+function sameDetailTarget(current, next) {
+  if (!current || !next) return false
+  if (baseTitle(current.title) !== baseTitle(next.title)) return false
+  return !current.year || !next.year || current.year === next.year
+}
+
+function mergeDetailGroup(current, next) {
+  const bySource = new Map()
+  for (const entry of current.sources) bySource.set(entry.source.id, entry)
+  for (const entry of next.sources) {
+    const old = bySource.get(entry.source.id)
+    if (!old || betterItem(entry.item, old.item)) bySource.set(entry.source.id, entry)
+  }
+
+  const sources = [...bySource.values()].sort((a, b) => (a.source.priority || 99) - (b.source.priority || 99))
+  const primary = sources
+    .slice()
+    .sort((a, b) => (b.item.episodes || 0) - (a.item.episodes || 0) || (a.source.priority || 99) - (b.source.priority || 99))[0]
+  const posterEntry = sources.find(entry => entry.item.pic && /^https:/i.test(entry.item.pic)) || sources.find(entry => entry.item.pic)
+
+  return {
+    ...current,
+    year: current.year || next.year || '',
+    type: sources.map(entry => entry.item.type).find(Boolean) || current.type || next.type || '',
+    area: sources.map(entry => entry.item.area).find(Boolean) || current.area || next.area || '',
+    remarks: (primary && primary.item.remarks) || current.remarks || next.remarks || '',
+    poster: (posterEntry && posterEntry.item.pic) || current.poster || next.poster || '',
+    sources,
+    primary: primary || current.primary
+  }
+}
+
+function adoptDetailGroup(next, title, year) {
+  if (!state.group) return
+  if (!sameDetailTarget(state.group, next)) {
+    // 同名不同年或片名更接近时，只要还没开始播放就换成得分更高的那部
+    const currentScore = detailMatchScore(state.group, title, year)
+    const nextScore = detailMatchScore(next, title, year)
+    if (!state.player.playing && nextScore > currentScore) {
+      showDetail(next, state.detailMeta)
+    }
+    return
+  }
+  state.group = mergeDetailGroup(state.group, next)
+  updateDetailHeader(state.group)
+  renderAltSources(state.group)
+  loadMoreLines(state.group)
+  updateLineStatus(state.group)
+}
+
 function pickDetailMatch(groups, title, year) {
-  const targetYear = String(year || '').trim()
   let best = null
   let bestScore = 0
   for (const group of groups) {
-    const score = titleScore(group.title, title)
+    const score = detailMatchScore(group, title, year)
     if (!score) continue
-    const total = score + (targetYear && group.year === targetYear ? 0.5 : 0)
-    if (total > bestScore) {
+    if (score > bestScore) {
       best = group
-      bestScore = total
+      bestScore = score
     }
   }
   return best
+}
+
+function detailMatchScore(group, title, year) {
+  const score = titleScore(group.title, title)
+  if (!score) return 0
+  return score + (year && group.year === year ? 0.5 : 0)
 }
 
 function titleScore(candidate, query) {
@@ -1065,27 +1259,40 @@ function renderNotFound(title, detail) {
   document.getElementById('notFoundBack')?.addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = '#/'))
 }
 
-function showDetail(group) {
+function showDetail(group, meta) {
   setTitle(group.title)
   state.group = group
+  state.detailMeta = meta || state.detailMeta || null
   state.lines = []
   state.lineFailures = []
   state.requestedSources = new Set()
+  state.linePending = new Set()
+  state.resumeApplied = false
+  state.resumePending = false
   state.lineIndex = 0
   state.episodeIndex = 0
   state.episodeOrder = 'asc'
   state.lineToken += 1
+  state.player.tried = new Set()
 
-  const year = group.year || '年份未知'
-  const meta = [year, group.type, group.area].filter(Boolean)
   const resume = findWatch(group)
   const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
   const overlayNote = resume ? '从上次看到的位置继续' : '自动挑选可播的线路'
-  const poster = posterSrc(group)
+  const poster = posterSrc(group) || metaPosterUrl(state.detailMeta)
+  const remarks = group.remarks || (state.detailMeta && state.detailMeta.remarks) || ''
 
   app.innerHTML = `
     <section class="detail">
       <button type="button" class="back-btn" id="detailBack">← 返回</button>
+
+      <div class="detail-head detail-head-top">
+        <div class="detail-head-main">
+          <h1>${esc(group.title)}</h1>
+          <p class="detail-meta" id="detailMeta">${detailMetaBits(group, state.detailMeta)}</p>
+          <p class="detail-remarks" id="detailRemarks"${remarks ? '' : ' hidden'}>${esc(remarks)}</p>
+        </div>
+        <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
+      </div>
 
       <div class="player-wrap">
         <div class="player-shell" id="playerShell">
@@ -1106,7 +1313,7 @@ function showDetail(group) {
           <div class="line-block">
             <div class="line-meta">
               <span class="line-label">线路</span>
-              <span class="line-status" id="lineStatus">正在向 ${group.sources.length} 个片源取播放地址…</span>
+              <span class="line-status" id="lineStatus">正在向最多 ${Math.min(group.sources.length, DETAIL_CONCURRENCY)} 个片源取播放地址…</span>
             </div>
             <div class="line-chips" id="lineChips" role="radiogroup" aria-label="播放线路">
               <span class="line-empty">正在获取线路…</span>
@@ -1119,18 +1326,6 @@ function showDetail(group) {
             <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
           </div>
         </div>
-      </div>
-
-      <div class="detail-head">
-        <div class="detail-head-main">
-          <h1>${esc(group.title)}</h1>
-          <p class="detail-meta">
-            ${meta.map(item => `<span>${esc(item)}</span>`).join('')}
-            <span>${group.sources.length} 个片源</span>
-          </p>
-          ${group.remarks ? `<p class="detail-remarks">${esc(group.remarks)}</p>` : ''}
-        </div>
-        <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
       </div>
 
       <section class="episodes" id="episodeSection" hidden>
@@ -1151,11 +1346,7 @@ function showDetail(group) {
   const overlay = document.getElementById('playerOverlay')
   overlay.style.backgroundImage = poster ? `url("${poster}")` : ''
 
-  document.getElementById('detailBack').addEventListener('click', () => {
-    if (history.length > 1) history.back()
-    else location.hash = '#/'
-  })
-
+  document.getElementById('detailBack').addEventListener('click', goBack)
   overlay.addEventListener('click', playInitial)
   document.getElementById('detailFav').addEventListener('click', () => toggleFavorite(group, true))
 
@@ -1205,73 +1396,152 @@ function showDetail(group) {
   loadLines(group)
 }
 
-async function loadLines(group) {
-  const token = ++state.lineToken
-  const entries = group.sources.slice(0, DETAIL_CONCURRENCY)
-  state.requestedSources = new Set(entries.map(entry => entry.source.id))
-  const results = await Promise.allSettled(entries.map(entry => getJSON(detailPath(entry))))
-  if (token !== state.lineToken) return
+function loadLines(group, subset) {
+  const session = state.lineToken
+  const target = Math.min(group.sources.length, DETAIL_CONCURRENCY)
+  const entries = (subset || group.sources)
+    .slice(0, DETAIL_CONCURRENCY)
+    .filter(entry => !state.requestedSources.has(entry.source.id))
 
-  const lines = []
-  const failures = []
-
-  entries.forEach((entry, index) => {
-    const result = results[index]
-    if (result.status !== 'fulfilled') {
-      failures.push({ entry, message: result.reason && result.reason.message ? result.reason.message : '取不到播放地址' })
-      return
-    }
-    for (const line of result.value.lines || []) {
-      if (!line || !Array.isArray(line.episodes) || !line.episodes.length) continue
-      lines.push({
-        sourceId: entry.source.id,
-        sourceName: entry.source.name,
-        lineName: line.name || '线路',
-        episodes: line.episodes,
-        priority: entry.source.priority || 99
-      })
-    }
-  })
-
-  const seen = new Set()
-  state.lines = lines
-    .filter(line => {
-      const key = line.episodes[0].url + '|' + line.episodes.length
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-    .sort((a, b) => lineScore(b) - lineScore(a))
-
-  state.lineFailures = failures
-
-  if (!state.lines.length) {
-    const chips = document.getElementById('lineChips')
-    if (chips) chips.innerHTML = '<span class="line-empty">没有可用线路</span>'
-    const status = document.getElementById('lineStatus')
-    if (status) status.textContent = '所有片源都没有返回可播放地址'
-    setMessage('没有取到播放地址，返回换一部或稍后再试')
-    renderAltSources(group)
+  if (!entries.length) {
+    finishLines(group, target)
     return
   }
 
-  state.lineIndex = 0
-  state.episodeIndex = 0
+  for (const entry of entries) {
+    state.requestedSources.add(entry.source.id)
+    state.linePending.add(entry.source.id)
+  }
+  updateLineStatus(group)
+  renderAltSources(group)
 
-  const episodeSection = document.getElementById('episodeSection')
-  if (episodeSection) episodeSection.hidden = false
+  for (const entry of entries) {
+    getJSON(detailPath(entry))
+      .then(data => {
+        if (session !== state.lineToken) return
+        const fresh = []
+        for (const line of data.lines || []) {
+          if (!line || !Array.isArray(line.episodes) || !line.episodes.length) continue
+          fresh.push({
+            sourceId: entry.source.id,
+            sourceName: entry.source.name,
+            lineName: line.name || '线路',
+            episodes: line.episodes,
+            priority: entry.source.priority || 99
+          })
+        }
+        removeLineFailure(entry.source.id)
+        if (fresh.length) mergeLines(fresh)
+        else pushLineFailure(entry, '没有可播放线路')
+      })
+      .catch(error => {
+        if (session !== state.lineToken) return
+        pushLineFailure(entry, (error && error.message) || '取不到播放地址')
+      })
+      .finally(() => {
+        if (session !== state.lineToken) return
+        state.linePending.delete(entry.source.id)
+        updateLineStatus(state.group)
+        renderAltSources(state.group)
+        finishLines(state.group, Math.min(state.group.sources.length, DETAIL_CONCURRENCY))
+      })
+  }
+}
 
-  applyResumePoint()
+function loadMoreLines(group) {
+  if (!group) return
+  const slots = DETAIL_CONCURRENCY - state.requestedSources.size
+  if (slots <= 0) return
+  const entries = group.sources
+    .filter(entry => !state.requestedSources.has(entry.source.id))
+    .slice(0, slots)
+  if (entries.length) loadLines(group, entries)
+}
+
+function finishLines(group, target) {
+  if (!group || state.linePending.size) return
+  if (state.requestedSources.size < target) return
+  if (state.lines.length) {
+    updateLineStatus(group)
+    return
+  }
+
+  const chips = document.getElementById('lineChips')
+  if (chips) chips.innerHTML = '<span class="line-empty">没有可用线路</span>'
+  const status = document.getElementById('lineStatus')
+
+  if (!state.detailSearchDone) {
+    if (status) status.textContent = '已请求的片源没有线路，继续搜索其余片源…'
+    return
+  }
+
+  if (status) status.textContent = '所有片源都没有返回可播放地址'
+  setMessage('没有取到播放地址，返回换一部或稍后再试')
+  renderAltSources(group)
+}
+
+function pushLineFailure(entry, message) {
+  if (state.lineFailures.some(item => item.entry.source.id === entry.source.id)) return
+  state.lineFailures.push({ entry, message })
+}
+
+function removeLineFailure(sourceId) {
+  const index = state.lineFailures.findIndex(item => item.entry.source.id === sourceId)
+  if (index >= 0) state.lineFailures.splice(index, 1)
+}
+
+function lineDedupeKey(line) {
+  return String((line.episodes[0] && line.episodes[0].url) || '') + '|' + line.episodes.length
+}
+
+function lineKey(line) {
+  return line.sourceId + '|' + line.lineName + '|' + String((line.episodes[0] && line.episodes[0].url) || '')
+}
+
+function currentLineKey() {
+  const line = state.lines[state.lineIndex]
+  return line ? lineKey(line) : ''
+}
+
+function mergeLines(fresh) {
+  const keepKey = currentLineKey()
+  const firstLoad = state.lines.length === 0
+  const seen = new Set(state.lines.map(lineDedupeKey))
+  const added = []
+  for (const line of fresh) {
+    const key = lineDedupeKey(line)
+    if (seen.has(key)) continue
+    seen.add(key)
+    added.push(line)
+  }
+  if (!added.length) return
+
+  state.lines = state.lines.concat(added).sort((a, b) => lineScore(b) - lineScore(a))
+
+  if (firstLoad) {
+    state.lineIndex = 0
+    state.episodeIndex = 0
+    if (!state.resumeApplied) {
+      state.resumeApplied = true
+      applyResumePoint()
+    }
+    const episodeSection = document.getElementById('episodeSection')
+    if (episodeSection) episodeSection.hidden = false
+  } else {
+    const kept = keepKey ? state.lines.findIndex(line => lineKey(line) === keepKey) : -1
+    if (kept >= 0) state.lineIndex = kept
+    else if (state.lineIndex >= state.lines.length) state.lineIndex = 0
+  }
+
+  // 继续观看的那条线路可能比首个响应晚到，用户还没点播放时补一次定位
+  if (!firstLoad && state.resumePending && !state.player.playing) applyResumePoint()
+
   renderLineChips()
   renderEpisodes()
   updateOverlayLabel()
-  renderAltSources(group)
+  updateLineStatus(state.group)
+  renderAltSources(state.group)
   probeLines()
-
-  const status = document.getElementById('lineStatus')
-  if (status) {
-    status.textContent = `${state.lines.length} 条线路 · 来自 ${new Set(state.lines.map(line => line.sourceId)).size} 个片源`
-  }
 }
 
 function lineScore(line) {
@@ -1296,10 +1566,17 @@ function isInsecureLine(line) {
 
 function applyResumePoint() {
   const record = findWatch(state.group)
-  if (!record) return
+  if (!record) {
+    state.resumePending = false
+    return
+  }
   let lineIndex = state.lines.findIndex(line => line.sourceId === record.sourceId && line.lineName === record.lineName)
   if (lineIndex < 0) lineIndex = state.lines.findIndex(line => line.sourceId === record.sourceId)
-  if (lineIndex < 0) return
+  if (lineIndex < 0) {
+    // 记录的那条线路可能还没返回，等它到了再定位，别让用户从头开始
+    state.resumePending = true
+    return
+  }
 
   const episodes = state.lines[lineIndex].episodes
   const number = episodeNumber(record.episodeName)
@@ -1307,6 +1584,7 @@ function applyResumePoint() {
   if (episodeIndex < 0) episodeIndex = episodes.findIndex(episode => episode.name === record.episodeName)
   if (episodeIndex < 0) episodeIndex = Math.min(record.episodeIndex || 0, episodes.length - 1)
 
+  state.resumePending = false
   state.lineIndex = lineIndex
   state.episodeIndex = Math.max(0, episodeIndex)
 }
@@ -1383,12 +1661,15 @@ async function probeLines() {
     // 网页线路交给 iframe，服务端只探测 m3u8/mp4
     if (mediaKind(url) === 'frame') continue
     if (Object.prototype.hasOwnProperty.call(state.latency, url)) continue
+    if (state.probing.has(url)) continue
+    state.probing.add(url)
     targets.push({ url, sourceId: line.sourceId })
   }
   if (!targets.length) return
 
   await Promise.all(targets.map(async target => {
     state.latency[target.url] = await probeUrl(target.url, target.sourceId)
+    state.probing.delete(target.url)
     refreshLineLabels()
   }))
 }
@@ -1416,9 +1697,11 @@ function renderAltSources(group) {
     const failed = state.lineFailures.find(item => item.entry.source.id === entry.source.id)
     const detail = count
       ? `${count} 条线路 · ${entry.item.episodes || 0} 集`
-      : state.requestedSources.has(entry.source.id)
-        ? ((failed && failed.message) || '未取到播放地址')
-        : '未请求（只取排序靠前的 8 个片源）'
+      : state.linePending.has(entry.source.id)
+        ? '正在取播放地址…'
+        : state.requestedSources.has(entry.source.id)
+          ? ((failed && failed.message) || '未取到播放地址')
+          : `未请求（只取排序靠前的 ${DETAIL_CONCURRENCY} 个片源）`
     return `
       <div class="alt-row${count ? '' : ' fail'}">
         <strong>${esc(entry.source.name)}</strong>
@@ -1470,6 +1753,7 @@ function selectLine(index) {
   const currentEpisode = state.lines[state.lineIndex] && state.lines[state.lineIndex].episodes[state.episodeIndex]
   const number = episodeNumber(currentEpisode && currentEpisode.name)
 
+  state.resumePending = false
   state.lineIndex = index
   let episodeIndex = number != null
     ? state.lines[index].episodes.findIndex(episode => episodeNumber(episode.name) === number)
@@ -1488,11 +1772,31 @@ function selectLine(index) {
   }
 }
 
-function updateLineStatus() {
-  const line = state.lines[state.lineIndex]
+function updateLineStatus(group) {
   const status = document.getElementById('lineStatus')
-  if (!line || !status) return
-  status.textContent = `${shortSourceName(line.sourceName)} · ${lineQualityLabel(line.lineName)} · ${line.episodes.length} 集`
+  if (!status) return
+
+  const box = group || state.group
+  const target = box ? Math.min(box.sources.length, DETAIL_CONCURRENCY) : state.requestedSources.size
+  const requested = Math.min(state.requestedSources.size, target)
+  const replied = Math.max(0, requested - state.linePending.size)
+  const found = new Set(state.lines.map(line => line.sourceId)).size
+
+  if (state.linePending.size) {
+    status.textContent = state.lines.length
+      ? `${state.lines.length} 条线路 · 已收到 ${replied}/${target} 个片源 · 继续加载中…`
+      : `正在向 ${target} 个片源取播放地址… 已收到 ${replied}/${target}`
+    return
+  }
+
+  const line = state.lines[state.lineIndex]
+  if (line) {
+    const more = state.detailSearchDone && requested >= target ? '' : ' · 继续搜索其余片源…'
+    status.textContent = `${shortSourceName(line.sourceName)} · ${lineQualityLabel(line.lineName)} · ${line.episodes.length} 集 · ${state.lines.length} 条线路${more}`
+    return
+  }
+
+  status.textContent = state.lines.length ? `${state.lines.length} 条线路 · ${found} 个片源` : '正在获取线路…'
 }
 
 function playInitial() {
@@ -1525,6 +1829,7 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
 
   state.lineIndex = lineIndex
   state.episodeIndex = episodeIndex
+  state.resumePending = false
   if (!options.keepTried) state.player.tried = new Set()
   state.player.playing = false
   state.player.kind = mediaKind(episode.url)
@@ -1955,7 +2260,14 @@ function renderLibrary() {
     row.addEventListener('click', event => {
       if (event.target.closest('[data-remove-watch]')) return
       const record = state.watch[Number(row.dataset.index)]
-      if (record) openTitle(record.title, record.year)
+      if (record) openTitle(record.title, record.year, {
+        title: record.title,
+        year: record.year,
+        poster: record.poster,
+        sourceId: record.sourceId,
+        type: record.type,
+        remarks: record.remarks
+      })
     })
   })
 
@@ -1979,7 +2291,18 @@ function renderLibrary() {
         return
       }
       const card = event.target.closest('[data-title]')
-      if (card) openTitle(card.dataset.title, card.dataset.year)
+      if (card) {
+        const record = state.favorites[Number(card.dataset.index)]
+        if (!record) return
+        openTitle(record.title, record.year, {
+          title: record.title,
+          year: record.year,
+          poster: record.poster,
+          sourceId: record.sourceId,
+          type: record.type,
+          remarks: record.remarks
+        })
+      }
     })
   }
 }
@@ -2006,7 +2329,7 @@ function watchRow(record, index) {
 function favoriteCard(record, index) {
   const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
   return `
-    <article class="poster-card" data-title="${escAttr(record.title)}" data-year="${escAttr(record.year || '')}" tabindex="0" role="link" aria-label="打开 ${escAttr(record.title)}">
+    <article class="poster-card" data-index="${index}" data-title="${escAttr(record.title)}" data-year="${escAttr(record.year || '')}" tabindex="0" role="link" aria-label="打开 ${escAttr(record.title)}">
       <div class="poster-frame">
         <span class="poster-fallback">${esc(firstChar(record.title))}</span>
         ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
@@ -2244,23 +2567,34 @@ async function testSource(source, button) {
 
 /* ---------------- data helpers ---------------- */
 
-async function collectItems(keyword, options = {}) {
+// 详情页不等待全部片源：每回来一个源就回调一次，先把能看到的摆上屏。
+async function collectItemsProgressive(keyword, options = {}) {
   const sources = enabledSources()
   const items = []
   const errors = []
+  let done = 0
 
   await runPool(sources, SEARCH_CONCURRENCY, async source => {
+    const fresh = []
     try {
       const data = await getJSON(searchPath(source, keyword), { signal: options.signal })
       for (const item of data.items || []) {
-        if (item && item.name) items.push({ source, item })
+        if (!item || !item.name) continue
+        const entry = { source, item }
+        items.push(entry)
+        fresh.push(entry)
       }
     } catch (error) {
       if (error.name !== 'AbortError') errors.push({ source, message: error.message })
+    } finally {
+      done += 1
+      if (options.onProgress) {
+        options.onProgress({ done, total: sources.length, source, fresh, items, errors })
+      }
     }
   })
 
-  return { items, errors }
+  return { items, errors, total: sources.length }
 }
 
 function searchPath(source, keyword) {
