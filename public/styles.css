@@ -2118,75 +2118,111 @@ svg {
 
 /* 详情页骨架：从榜单点进来、需要重新搜片源时，先给出版式 */
 .detail-loading {
-  padding: 28px 0 10px;
+  padding: 16px 0 10px;
 }
 
-.detail-loading-hero {
-  display: grid;
-  grid-template-columns: 190px 1fr;
-  gap: 30px;
-  padding: 26px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--panel);
-}
-
-.detail-loading-poster,
-.detail-loading-copy i,
-.detail-loading-player {
+.detail-loading .loading-back,
+.detail-loading .loading-player-shell,
+.detail-loading .loading-player-bar i,
+.detail-loading .loading-title,
+.detail-loading .loading-meta i,
+.detail-loading .loading-fav {
   background: linear-gradient(100deg, #141822 20%, #1d2230 38%, #141822 56%);
   background-size: 220% 100%;
   animation: shimmer 1.4s linear infinite;
 }
 
-.detail-loading-poster {
-  aspect-ratio: 2 / 3;
-  border-radius: 13px;
-}
-
-.detail-loading-copy {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
-}
-
-.detail-loading-copy i {
+.loading-back {
   display: block;
-  width: 58%;
-  height: 12px;
-  border-radius: 6px;
+  width: 74px;
+  height: 30px;
+  margin-bottom: 12px;
+  border-radius: 999px;
 }
 
-.detail-loading-copy i:nth-child(1) {
-  width: 46%;
-  height: 40px;
-}
-
-.detail-loading-copy i:nth-child(2) {
-  width: 32%;
-}
-
-.detail-loading-player {
-  margin-top: 20px;
+.loading-player-shell {
   aspect-ratio: 16 / 9;
   border: 1px solid var(--line);
   border-radius: 18px;
 }
 
+.loading-player-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 12px 2px 0;
+}
+
+.loading-player-bar i {
+  display: block;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.loading-player-bar i:first-child {
+  flex: 1 1 420px;
+}
+
+.loading-player-bar i:last-child {
+  flex: 0 1 190px;
+  min-width: 120px;
+}
+
+.loading-head-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.loading-title {
+  display: block;
+  width: min(46%, 320px);
+  height: 28px;
+  border-radius: 8px;
+}
+
+.loading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.loading-meta i {
+  display: block;
+  width: 54px;
+  height: 13px;
+  border-radius: 6px;
+}
+
+.loading-meta i:nth-child(2) {
+  width: 38px;
+}
+
+.loading-meta i:nth-child(3) {
+  width: 76px;
+}
+
+.loading-fav {
+  flex: 0 0 88px;
+  height: 38px;
+  border-radius: 999px;
+}
+
 .detail-loading-text {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin: 20px 0 0;
+  gap: 8px;
+  margin: 16px 0 0;
   color: var(--dim);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .detail-loading-text .spinner {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-width: 1.5px;
 }
 
@@ -2267,10 +2303,8 @@ svg {
     justify-content: flex-end;
   }
 
-  .detail-loading-hero {
-    grid-template-columns: 130px 1fr;
-    gap: 18px;
-    padding: 18px;
+  .loading-player-bar i:first-child {
+    flex-basis: 260px;
   }
 
   .add-source {
@@ -2505,18 +2539,43 @@ svg {
   }
 
   .detail-loading {
-    padding-top: 18px;
+    padding-top: 12px;
   }
 
-  .detail-loading-hero {
-    grid-template-columns: 96px 1fr;
-    gap: 14px;
-    padding: 14px;
-    border-radius: 16px;
+  .loading-back {
+    width: 66px;
+    height: 26px;
+    margin-bottom: 10px;
   }
 
-  .detail-loading-player {
+  .loading-player-shell {
     border-radius: 13px;
+  }
+
+  .loading-player-bar {
+    padding-top: 10px;
+  }
+
+  .loading-player-bar i {
+    height: 32px;
+  }
+
+  .loading-player-bar i:last-child {
+    flex-basis: 150px;
+  }
+
+  .loading-title {
+    width: 66%;
+    height: 24px;
+  }
+
+  .loading-fav {
+    flex-basis: 76px;
+    height: 34px;
+  }
+
+  .detail-loading-text {
+    margin-top: 12px;
   }
 
   .library,

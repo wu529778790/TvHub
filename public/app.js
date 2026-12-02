@@ -985,14 +985,19 @@ async function renderDetailRoute(title, year) {
   }
 
   app.innerHTML = `
-    <div class="detail-loading">
-      <div class="detail-loading-hero">
-        <div class="detail-loading-poster"></div>
-        <div class="detail-loading-copy"><i></i><i></i><i></i></div>
+    <section class="detail detail-loading">
+      <div class="loading-back"></div>
+      <div class="loading-player-shell"></div>
+      <div class="loading-player-bar"><i></i><i></i></div>
+      <div class="detail-head">
+        <div class="loading-head-main">
+          <div class="loading-title"></div>
+          <div class="loading-meta"><i></i><i></i><i></i></div>
+        </div>
+        <div class="loading-fav"></div>
       </div>
-      <div class="detail-loading-player"></div>
       <p class="detail-loading-text"><span class="spinner"></span>正在找到《${esc(title)}》…</p>
-    </div>
+    </section>
   `
 
   try {
