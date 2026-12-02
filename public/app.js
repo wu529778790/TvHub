@@ -33,7 +33,6 @@ const CURATED = [
 ]
 
 const ICONS = {
-  search: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 }
@@ -174,6 +173,10 @@ function route() {
   const view = parts[0] || 'home'
   const nav = view === 'library' ? 'library' : view === 'sources' ? 'sources' : 'home'
 
+  // 顶部搜索框是全站唯一入口：搜索结果页回填当前关键词，其他页面清空
+  const globalKeyword = document.getElementById('globalKeyword')
+  if (globalKeyword) globalKeyword.value = view === 'search' ? parts[1] || '' : ''
+
   // 离开榜单前记下滚动位置，返回时连已加载的页一起还原
   if (/^#\/board\//.test(state.currentRoute) && state.boardCache && document.getElementById('boardGrid')) {
     state.boardCache.scroll = window.scrollY
@@ -246,41 +249,25 @@ function bindGlobal() {
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
 
-  const focusSearchInput = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    document.getElementById('homeKeyword')?.focus()
+  const globalForm = document.getElementById('globalSearch')
+  const globalKeyword = document.getElementById('globalKeyword')
+  if (globalForm) {
+    globalForm.addEventListener('submit', event => {
+      event.preventDefault()
+      goSearch(globalKeyword ? globalKeyword.value : '')
+    })
   }
 
-  const headerSearch = document.getElementById('headerSearch')
-  if (headerSearch) {
-    headerSearch.addEventListener('click', () => {
-      const current = document.getElementById('homeKeyword') || document.getElementById('searchKeyword')
-      if (current) {
-        current.focus()
-        window.scrollTo({ top: 0, behavior: 'smooth' })
-        return
-      }
-      if (location.hash && location.hash !== '#/' && location.hash !== '#') {
-        location.hash = '#/'
-        setTimeout(focusSearchInput, 80)
-      }
-    })
+  const focusSearchInput = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    if (!globalKeyword) return
+    globalKeyword.focus()
+    globalKeyword.select()
   }
 
   const tabSearch = document.getElementById('tabSearch')
   if (tabSearch) {
-    tabSearch.addEventListener('click', () => {
-      const current = document.getElementById('homeKeyword') || document.getElementById('searchKeyword')
-      if (current) {
-        current.focus()
-        window.scrollTo({ top: 0, behavior: 'smooth' })
-        return
-      }
-      if (location.hash && location.hash !== '#/' && location.hash !== '#') {
-        location.hash = '#/'
-        setTimeout(focusSearchInput, 120)
-      }
-    })
+    tabSearch.addEventListener('click', focusSearchInput)
   }
 
   window.addEventListener('pagehide', flushProgress)
@@ -299,19 +286,8 @@ function renderHome() {
 
   app.innerHTML = `
     <section class="hero home-hero">
-      <div class="home-hero-row">
-        <div class="home-hero-copy">
-          <p class="eyebrow">全网影视 · 聚合搜索</p>
-          <h1>今晚，<em>看点什么</em>？</h1>
-        </div>
-
-        <form class="search-large" id="homeSearch" role="search">
-          <span class="search-icon">${ICONS.search}</span>
-          <input id="homeKeyword" type="search" autocomplete="off" spellcheck="false" placeholder="片名、剧名，或演员" aria-label="搜索影视">
-          <button type="submit">搜索</button>
-        </form>
-      </div>
-
+      <p class="eyebrow">全网影视 · 聚合搜索</p>
+      <h1>今晚，<em>看点什么</em>？</h1>
       <div class="hot-row">
         <span class="hot-label">大家在搜</span>
         ${hot.map(keyword => `<button type="button" class="chip" data-hot="${escAttr(keyword)}">${esc(keyword)}</button>`).join('')}
@@ -348,12 +324,6 @@ function renderHome() {
       </div>
     </section>
   `
-
-  const form = document.getElementById('homeSearch')
-  form.addEventListener('submit', event => {
-    event.preventDefault()
-    goSearch(document.getElementById('homeKeyword').value)
-  })
 
   app.querySelectorAll('[data-hot]').forEach(button => {
     button.addEventListener('click', () => goSearch(button.dataset.hot))
@@ -688,11 +658,10 @@ function renderSearch(keyword, options = {}) {
 
   app.innerHTML = `
     <section class="search-view">
-      <form class="search-inline" id="searchForm" role="search">
-        ${ICONS.search}
-        <input id="searchKeyword" type="search" value="${escAttr(query)}" autocomplete="off" spellcheck="false" aria-label="搜索影视">
-        <button type="submit">搜索</button>
-      </form>
+      <div class="search-head">
+        <p class="kicker">搜索结果</p>
+        <h1>${esc(query)}</h1>
+      </div>
 
       <div class="search-meta">
         <p class="search-status" id="searchStatus"></p>
@@ -704,19 +673,6 @@ function renderSearch(keyword, options = {}) {
       <details class="error-box" id="errorBox" hidden></details>
     </section>
   `
-
-  const form = document.getElementById('searchForm')
-  form.addEventListener('submit', event => {
-    event.preventDefault()
-    const value = document.getElementById('searchKeyword').value.trim()
-    if (!value) return
-    rememberKeyword(value)
-    if (baseTitle(value) === baseTitle(query)) {
-      renderSearch(value, { force: true })
-    } else {
-      location.hash = '#/search/' + encodeURIComponent(value)
-    }
-  })
 
   const grid = document.getElementById('resultGrid')
   grid.addEventListener('click', event => {
