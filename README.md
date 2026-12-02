@@ -100,11 +100,11 @@ npm run deploy
 
 ## 首页片单从哪来
 
-首页的「正在热映 / 热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, kind }`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
+首页的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, kind }`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
 
 电视盒子上的影视 App 常用 TMDB 做这件事（The Movie Database，`api.themoviedb.org/3/trending/movie/week`），数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。影匣选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
 
-想用 TMDB：申请 Key 后填进 `wrangler.toml` 的 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时首页五块改为「本周热门电影 / 热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
+想用 TMDB：申请 Key 后填进 `wrangler.toml` 的 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时首页四块改为「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
 
 榜单取不到时首页会自动退回内置的编辑片单（`public/app.js` 里的 `CURATED`），不会出现空白区。
 

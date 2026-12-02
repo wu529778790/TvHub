@@ -2,10 +2,9 @@
 // 如果配置了 TMDB_API_KEY / TMDB_TOKEN，则改用 TMDB（电视盒子常用那套）。
 // 这里只产出陈列用的元数据（标题、年份、评分、海报），播放仍走采集片源。
 
-export const DISCOVER_VERSION = 2
+export const DISCOVER_VERSION = 3
 
 export const BOARDS = [
-  { id: 'showing', title: '正在热映', note: '影院里还在放的', collection: 'movie_showing' },
   { id: 'tvhot', title: '热播剧集', note: '这几天在追的', collection: 'tv_hot' },
   { id: 'top250', title: '豆瓣 Top 250', note: '值得反复看', collection: 'movie_top250' },
   { id: 'variety', title: '热门综艺', note: '下饭用', collection: 'tv_variety_show' },
@@ -17,7 +16,6 @@ const BOARD_TIMEOUT_MS = 7000
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w342'
 
 const TMDB_BOARDS = {
-  showing: { path: '/trending/movie/week', kind: 'movie', title: '本周热门电影', note: 'TMDB 本周趋势' },
   tvhot: { path: '/tv/popular', kind: 'tv', title: '热门剧集', note: 'TMDB 热播榜' },
   top250: { path: '/movie/top_rated', kind: 'movie', title: '高分电影', note: 'TMDB 评分前列' },
   variety: { path: '/discover/tv?with_genres=10764&sort_by=popularity.desc', kind: 'tv', title: '热门综艺', note: '真人秀' },

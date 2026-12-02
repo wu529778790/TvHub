@@ -173,7 +173,7 @@ async function handleDetail(request, env, ctx, url) {
 
 async function handleDiscover(request, env, ctx) {
   const provider = env && (env.TMDB_TOKEN || env.TMDB_API_KEY) ? 'tmdb' : 'douban'
-  const { value, cached } = await cachedJson(`discover/v2-${provider}`, CACHE_DISCOVER_TTL, () => loadDiscover(env), ctx, data => data.sections.length > 0)
+  const { value, cached } = await cachedJson(`discover/v3-${provider}`, CACHE_DISCOVER_TTL, () => loadDiscover(env), ctx, data => data.sections.length > 0)
   return json({ ok: true, ...value, cached }, 200, request, env, {
     'Cache-Control': 'public, max-age=600'
   })
