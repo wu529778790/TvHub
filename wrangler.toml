@@ -9,6 +9,10 @@ directory = "./public"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 
+# 线上日志：wrangler tail 之外也能在控制台看请求和异常
+[observability]
+enabled = true
+
 # 可选：限制自定义片源的域名，逗号分隔，例如 "api.example.com,api.example.org"
 # ALLOWED_SOURCE_HOSTS = ""
 # 可选：允许跨域调用 API 的站点，逗号分隔

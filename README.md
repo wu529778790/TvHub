@@ -157,7 +157,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 | `GET /api/tvbox/import?url=<encodeURIComponent(配置地址)>` | 代取 TVBox 配置并解析出可导入的 CMS 站点（只返回 `type=1`，按域名+路径去重，最多 80 条；只支持单个 `url`，多仓配置需换成具体线路地址） |
 | `GET /api/tvbox/presets` | TVBox 导航站的接口清单（过滤 `category=api`，带上最近一次检测状态；上游固定、无参数，边缘缓存 30 分钟） |
 
-所有接口都做了上游超时（搜索 5 秒、详情 10 秒、清单 8 秒、图片 10 秒、线路探测 5 秒）、响应大小上限（JSON 3MB、清单 1MB、海报 8MB）、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
+所有接口都做了上游超时（搜索 5 秒、详情 10 秒、清单 8 秒、图片 10 秒、线路探测 5 秒）、响应大小上限（JSON 3MB、清单 1MB、海报 8MB）、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果只缓存 2 分钟，避免冷门词每次都把 26 个上游打一遍）、详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。同一 isolate 内对同一个缓存键的并发请求只回源一次（浏览器一次搜索会同时打 26 个源）。搜索/详情响应另外带 60 秒 / 5 分钟的浏览器缓存，重复搜索不再回到边缘节点。
 
 `/api/m3u8` 只改写播放清单：分片、密钥和 init 分片都换成源站绝对地址直连，只有子清单继续走代理。清单请求失败时播放器会自动回退直连一次；代理本身不解决分片的 Referer/CORS 限制。
 
@@ -166,17 +166,37 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 ## 目录结构
 
 ```
-src/index.js          Worker：路由、聚合、归一化、缓存、安全校验
-src/sources.js        默认片源
-src/search-title.js   零结果时把带年份/季数的片名降级成主标题
-src/discover.js       首页片单与完整榜单（豆瓣公开榜单 / TMDB）
-public/index.html     页面骨架
-public/app.js         前端：路由、搜索、详情、播放器、片源管理
-public/styles.css     样式
-public/favicon.svg    站标
-public/vendor/        本地托管的 hls.js light
-scripts/dev-server.mjs 纯 Node 本地开发服务器（模拟 Workers Assets 和 Cache API）
-wrangler.toml         Workers + Static Assets 配置
+src/index.js            Worker 入口：路由、处理器、安全头
+src/lib/errors.js       HttpError（状态码 + 机器可读 code）
+src/lib/http.js         超时 fetch、受限读取、CORS、JSON 响应
+src/lib/url.js          公网地址校验、私有 IP 判断、m3u8 地址识别
+src/lib/maccms.js       苹果 CMS 字段归一化、线路与选集解析
+src/lib/manifest.js     m3u8 清单改写
+src/lib/cache.js        Cache API 封装：schema、并发回源合并、TTL 策略
+src/lib/text.js         上游文本清洗
+src/sources.js          默认片源
+src/search-title.js     零结果时把带年份/季数的片名降级成主标题
+src/discover.js         首页片单与完整榜单（豆瓣公开榜单 / TMDB）
+public/index.html       页面骨架
+public/app.js           前端：路由、搜索、详情、播放器、片源管理
+public/lib/text.js      前端纯文本/URL 工具（不碰 DOM，可在 Node 里测）
+public/lib/group.js     片名分组与相关性排序（不碰 DOM，可在 Node 里测）
+public/styles.css       样式
+public/favicon.svg      站标
+public/vendor/          本地托管的 hls.js light
+scripts/dev-server.mjs  纯 Node 本地开发服务器（模拟 Workers Assets 和 Cache API）
+tests/                  node:test：Worker 接口 + 前端纯函数
+.github/workflows/ci.yml CI：语法检查 + 测试
+wrangler.toml           Workers + Static Assets 配置
+```
+
+## 本地测试
+
+测试不依赖网络，也不需要 `npm install`：`tests/` 里会 stub 上游 `fetch`，直接调用 Worker 的 `fetch` 处理器。
+
+```bash
+npm test        # node --test
+npm run check   # 语法检查
 ```
 
 ## 已知限制
@@ -193,6 +213,15 @@ wrangler.toml         Workers + Static Assets 配置
 - 没有账号体系，换设备/清浏览器数据后收藏和进度会丢失。
 - 没有弹幕。需要的话可以接 [danmu_api](https://github.com/huangxd-/danmu_api)，播放器位置已经留出来了。
 - 自定义片源功能在未设置 `ALLOWED_SOURCE_HOSTS` 时存在被当作代理滥用的风险，公开部署请限制域名。
+
+## 后续优化
+
+按优先级排的想法，不是待办承诺：
+
+1. 公开部署时给 `/api/*` 配一条 Cloudflare 速率限制规则。Worker 内部不适合做全局限流：多个 isolate 内存不共享，统计不准。
+2. 把 `public/app.js` 继续拆成播放器、详情、片源页三个模块。目前纯函数已经拆到 `public/lib/`，剩下的主要是 DOM 状态机。
+3. 搜索由浏览器并发打 26 个源，换来的是渐进渲染和按源缓存命中。如果要降低移动端请求数，可以加一个服务端聚合接口，代价是首屏要等最慢的源。
+4. 片源健康度：把连续超时/失败的源在客户端自动降权或折叠，减少每轮无效请求。
 
 ## 声明
 

@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  esc,
+  baseTitle,
+  titlesMatch,
+  episodeNumber,
+  normalizeUrl,
+  tvboxKey
+} from '../public/lib/text.js'
+import { buildGroups, groupTypes } from '../public/lib/group.js'
+import { fallbackQueryOf } from '../src/search-title.js'
+import { rewriteManifest } from '../src/lib/manifest.js'
+import { assertPublicUrl } from '../src/lib/url.js'
+import { HttpError } from '../src/lib/errors.js'
+
+test('前端文本工具：转义与片名归一化', () => {
+  assert.equal(esc('<a href="x">&\'</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;')
+  assert.equal(baseTitle(' 庆余年 第二季 [高清] '), '庆余年第二季')
+  assert.equal(baseTitle('ＯＰＰＥＮＨＥＩＭＥＲ'), 'oppenheimer')
+  assert.equal(baseTitle('沙丘·2'), '沙丘2')
+  assert.ok(titlesMatch('沙丘2', '沙丘2 国语'))
+  assert.ok(!titlesMatch('沙丘2', '沙丘3'))
+})
+
+test('前端文本工具：集数、URL 判重', () => {
+  assert.equal(episodeNumber('第12集'), 12)
+  assert.equal(episodeNumber('EP03'), 3)
+  assert.equal(episodeNumber('07'), 7)
+  assert.equal(episodeNumber('番外'), null)
+  assert.equal(normalizeUrl('HTTPS://Example.com/a//'), 'https://example.com/a')
+  assert.equal(tvboxKey('https://example.com/a/'), 'example.com/a')
+  assert.equal(groupTypes({ type: '科幻，剧情/动作' }).join('|'), '科幻|剧情|动作')
+})
+
+test('前端分组：同名同年合并且多源去重', () => {
+  const source = (id, priority) => ({ id, name: id, priority })
+  const entries = [
+    { source: source('a', 1), item: { name: '沙丘2', year: '2024', episodes: 1, lines: 1, pic: '' } },
+    { source: source('a', 1), item: { name: '沙丘2', year: '2024', episodes: 3, lines: 2, pic: 'https://img/x.jpg' } },
+    { source: source('b', 2), item: { name: '沙丘2', year: '2024', episodes: 2, lines: 1, pic: '' } },
+    { source: source('c', 3), item: { name: '沙丘', year: '2021', episodes: 1, lines: 1, pic: '' } }
+  ]
+
+  const groups = buildGroups(entries, '沙丘')
+  assert.equal(groups.length, 2)
+  assert.equal(groups[0].year, '2021')
+  const dune2 = groups.find(group => group.year === '2024')
+  assert.equal(dune2.title, '沙丘2')
+  assert.equal(dune2.sources.length, 2)
+  assert.equal(dune2.sources[0].item.episodes, 3)
+  assert.equal(dune2.poster, 'https://img/x.jpg')
+})
+
+test('前端分组：没有精确结果时用关键词片段过滤', () => {
+  const entries = [
+    { source: { id: 'a', priority: 1 }, item: { name: '流浪地球2', year: '2023', episodes: 1, lines: 1, pic: '' } },
+    { source: { id: 'b', priority: 2 }, item: { name: '完全无关的片', year: '2023', episodes: 1, lines: 1, pic: '' } }
+  ]
+  const groups = buildGroups(entries, '流浪地球')
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].title, '流浪地球2')
+})
+
+test('片名降级搜索', () => {
+  assert.equal(fallbackQueryOf('庆余年 第二季 (2024)'), '庆余年')
+  assert.equal(fallbackQueryOf('沙丘2'), '')
+})
+
+test('m3u8 改写：保留 HLS 变量，嵌套清单走代理', () => {
+  const text = [
+    '#EXTM3U',
+    '#EXT-X-MEDIA:TYPE=AUDIO,URI="{$audio}"',
+    '#EXT-X-KEY:METHOD=AES-128,URI="key.bin"',
+    'seg1.ts'
+  ].join('\n')
+  const out = rewriteManifest(text, 'https://cdn.example.com/vod/a.m3u8', 'bfzy')
+  assert.match(out, /URI="\{\$audio\}"/)
+  assert.match(out, /URI="https:\/\/cdn\.example\.com\/vod\/key\.bin"/)
+  assert.match(out, /https:\/\/cdn\.example\.com\/vod\/seg1\.ts/)
+})
+
+test('URL 公网校验', () => {
+  assert.throws(() => assertPublicUrl('http://127.0.0.1/x'), HttpError)
+  assert.throws(() => assertPublicUrl('http://[::1]/x'), HttpError)
+  assert.throws(() => assertPublicUrl('https://user:pass@example.com/x'), HttpError)
+  assert.throws(() => assertPublicUrl('file:///etc/passwd'), HttpError)
+  assert.doesNotThrow(() => assertPublicUrl('https://example.com/api.php'))
+})
