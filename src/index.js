@@ -6,6 +6,10 @@ const TIMEOUT_MS = 8000
 const TIMEOUT_IMG_MS = 10000
 const MAX_UPSTREAM_BYTES = 3 * 1024 * 1024
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+// 图片代理只放行位图：image/svg+xml 在原站同源打开时可以执行脚本，等于给站点开了一个 XSS 口子。
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp'])
+const IMAGE_TYPE_BY_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp' }
+const IMAGE_CSP = "default-src 'none'; sandbox"
 const CACHE_SEARCH_TTL = 600
 const CACHE_DETAIL_TTL = 1800
 const CACHE_DISCOVER_TTL = 21600
@@ -212,11 +216,17 @@ async function handleImage(request, env, ctx, url) {
   if (cache) {
     const hit = await cache.match(cacheKey)
     if (hit) {
-      const headers = new Headers(hit.headers)
-      headers.set('Cache-Control', `public, max-age=${CACHE_IMG_TTL}, immutable`)
-      headers.set('X-Content-Type-Options', 'nosniff')
-      for (const [key, value] of Object.entries(corsHeaders(request, env))) headers.set(key, value)
-      return new Response(hit.body, { status: 200, headers })
+      const type = normalizeImageType(hit.headers.get('content-type'), target)
+      // 旧缓存里可能存过 SVG，类型不合法就当没命中，重新回源（回源会直接 415）
+      if (type) {
+        const headers = new Headers(hit.headers)
+        headers.set('Content-Type', type)
+        headers.set('Cache-Control', `public, max-age=${CACHE_IMG_TTL}, immutable`)
+        headers.set('X-Content-Type-Options', 'nosniff')
+        headers.set('Content-Security-Policy', IMAGE_CSP)
+        for (const [key, value] of Object.entries(corsHeaders(request, env))) headers.set(key, value)
+        return new Response(hit.body, { status: 200, headers })
+      }
     }
   }
 
@@ -270,20 +280,28 @@ async function fetchImage(target, referer) {
   const finalUrl = response.url || target
   assertPublicUrl(finalUrl)
 
-  const contentType = String(response.headers.get('content-type') || '').toLowerCase()
-  const looksImage = contentType.startsWith('image/') ||
-    (contentType === 'application/octet-stream' && /\.(jpe?g|png|webp|gif|avif|bmp)(?:$|[?#])/i.test(finalUrl))
-  if (!looksImage) throw new HttpError(415, '该地址不是图片')
+  const contentType = normalizeImageType(response.headers.get('content-type'), finalUrl)
+  if (!contentType) throw new HttpError(415, '该地址不是支持的图片格式')
 
   const body = await readBytesLimited(response, MAX_IMAGE_BYTES)
   return new Response(body, {
     status: 200,
     headers: {
-      'Content-Type': contentType.startsWith('image/') ? contentType : 'image/jpeg',
+      'Content-Type': contentType,
       'Cache-Control': `public, max-age=${CACHE_IMG_TTL}, immutable`,
-      'X-Content-Type-Options': 'nosniff'
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': IMAGE_CSP
     }
   })
+}
+
+// 只认位图 MIME；octet-stream 时按扩展名兜底，SVG 一律不通过。
+function normalizeImageType(raw, url) {
+  const type = String(raw || '').split(';')[0].trim().toLowerCase()
+  if (IMAGE_TYPES.has(type)) return type
+  if (type !== 'application/octet-stream') return ''
+  const match = /\.(jpe?g|png|webp|gif|avif|bmp)(?:$|[?#])/i.exec(String(url || ''))
+  return match ? IMAGE_TYPE_BY_EXT[match[1].toLowerCase()] : ''
 }
 
 function resolveSource(url, env) {
