@@ -1,9 +1,9 @@
 const STORAGE = {
-  sources: 'yingxia:sources:v1',
-  favorites: 'yingxia:favorites:v1',
-  watch: 'yingxia:watch:v1',
-  history: 'yingxia:history:v1',
-  skip: 'yingxia:skip:v1'
+  sources: 'tvhub:sources:v1',
+  favorites: 'tvhub:favorites:v1',
+  watch: 'tvhub:watch:v1',
+  history: 'tvhub:history:v1',
+  skip: 'tvhub:skip:v1'
 }
 
 const SEARCH_CONCURRENCY = 6
@@ -3255,7 +3255,7 @@ function renderSources() {
     <section class="sources-page">
       <div class="page-head">
         <h1>片源管理</h1>
-        <p>影匣通过苹果 CMS V10 采集接口取数据。排序靠前的片源会优先展示，也可以随时关掉不稳定的源。</p>
+        <p>TVHub 通过苹果 CMS V10 采集接口取数据。排序靠前的片源会优先展示，也可以随时关掉不稳定的源。</p>
       </div>
 
       <div class="source-toolbar">
@@ -3653,7 +3653,7 @@ function esc(value) {
 }
 
 function setTitle(text) {
-  document.title = text ? `${text} · 影匣` : '影匣 · 全网影视聚合搜索'
+  document.title = text ? `${text} · TVHub` : 'TVHub · 全网影视聚合搜索'
 }
 
 function escAttr(value) {

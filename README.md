@@ -1,12 +1,12 @@
-# 影匣 · 全网影视聚合搜索
+# TVHub · 全网影视聚合搜索
 
-影匣是一个部署在 Cloudflare Workers 上的影视聚合搜索站。它把多个「苹果 CMS V10」采集接口的搜索结果合并成一张片单，按片名和年份分组，点进去能同时拿到多个片源的线路，优先播放直连 m3u8，失败自动换源。
+TVHub 是一个部署在 Cloudflare Workers 上的影视聚合搜索站。它把多个「苹果 CMS V10」采集接口的搜索结果合并成一张片单，按片名和年份分组，点进去能同时拿到多个片源的线路，优先播放直连 m3u8，失败自动换源。
 
 界面是深色影院风，默认中文，不需要登录。收藏、观看进度和片源设置都存在浏览器本地。
 
 ## 设计取舍
 
-| | 常见写法 | 影匣 |
+| | 常见写法 | TVHub |
 | --- | --- | --- |
 | 形态 | 单文件 Worker，页面、图片、字体全内联 | `src/index.js` + `public/` 静态资源，Worker 约 36KB（gzip 约 10KB） |
 | 海报 | 图片转 base64 塞进脚本 | 不内置海报，走 `/api/img` 代理，解决防盗链和混合内容 |
@@ -124,7 +124,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 
 首页每个 shelf 只取前 12 条做预览，标题右侧和轨道末尾都有「全部 N」入口，点进去是 `#/board/<id>` 完整榜单页，按 60 条一页走 `/api/board`，支持「加载更多」；Top 250 会完整展示 250 条并带排名角标。从榜单点进详情再返回时，已加载的页和滚动位置会一起还原。
 
-电视盒子上的影视 App 常用 TMDB 做这件事（The Movie Database，`api.themoviedb.org/3/trending/movie/week`），数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。影匣选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
+电视盒子上的影视 App 常用 TMDB 做这件事（The Movie Database，`api.themoviedb.org/3/trending/movie/week`），数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。TVHub 选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
 
 想用 TMDB：申请 Key 后填进 `wrangler.toml` 的 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时首页四块改为「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
 

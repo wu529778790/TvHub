@@ -67,7 +67,7 @@ export default {
             ...(error.code ? { code: error.code } : {})
           }, error.status, request, env)
         }
-        console.error('[yingxia] api error', url.pathname, error && error.message)
+        console.error('[tvhub] api error', url.pathname, error && error.message)
         return json({ ok: false, error: '服务暂时不可用', code: 'server_error' }, 500, request, env)
       }
     }
@@ -446,7 +446,7 @@ async function handleImage(request, env, ctx, url) {
   if (!target) throw new HttpError(400, '图片地址无效')
 
   const referer = resolveSourceReferer(url.searchParams.get('r')) || defaultImageReferer(target)
-  const cacheKey = 'https://cache.yingxia.internal/' + CACHE_SCHEMA + '/img/' + cacheKeyOf(target, { referer })
+  const cacheKey = 'https://cache.tvhub.internal/' + CACHE_SCHEMA + '/img/' + cacheKeyOf(target, { referer })
   const cache = getCache()
 
   if (cache) {
@@ -835,7 +835,7 @@ function getCache() {
 }
 
 async function cachedJson(key, ttl, loader, ctx, shouldCache) {
-  const cacheKey = 'https://cache.yingxia.internal/' + CACHE_SCHEMA + '/' + key
+  const cacheKey = 'https://cache.tvhub.internal/' + CACHE_SCHEMA + '/' + key
   const cache = getCache()
   if (cache) {
     const hit = await cache.match(cacheKey)
