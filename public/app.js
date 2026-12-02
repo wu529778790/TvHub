@@ -68,8 +68,10 @@ const state = {
   playIntent: false,
   lineIndex: 0,
   episodeIndex: 0,
-  latency: {},
-  probing: new Set(),
+  tests: {},
+  testing: new Set(),
+  testToken: 0,
+  lineManual: false,
   lineToken: 0,
   routeToken: 0,
   favorites: [],
@@ -1501,6 +1503,10 @@ function showDetail(group, meta, options = {}) {
   state.resumePending = false
   state.resumeRecord = findWatch(group) || null
   state.linePicked = false
+  state.lineManual = false
+  state.tests = {}
+  state.testing = new Set()
+  stopMediaTests()
   // 同名结果中途换成另一条记录时，用户刚点下的「播放」意图要保留
   state.playIntent = options.keepIntent ? state.playIntent : false
   state.lineIndex = 0
@@ -1508,13 +1514,13 @@ function showDetail(group, meta, options = {}) {
   state.episodeOrder = 'asc'
   state.lineToken += 1
   state.player.tried = new Set()
-  clearTimeout(probeTimer)
+  clearTimeout(testTimer)
 
   const resume = findWatch(group)
   const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
   const overlayNote = state.playIntent
     ? '线路到了自动播放，请稍候'
-    : resume ? '从上次看到的位置继续' : `从 ${group.sources.length} 个片源取线路，测速后自动选最快`
+    : resume ? '从上次看到的位置继续' : `从 ${group.sources.length} 个片源取线路，试播后自动选最快`
   const poster = posterSrc(group) || metaPosterUrl(state.detailMeta)
   const remarks = group.remarks || (state.detailMeta && state.detailMeta.remarks) || ''
 
@@ -1599,6 +1605,8 @@ function showDetail(group, meta, options = {}) {
   video.addEventListener('playing', () => {
     hideLoading()
     setMessage('')
+    // 已经出画面，停掉后台试播把带宽让给播放
+    stopMediaTests()
     updatePlayerStage()
     renderAltSources(state.group)
   })
@@ -1630,13 +1638,15 @@ function showDetail(group, meta, options = {}) {
     const lineBtn = event.target.closest('[data-line]')
     if (!lineBtn) return
     state.linePicked = true
+    state.lineManual = true
     selectLine(Number(lineBtn.dataset.line))
   })
   document.getElementById('retestBtn').addEventListener('click', () => {
-    state.latency = {}
+    state.tests = {}
+    stopMediaTests()
     refreshLineViews()
-    probeLines()
-    showToast('重新测速中')
+    testLines()
+    showToast('重新试播中')
   })
   document.getElementById('epOrder').addEventListener('click', () => {
     state.episodeOrder = state.episodeOrder === 'asc' ? 'desc' : 'asc'
@@ -1817,7 +1827,7 @@ function mergeLines(fresh) {
   renderEpisodes()
   updateOverlayLabel()
   renderAltSources(state.group)
-  scheduleProbeLines()
+  scheduleLineTests()
 
   // 线路已经确定是 m3u8 后，趁用户看图的时间把 hls.js 预热好，别让它挤进点击播放的关键路径
   if (added.some(line => mediaKind((line.episodes[0] && line.episodes[0].url) || '') === 'm3u8')) warmHls()
@@ -1884,7 +1894,7 @@ function updateOverlayLabel() {
       const line = state.lines[state.lineIndex] || state.lines[0]
       note.textContent = `${state.lines.length} 条线路 · 默认 ${shortSourceName(line.sourceName)}`
     }
-    else note.textContent = '从多个片源取线路，自动测速选最快'
+    else note.textContent = '从多个片源取线路，试播后自动选最快'
   }
 }
 
@@ -1892,22 +1902,33 @@ function shortSourceName(name) {
   return String(name || '线路').replace(/资源$/, '') || '线路'
 }
 
-function lineLatency(line) {
+function lineTest(line) {
   const url = line.episodes[0] && line.episodes[0].url
   if (!url) return undefined
-  return Object.prototype.hasOwnProperty.call(state.latency, url) ? state.latency[url] : undefined
+  return Object.prototype.hasOwnProperty.call(state.tests, url) ? state.tests[url] : undefined
 }
 
-function lineLatencyState(line) {
+function qualityLabelOf(height) {
+  const value = Number(height) || 0
+  if (value >= 2160) return '4K'
+  if (value >= 1440) return '2K'
+  if (value >= 1080) return '1080p'
+  if (value >= 720) return '720p'
+  if (value >= 480) return '480p'
+  return ''
+}
+
+function lineTestState(line) {
   const url = line.episodes[0] && line.episodes[0].url
-  // 网页线路不是媒体地址，服务端探测不了，也不该显示成「测速失败」
+  // 网页线路是 iframe，没法在本地试播，也不该显示成失败
   if (mediaKind(url) === 'frame') return { text: '网页', tone: '' }
-  if (url && state.probing.has(url)) return { text: '测速中…', tone: 'busy' }
-  const latency = lineLatency(line)
-  if (latency === undefined) return { text: '未测速', tone: '' }
-  if (latency === null) return { text: '测速失败', tone: 'bad' }
-  const ms = Number(latency)
-  return { text: ms + 'ms', tone: ms < 900 ? 'ok' : ms < 2200 ? 'warn' : 'bad' }
+  if (url && state.testing.has(url)) return { text: '试播中…', tone: 'busy' }
+  const test = lineTest(line)
+  if (!test) return { text: '未测速', tone: '' }
+  if (!test.ok) return { text: test.reason || '无法播放', tone: 'bad' }
+  const quality = qualityLabelOf(test.height)
+  const text = (quality ? quality + ' · ' : '') + test.ms + 'ms'
+  return { text, tone: test.ms < 1200 ? 'ok' : test.ms < 3000 ? 'warn' : 'bad' }
 }
 
 function lineQualityLabel(name) {
@@ -1937,108 +1958,270 @@ function refreshLineViews() {
   renderAltSources(state.group)
 }
 
-let probeTimer = null
+let testTimer = null
+const activeMediaTests = new Set()
 
-// 线路陆续回来时先让详情请求和 hls.js 下载占住连接，测速晚半秒再统一排队
-function scheduleProbeLines(delay = 500) {
-  clearTimeout(probeTimer)
-  probeTimer = setTimeout(() => {
-    probeTimer = null
-    probeLines()
+// 浏览器里真正试播：hls.js 拉清单和首个分片，能过才算这条线路可用。
+// 服务端的 /api/probe 只看 HTTP 状态，测不出分片失效、跨域和清单内容问题。
+function stopMediaTests() {
+  state.testToken += 1
+  state.testing.clear()
+  for (const stop of Array.from(activeMediaTests)) {
+    try { stop() } catch {}
+  }
+  activeMediaTests.clear()
+}
+
+function registerMediaTest(stop) {
+  activeMediaTests.add(stop)
+  return () => activeMediaTests.delete(stop)
+}
+
+// 线路陆续回来时先让详情请求和 hls.js 下载占住连接，试播晚半秒再统一排队
+function scheduleLineTests(delay = 500) {
+  clearTimeout(testTimer)
+  testTimer = setTimeout(() => {
+    testTimer = null
+    testLines()
   }, delay)
 }
 
-async function probeLines() {
-  const targets = []
+async function testLines() {
+  stopMediaTests()
+  const token = state.testToken
   const seen = new Set()
-  // 当前选中的线路可能因为排序落在第 8 条之后，但它最需要先测出结果
+  const usedSources = new Set()
+  // 当前选中的线路可能因为排序落在第 8 条之后，但它最需要先试出结果
   const candidates = state.lines.slice(0, DETAIL_CONCURRENCY)
   const active = state.lines[state.lineIndex]
   if (active) candidates.unshift(active)
 
+  const targets = []
   for (const line of candidates) {
     const url = line.episodes[0] && line.episodes[0].url
     if (!url || seen.has(url)) continue
     seen.add(url)
-    // 网页线路交给 iframe，服务端只探测 m3u8/mp4
+    // 网页线路交给 iframe，本地试不了
     if (mediaKind(url) === 'frame') continue
-    if (Object.prototype.hasOwnProperty.call(state.latency, url)) continue
-    if (state.probing.has(url)) continue
-    state.probing.add(url)
-    targets.push({ url, sourceId: line.sourceId })
+    if (Object.prototype.hasOwnProperty.call(state.tests, url)) continue
+    if (state.testing.has(url)) continue
+    // 同一个片源先试一条就够，别让爱蛋的 6 条线路占满名额，漏掉别的片源
+    if (line !== active && usedSources.has(line.sourceId)) continue
+    usedSources.add(line.sourceId)
+    targets.push({ line, url, sourceId: line.sourceId })
+    if (targets.length >= DETAIL_CONCURRENCY) break
   }
   if (!targets.length) {
+    sortLinesByTest()
+    refreshLineViews()
     settleBestLine()
     return
   }
 
+  for (const target of targets) state.testing.add(target.url)
   refreshLineViews()
 
-  // 一次只压 4 个探测，给即将开始的播放留出连接
+  // 一次只试 2 条，别把带宽和播放抢光
   const queue = targets.slice()
-  await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(2, queue.length) }, async () => {
     while (queue.length) {
+      if (token !== state.testToken) return
       const target = queue.shift()
-      state.latency[target.url] = await probeUrl(target.url, target.sourceId)
-      state.probing.delete(target.url)
-      refreshLineViews()
+      await runLineTest(target, token)
+      state.testing.delete(target.url)
+      if (token === state.testToken) refreshLineViews()
     }
   }))
+  if (token !== state.testToken) return
+
+  sortLinesByTest()
+  refreshLineViews()
   settleBestLine()
 }
 
-// 测速结果回来后，把默认线路换成真正连得上的那条。
-// 已经出画面就不动；还在转圈（点过播放但 currentTime 还是 0）时允许换一次，
-// 免得用户对着一条慢线路干等十几秒。
+async function runLineTest(target, token) {
+  const started = performance.now()
+  try {
+    const result = await testMediaUrl(target.url, token, target.sourceId)
+    if (token !== state.testToken) return
+    state.tests[target.url] = {
+      ok: true,
+      ms: Math.max(1, Math.round(result.ms || performance.now() - started)),
+      height: Number(result.height) || 0,
+      at: Date.now()
+    }
+  } catch (error) {
+    if (token !== state.testToken) return
+    state.tests[target.url] = {
+      ok: false,
+      ms: Math.round(performance.now() - started),
+      height: 0,
+      reason: (error && error.message) || '无法播放',
+      at: Date.now()
+    }
+  }
+}
+
+async function testMediaUrl(url, token, sourceId) {
+  if (mediaKind(url) === 'mp4') return testNativeVideo(url, token)
+  const Hls = await loadHls().catch(() => null)
+  if (token !== state.testToken) throw new Error('已取消')
+  if (Hls && Hls.isSupported()) return testHlsPlayback(Hls, url, token, sourceId)
+  return testNativeVideo(proxyManifestUrl(url, sourceId), token)
+}
+
+function makeTestVideo() {
+  const video = document.createElement('video')
+  video.muted = true
+  video.setAttribute('muted', '')
+  video.setAttribute('playsinline', '')
+  video.preload = 'metadata'
+  video.setAttribute('aria-hidden', 'true')
+  video.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
+  document.body.appendChild(video)
+  return video
+}
+
+function hlsErrorText(details) {
+  const value = String(details || '')
+  if (/manifestParsing|levelParsing/i.test(value)) return '清单格式异常'
+  if (/manifestLoad/i.test(value)) return '清单加载失败'
+  if (/levelLoad/i.test(value)) return '子清单加载失败'
+  if (/keyLoad/i.test(value)) return '密钥加载失败'
+  if (/fragLoad|fragParsing/i.test(value)) return '分片加载失败'
+  if (/bufferAppend|buffer/i.test(value)) return '解码失败'
+  return '无法播放'
+}
+
+function testHlsPlayback(Hls, url, token, sourceId) {
+  return new Promise((resolve, reject) => {
+    const video = makeTestVideo()
+    const started = performance.now()
+    const hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      manifestLoadingTimeOut: 7000,
+      manifestLoadingMaxRetry: 0,
+      levelLoadingTimeOut: 7000,
+      levelLoadingMaxRetry: 0,
+      fragLoadingTimeOut: 8000,
+      fragLoadingMaxRetry: 0,
+      maxBufferLength: 4,
+      maxMaxBufferLength: 8
+    })
+    let settled = false
+    const timer = setTimeout(() => finish(new Error('试播超时')), 9000)
+    const unregister = registerMediaTest(() => finish(new Error('已取消')))
+    const finish = (error, data) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try { hls.destroy() } catch {}
+      try { video.removeAttribute('src'); video.load() } catch {}
+      video.remove()
+      unregister()
+      if (error) reject(error)
+      else resolve(data)
+    }
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data || !data.fatal) return
+      finish(new Error(hlsErrorText(data.details)))
+    })
+    hls.on(Hls.Events.FRAG_LOADED, () => {
+      const height = video.videoHeight ||
+        (hls.levels && hls.levels[0] && hls.levels[0].height) || 0
+      finish(null, { ms: performance.now() - started, height })
+    })
+    hls.once(Hls.Events.MANIFEST_PARSED, () => {
+      if (settled) return
+      video.play().catch(() => {})
+    })
+    hls.loadSource(proxyManifestUrl(url, sourceId))
+    hls.attachMedia(video)
+  })
+}
+
+function testNativeVideo(src, token) {
+  return new Promise((resolve, reject) => {
+    const video = makeTestVideo()
+    const started = performance.now()
+    let settled = false
+    const timer = setTimeout(() => finish(new Error('试播超时')), 8000)
+    const unregister = registerMediaTest(() => finish(new Error('已取消')))
+    const finish = (error, data) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try { video.removeAttribute('src'); video.load() } catch {}
+      video.remove()
+      unregister()
+      if (error) reject(error)
+      else resolve(data)
+    }
+    video.addEventListener('loadedmetadata', () => {
+      finish(null, { ms: performance.now() - started, height: video.videoHeight || 0 })
+    }, { once: true })
+    video.addEventListener('error', () => finish(new Error('无法加载')), { once: true })
+    video.src = src
+    video.load()
+    video.play().catch(() => {})
+  })
+}
+
+// 试播通过的排前面，失败的最后；同档按首片加载时间排
+function lineTestRank(line) {
+  const test = lineTest(line)
+  if (!test) return 50000
+  if (!test.ok) return 0
+  return 100000 - Math.min(test.ms, 30000)
+}
+
+function sortLinesByTest() {
+  if (!state.lines.length || playbackStarted()) return
+  if (!Object.keys(state.tests).length) return
+  const activeKey = currentLineKey()
+  const positions = new Map(state.lines.map((line, index) => [lineKey(line), index]))
+  state.lines.sort((a, b) => {
+    const delta = lineTestRank(b) - lineTestRank(a)
+    if (delta) return delta
+    const heightDelta = (lineTest(b)?.height || 0) - (lineTest(a)?.height || 0)
+    if (heightDelta) return heightDelta
+    return (positions.get(lineKey(a)) || 0) - (positions.get(lineKey(b)) || 0)
+  })
+  const active = activeKey ? state.lines.findIndex(line => lineKey(line) === activeKey) : -1
+  state.lineIndex = active >= 0 ? active : 0
+  renderEpisodes()
+  updateOverlayLabel()
+}
+
+// 试播结果回来后，把默认线路换成真正能播的那条。
+// 已经出画面就不动；还在转圈时允许换一次，免得用户对着死线路干等。
 function settleBestLine() {
-  if (state.linePicked || state.resumePending) return
+  if (state.lineManual || state.resumePending) return
   // 打开时就有观看记录的，尊重上次看的那条线路，不要自作主张换掉
   if (state.resumeRecord) return
 
-  const video = document.getElementById('mediaVideo')
   const frame = document.getElementById('mediaFrame')
   if (state.player.kind === 'frame' && frame && !frame.hidden) return
-  if (video && (video.currentTime > 0.3 || video.readyState >= 2)) return
+  if (playbackStarted()) return
 
-  let best = -1
-  let bestCost = Infinity
-  state.lines.forEach((line, index) => {
-    const ms = lineLatency(line)
-    if (ms === undefined || ms === null) return
-    const url = (line.episodes[0] && line.episodes[0].url) || ''
-    const cost = Number(ms) + (isInsecureLine(line) ? 100000 : 0) + (mediaKind(url) === 'frame' ? 100000 : 0)
-    if (cost < bestCost) {
-      bestCost = cost
-      best = index
-    }
+  const best = state.lines.findIndex(line => {
+    const test = lineTest(line)
+    return !!test && test.ok
   })
   if (best < 0 || best === state.lineIndex) return
 
-  const current = state.lines[state.lineIndex]
-  const currentMs = current ? lineLatency(current) : undefined
-  const better = currentMs === null
-    ? true
-    : currentMs === undefined ? bestCost < 3000 : bestCost + 300 < currentMs
-  if (!better) return
+  const bestTest = lineTest(state.lines[best])
+  const currentTest = lineTest(state.lines[state.lineIndex])
+  if (currentTest && currentTest.ok && currentTest.ms <= bestTest.ms + 300) return
 
   if (state.player.playing) {
     const next = state.lines[best]
-    playEpisode(best, Math.max(0, Math.min(state.episodeIndex, next.episodes.length - 1)), { keepTried: true })
-    showToast(`已切到更快的线路：${shortSourceName(next.sourceName)} · ${bestCost}ms`)
+    playEpisode(best, Math.min(state.episodeIndex, next.episodes.length - 1), { keepTried: true })
+    showToast(`已切到可播放的线路：${shortSourceName(next.sourceName)} · ${bestTest.ms}ms`)
     return
   }
   selectLine(best)
-}
-
-async function probeUrl(url, sourceId) {
-  try {
-    const params = new URLSearchParams({ u: url })
-    if (sourceId) params.set('r', sourceId)
-    const data = await getJSON('/api/probe?' + params)
-    return data && data.reachable ? data.ms : null
-  } catch {
-    return null
-  }
 }
 
 function renderAltSources(group) {
@@ -2053,12 +2236,24 @@ function renderAltSources(group) {
     if (!linesBySource.has(line.sourceId)) linesBySource.set(line.sourceId, [])
     linesBySource.get(line.sourceId).push(index)
   })
+  // 面板也按试播结果排：可用且快的片源在前，全部失败的最后
+  const sourceOrder = target.sources.map((entry, index) => ({ entry, index }))
+  if (!state.testing.size) {
+    sourceOrder.sort((a, b) => {
+      const rank = ids => (linesBySource.get(ids) || []).reduce((best, i) => Math.max(best, lineTestRank(state.lines[i])), 0)
+      const delta = rank(b.entry.source.id) - rank(a.entry.source.id)
+      return delta || a.index - b.index
+    })
+    for (const indices of linesBySource.values()) {
+      indices.sort((a, b) => lineTestRank(state.lines[b]) - lineTestRank(state.lines[a]) || a - b)
+    }
+  }
 
   const requested = state.requestedSources.size
   const replied = Math.max(0, requested - state.linePending.size)
   let note = '正在寻找片源…'
   if (state.linePending.size) note = `正在寻找片源 · 已回 ${replied}/${requested}`
-  else if (state.lines.length && state.probing.size) note = `正在对比线路速度 · 还剩 ${state.probing.size} 条`
+  else if (state.lines.length && state.testing.size) note = `正在试播线路 · 还剩 ${state.testing.size} 条`
   else if (state.lines.length) note = `${state.lines.length} 条线路 · ${linesBySource.size} 个片源可用`
   else if (requested) note = '已取的片源没有可播线路'
 
@@ -2074,7 +2269,7 @@ function renderAltSources(group) {
     </div>
     <p class="sp-note" id="spNote">${esc(note)}</p>
     <div class="sp-list">
-      ${target.sources.map(entry => sourcePanelRow(entry, linesBySource)).join('')}
+      ${sourceOrder.map(item => sourcePanelRow(item.entry, linesBySource)).join('')}
     </div>
   `
   box.scrollTop = scrollTop
@@ -2101,7 +2296,7 @@ function sourcePanelRow(entry, linesBySource) {
 
   const lineRows = indices.map(index => {
     const line = state.lines[index]
-    const latency = lineLatencyState(line)
+    const latency = lineTestState(line)
     const active = index === state.lineIndex
     const playing = active && playbackStarted()
     const tag = lineTag(line) || lineQualityLabel(line.lineName)
@@ -2159,8 +2354,8 @@ function updatePlayerStage() {
     const requested = state.requestedSources.size
     const replied = Math.max(0, requested - state.linePending.size)
     stage = { tone: 'busy', text: requested ? `正在寻找片源 · 已回 ${replied}/${requested}` : '正在寻找片源…' }
-  } else if (state.probing.size) {
-    stage = { tone: 'busy', text: `正在对比线路速度 · 还剩 ${state.probing.size} 条` }
+  } else if (state.testing.size) {
+    stage = { tone: 'busy', text: `正在试播线路 · 还剩 ${state.testing.size} 条` }
   } else if (state.playIntent && state.lines.length) {
     stage = { tone: '', text: `找到 ${state.lines.length} 条线路 · 准备播放` }
   }
@@ -2359,7 +2554,9 @@ async function playMedia(url, options) {
   state.player.kind = state.player.kind || 'mp4'
   updatePlayerStage()
 
-  if (state.player.kind === 'mp4' || video.canPlayType('application/vnd.apple.mpegurl')) {
+  // 只有 mp4 或不支持 MSE 的浏览器才走原生播放；桌面 Chrome 的 canPlayType 不可信
+  const nativeOnly = !window.MediaSource && !!video.canPlayType('application/vnd.apple.mpegurl')
+  if (state.player.kind === 'mp4' || nativeOnly) {
     video.src = sourceUrl
     video.addEventListener('loadedmetadata', applyStartPoint, { once: true })
     video.addEventListener('loadeddata', () => nudgePlaybackTimeout(token), { once: true })
@@ -2426,6 +2623,7 @@ function playFrame(url, options) {
   frame.src = url
   state.player.playing = true
   state.player.kind = 'frame'
+  stopMediaTests()
 
   clearTimeout(state.player.timer)
   state.player.timer = setTimeout(() => {
@@ -2480,12 +2678,12 @@ function failover(reason) {
   const number = episodeNumber(episode && episode.name)
   state.player.tried.add(state.lineIndex + ':' + state.episodeIndex)
 
-  // 换源优先挑测速可达且快的线路，没测过的排中间，测速失败的留到最后
+  // 换源优先挑试播通过且快的线路，没试过的排中间，试播失败的留到最后
   const order = state.lines
     .map((item, index) => {
       if (index === state.lineIndex) return null
-      const ms = lineLatency(item)
-      const cost = ms === undefined ? 5000 : ms === null ? 1000000 : Number(ms)
+      const test = lineTest(item)
+      const cost = !test ? 5000 : test.ok ? test.ms : 1000000
       return { index, cost: cost + (isInsecureLine(item) ? 1000000 : 0) }
     })
     .filter(Boolean)
@@ -2541,8 +2739,8 @@ let hlsWarmed = false
 function warmHls() {
   if (hlsWarmed || window.Hls) return
   const video = document.getElementById('mediaVideo')
-  // Safari 走原生 HLS，用不上这份脚本
-  if (video && video.canPlayType('application/vnd.apple.mpegurl')) {
+  // 只有不支持 MSE 的浏览器（iOS Safari）才必须走原生 HLS；桌面 Chrome 会谎报 canPlayType
+  if (video && video.canPlayType('application/vnd.apple.mpegurl') && !window.MediaSource) {
     hlsWarmed = true
     return
   }
@@ -2601,11 +2799,12 @@ function mediaKind(url) {
 }
 
 // 清单走同源代理补 Referer/跨域，分片地址会被改写成源站绝对地址后直连
-function proxyManifestUrl(url) {
+function proxyManifestUrl(url, sourceId) {
   if (mediaKind(url) !== 'm3u8') return url
   const line = state.lines[state.lineIndex]
+  const source = sourceId || (line && line.sourceId)
   const params = new URLSearchParams({ u: url })
-  if (line && line.sourceId) params.set('r', line.sourceId)
+  if (source) params.set('r', source)
   return location.origin + '/api/m3u8?' + params.toString()
 }
 
