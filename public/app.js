@@ -2226,6 +2226,28 @@ function settleBestLine() {
   selectLine(best)
 }
 
+let sourceLoadObserver = null
+
+// 滚到哪个未取线路的就取哪个，别让用户对着按钮点一遍
+function observeLazySourceRows(box) {
+  if (sourceLoadObserver) sourceLoadObserver.disconnect()
+  sourceLoadObserver = null
+  if (typeof IntersectionObserver === 'undefined') return
+
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const button = entry.target.querySelector('[data-load-source]')
+      if (!button || button.disabled) continue
+      observer.unobserve(entry.target)
+      button.click()
+    }
+  }, { root: box, rootMargin: '80px 0px' })
+
+  sourceLoadObserver = observer
+  box.querySelectorAll('.sp-row').forEach(row => observer.observe(row))
+}
+
 function renderAltSources(group) {
   const box = document.getElementById('altSources')
   if (!box) return
@@ -2275,6 +2297,7 @@ function renderAltSources(group) {
     </div>
   `
   box.scrollTop = scrollTop
+  observeLazySourceRows(box)
   updatePlayerStage()
 }
 
