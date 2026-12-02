@@ -79,6 +79,7 @@ const state = {
   listScroll: 0,
   listScrollHash: '',
   discoverHtml: '',
+  discoverProvider: '',
   boardToken: 0,
   boardCache: null,
   currentRoute: '',
@@ -383,6 +384,7 @@ async function loadDiscover(container) {
   if (state.discoverHtml) {
     container.innerHTML = state.discoverHtml
     bindShelf(container)
+    applyDiscoverNote()
     return
   }
 
@@ -394,9 +396,11 @@ async function loadDiscover(container) {
     if (!sections.length) throw new Error('榜单为空')
 
     state.discoverHtml = sections.map(shelfMarkup).join('')
+    state.discoverProvider = data.provider || ''
     if (!container.isConnected) return
     container.innerHTML = state.discoverHtml
     bindShelf(container)
+    applyDiscoverNote()
   } catch {
     if (!container.isConnected) return
     container.innerHTML = `<div class="curated-grid">${CURATED.map(curatedCard).join('')}</div>`
@@ -406,6 +410,13 @@ async function loadDiscover(container) {
       button.addEventListener('click', () => goSearch(button.dataset.q))
     })
   }
+}
+
+function applyDiscoverNote() {
+  const note = document.getElementById('discoverNote')
+  if (!note) return
+  const provider = state.discoverProvider === 'tmdb' ? 'TMDB' : state.discoverProvider === 'douban' ? '豆瓣' : '公开'
+  note.textContent = `片单来自${provider}榜单，点一张直接找片源`
 }
 
 function shelfMarkup(section) {
@@ -1505,7 +1516,7 @@ function showDetail(group, meta, options = {}) {
   const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
   const overlayNote = state.playIntent
     ? '线路到了自动播放，请稍候'
-    : resume ? '从上次看到的位置继续' : '自动挑选可播的线路'
+    : resume ? '从上次看到的位置继续' : `从 ${group.sources.length} 个片源取线路，测速后自动选最快`
   const poster = posterSrc(group) || metaPosterUrl(state.detailMeta)
   const remarks = group.remarks || (state.detailMeta && state.detailMeta.remarks) || ''
 
@@ -1522,47 +1533,52 @@ function showDetail(group, meta, options = {}) {
         <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
       </div>
 
-      <div class="player-wrap">
-        <div class="player-shell" id="playerShell">
-          <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" hidden></video>
-          <iframe id="mediaFrame" class="player-media player-frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer" title="视频播放器" hidden></iframe>
-          <div class="player-overlay" id="playerOverlay">
-            <div class="overlay-inner">
-              <span class="play-big">${ICONS.play}</span>
-              <b id="overlayLabel">${esc(overlayLabel)}</b>
-              <small id="overlayNote">${esc(overlayNote)}</small>
-            </div>
-          </div>
-          <div class="player-message" id="playerMessage"></div>
-          <div class="player-loading" id="playerLoading" hidden><span class="spinner"></span></div>
-        </div>
+      <div class="watch-layout">
+        <aside class="source-panel" id="altSources" aria-label="片源与线路"></aside>
 
-        <div class="player-bar">
-          <div class="line-block">
-            <div class="line-meta">
-              <span class="line-label">线路</span>
-              <span class="line-status" id="lineStatus">正在向最多 ${Math.min(group.sources.length, DETAIL_CONCURRENCY)} 个片源取播放地址…</span>
+        <div class="watch-main">
+          <div class="player-shell" id="playerShell">
+            <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" hidden></video>
+            <iframe id="mediaFrame" class="player-media player-frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer" title="视频播放器" hidden></iframe>
+            <div class="player-overlay" id="playerOverlay">
+              <div class="overlay-inner">
+                <span class="play-big">${ICONS.play}</span>
+                <b id="overlayLabel">${esc(overlayLabel)}</b>
+                <small id="overlayNote">${esc(overlayNote)}</small>
+              </div>
             </div>
-            <div class="line-chips" id="lineChips" role="radiogroup" aria-label="播放线路">
-              <span class="line-empty">正在获取线路…</span>
-            </div>
+            <div class="player-message" id="playerMessage"></div>
+            <div class="player-stage" id="playerStage" hidden><i></i><span id="playerStageText"></span></div>
+            <div class="player-loading" id="playerLoading" hidden><span class="spinner"></span></div>
           </div>
-          <div class="player-actions">
-            <button type="button" class="btn btn-small" id="prevEp">上一集</button>
-            <button type="button" class="btn btn-small" id="nextEp">下一集</button>
-            <button type="button" class="btn btn-small btn-ghost" id="skipBtn" aria-expanded="false" aria-controls="skipPanel">片头片尾</button>
-            <button type="button" class="btn btn-small btn-ghost" id="retestBtn">测速</button>
-            <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
-          </div>
-        </div>
 
-        <div class="skip-panel" id="skipPanel" hidden>
-          <span class="skip-info" id="skipInfo">片头未设置 · 片尾未设置</span>
-          <div class="skip-actions">
-            <button type="button" class="btn btn-small" id="skipIntro">片头设为此处</button>
-            <button type="button" class="btn btn-small" id="skipOutro">片尾设为此处</button>
-            <label class="skip-auto"><input type="checkbox" id="skipAuto" checked> 自动跳过</label>
-            <button type="button" class="btn btn-small btn-ghost" id="skipClear">清除</button>
+          <div class="player-bar">
+            <div class="line-block">
+              <div class="line-meta">
+                <span class="line-label">线路</span>
+                <span class="line-status" id="lineStatus">正在向最多 ${Math.min(group.sources.length, DETAIL_CONCURRENCY)} 个片源取播放地址…</span>
+              </div>
+              <div class="line-chips" id="lineChips" role="radiogroup" aria-label="播放线路">
+                <span class="line-empty">正在获取线路…</span>
+              </div>
+            </div>
+            <div class="player-actions">
+              <button type="button" class="btn btn-small" id="prevEp">上一集</button>
+              <button type="button" class="btn btn-small" id="nextEp">下一集</button>
+              <button type="button" class="btn btn-small btn-ghost" id="skipBtn" aria-expanded="false" aria-controls="skipPanel">片头片尾</button>
+              <button type="button" class="btn btn-small btn-ghost" id="retestBtn">测速</button>
+              <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
+            </div>
+          </div>
+
+          <div class="skip-panel" id="skipPanel" hidden>
+            <span class="skip-info" id="skipInfo">片头未设置 · 片尾未设置</span>
+            <div class="skip-actions">
+              <button type="button" class="btn btn-small" id="skipIntro">片头设为此处</button>
+              <button type="button" class="btn btn-small" id="skipOutro">片尾设为此处</button>
+              <label class="skip-auto"><input type="checkbox" id="skipAuto" checked> 自动跳过</label>
+              <button type="button" class="btn btn-small btn-ghost" id="skipClear">清除</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1577,8 +1593,6 @@ function showDetail(group, meta, options = {}) {
         </div>
         <div class="ep-grid" id="episodeGrid"></div>
       </section>
-
-      <section class="alt-sources" id="altSources"></section>
     </section>
   `
 
@@ -1596,7 +1610,10 @@ function showDetail(group, meta, options = {}) {
   video.addEventListener('playing', () => {
     hideLoading()
     setMessage('')
+    updatePlayerStage()
+    renderAltSources(state.group)
   })
+  video.addEventListener('waiting', updatePlayerStage)
   video.addEventListener('timeupdate', onTimeUpdate)
   video.addEventListener('pause', onTimeUpdate)
   video.addEventListener('ended', () => {
@@ -1617,6 +1634,20 @@ function showDetail(group, meta, options = {}) {
     if (!chip) return
     state.linePicked = true
     selectLine(Number(chip.dataset.line))
+  })
+  document.getElementById('altSources').addEventListener('click', event => {
+    const loadBtn = event.target.closest('[data-load-source]')
+    if (loadBtn) {
+      const entry = (state.group ? state.group.sources : []).find(item => item.source.id === loadBtn.dataset.loadSource)
+      if (!entry) return
+      loadBtn.disabled = true
+      loadLines(state.group, [entry])
+      return
+    }
+    const lineBtn = event.target.closest('[data-line]')
+    if (!lineBtn) return
+    state.linePicked = true
+    selectLine(Number(lineBtn.dataset.line))
   })
   document.getElementById('retestBtn').addEventListener('click', () => {
     state.latency = {}
@@ -1697,11 +1728,11 @@ function loadLines(group, subset) {
         }
         removeLineFailure(entry.source.id)
         if (fresh.length) mergeLines(fresh)
-        else pushLineFailure(entry, '没有可播放线路')
+        else pushLineFailure(entry, '没有可播放线路', 'no_line')
       })
       .catch(error => {
         if (session !== state.lineToken) return
-        pushLineFailure(entry, (error && error.message) || '取不到播放地址')
+        pushLineFailure(entry, (error && error.message) || '取不到播放地址', error && error.code)
       })
       .finally(() => {
         if (session !== state.lineToken) return
@@ -1755,9 +1786,9 @@ function finishLines(group, target) {
   renderAltSources(group)
 }
 
-function pushLineFailure(entry, message) {
+function pushLineFailure(entry, message, code) {
   if (state.lineFailures.some(item => item.entry.source.id === entry.source.id)) return
-  state.lineFailures.push({ entry, message })
+  state.lineFailures.push({ entry, message, code: code || '' })
 }
 
 function removeLineFailure(sourceId) {
@@ -1878,7 +1909,12 @@ function updateOverlayLabel() {
   if (label) label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
   if (note) {
     if (state.playIntent) note.textContent = '线路到了自动播放，请稍候'
-    else note.textContent = record ? '从上次看到的位置继续' : '自动挑选可播的线路'
+    else if (record) note.textContent = '从上次看到的位置继续'
+    else if (state.lines.length) {
+      const line = state.lines[state.lineIndex] || state.lines[0]
+      note.textContent = `${state.lines.length} 条线路 · 默认 ${shortSourceName(line.sourceName)}`
+    }
+    else note.textContent = '从多个片源取线路，自动测速选最快'
   }
 }
 
@@ -1893,8 +1929,10 @@ function lineLatency(line) {
 }
 
 function lineLatencyState(line) {
+  const url = line.episodes[0] && line.episodes[0].url
   // 网页线路不是媒体地址，服务端探测不了，也不该显示成「测速失败」
-  if (mediaKind(line.episodes[0] && line.episodes[0].url) === 'frame') return { text: '网页', tone: '' }
+  if (mediaKind(url) === 'frame') return { text: '网页', tone: '' }
+  if (url && state.probing.has(url)) return { text: '测速中…', tone: 'busy' }
   const latency = lineLatency(line)
   if (latency === undefined) return { text: '未测速', tone: '' }
   if (latency === null) return { text: '测速失败', tone: 'bad' }
@@ -1960,6 +1998,8 @@ function ensureActiveChipVisible(box) {
 
 function refreshLineLabels() {
   renderLineChips()
+  updateLineStatus()
+  renderAltSources(state.group)
 }
 
 let probeTimer = null
@@ -1996,6 +2036,8 @@ async function probeLines() {
     settleBestLine()
     return
   }
+
+  refreshLineLabels()
 
   // 一次只压 4 个探测，给即将开始的播放留出连接
   const queue = targets.slice()
@@ -2045,8 +2087,9 @@ function settleBestLine() {
   if (!better) return
 
   if (state.player.playing) {
-    playEpisode(best, Math.max(0, Math.min(state.episodeIndex, state.lines[best].episodes.length - 1)), { keepTried: true })
-    showToast('已换到更快的线路')
+    const next = state.lines[best]
+    playEpisode(best, Math.max(0, Math.min(state.episodeIndex, next.episodes.length - 1)), { keepTried: true })
+    showToast(`已切到更快的线路：${shortSourceName(next.sourceName)} · ${bestCost}ms`)
     return
   }
   selectLine(best)
@@ -2068,41 +2111,127 @@ function renderAltSources(group) {
   if (!box) return
 
   const target = state.group || group
-  const lineCount = new Map()
-  for (const line of state.lines) lineCount.set(line.sourceId, (lineCount.get(line.sourceId) || 0) + 1)
+  if (!target) return
 
-  box.innerHTML = `<p class="alt-title">片源明细</p>` + target.sources.map(entry => {
-    const count = lineCount.get(entry.source.id)
-    const pending = state.linePending.has(entry.source.id)
-    const requested = state.requestedSources.has(entry.source.id)
-    const failed = state.lineFailures.find(item => item.entry.source.id === entry.source.id)
-    const detail = count
-      ? `${count} 条线路 · ${entry.item.episodes || 0} 集`
-      : pending
-        ? '正在取播放地址…'
-        : requested
-          ? ((failed && failed.message) || '未取到播放地址')
-          : `未取线路${entry.item.episodes ? ` · 条目 ${entry.item.episodes} 集` : ''}`
-    const action = !count && !pending && !requested
-      ? `<button type="button" class="alt-load" data-load-source="${escAttr(entry.source.id)}">取线路</button>`
-      : ''
-    return `
-      <div class="alt-row${count || !requested ? '' : ' fail'}">
-        <strong>${esc(entry.source.name)}</strong>
-        <span>${esc(detail)}</span>
-        ${action}
+  const linesBySource = new Map()
+  state.lines.forEach((line, index) => {
+    if (!linesBySource.has(line.sourceId)) linesBySource.set(line.sourceId, [])
+    linesBySource.get(line.sourceId).push(index)
+  })
+
+  const requested = state.requestedSources.size
+  const replied = Math.max(0, requested - state.linePending.size)
+  let note = '正在寻找片源…'
+  if (state.linePending.size) note = `正在寻找片源 · 已回 ${replied}/${requested}`
+  else if (state.lines.length && state.probing.size) note = `正在对比线路速度 · 还剩 ${state.probing.size} 条`
+  else if (state.lines.length) note = `${state.lines.length} 条线路 · ${linesBySource.size} 个片源可用`
+  else if (requested) note = '已取的片源没有可播线路'
+
+  // 测速结果会频繁触发重绘，别把用户滚到一半的面板拉回顶部
+  const scrollTop = box.scrollTop
+  box.innerHTML = `
+    <div class="sp-head">
+      <div>
+        <p class="kicker">片源</p>
+        <h2>${target.sources.length} 个采集接口</h2>
       </div>
-    `
+      <a class="sp-manage" href="#/sources">管理</a>
+    </div>
+    <p class="sp-note" id="spNote">${esc(note)}</p>
+    <div class="sp-list">
+      ${target.sources.map(entry => sourcePanelRow(entry, linesBySource)).join('')}
+    </div>
+  `
+  box.scrollTop = scrollTop
+  updatePlayerStage()
+}
+
+function sourcePanelRow(entry, linesBySource) {
+  const id = entry.source.id
+  const indices = linesBySource.get(id) || []
+  const pending = state.linePending.has(id)
+  const requested = state.requestedSources.has(id)
+  const failure = state.lineFailures.find(item => item.entry.source.id === id)
+  const tone = indices.length ? 'ok' : pending ? 'busy' : failure ? 'bad' : 'idle'
+  const stateText = indices.length
+    ? `${indices.length} 条线路`
+    : pending
+      ? '取线路中…'
+      : requested
+        ? (failure ? failureLabel(failure) : '无线路')
+        : `未取线路${entry.item.episodes ? ` · ${entry.item.episodes} 集` : ''}`
+  const action = !indices.length && !pending && !requested
+    ? `<button type="button" class="sp-load" data-load-source="${escAttr(id)}">取线路</button>`
+    : ''
+
+  const lineRows = indices.map(index => {
+    const line = state.lines[index]
+    const latency = lineLatencyState(line)
+    const active = index === state.lineIndex
+    const playing = active && playbackStarted()
+    const tag = lineTag(line) || lineQualityLabel(line.lineName)
+    return `<button type="button" class="sp-line${active ? ' is-active' : ''}" data-line="${index}" title="${escAttr(line.sourceName + ' · ' + line.lineName)}">
+      <span class="sp-line-name">${esc(tag)} · ${line.episodes.length} 集</span>
+      <span class="sp-line-state ${latency.tone}">${esc(latency.text)}</span>
+      ${active ? `<span class="sp-line-badge">${playing ? '正在播放' : '当前'}</span>` : ''}
+    </button>`
   }).join('')
 
-  box.querySelectorAll('[data-load-source]').forEach(button => {
-    button.addEventListener('click', () => {
-      const entry = (state.group ? state.group.sources : []).find(item => item.source.id === button.dataset.loadSource)
-      if (!entry) return
-      button.disabled = true
-      loadLines(state.group, [entry])
-    })
-  })
+  return `<div class="sp-row">
+    <div class="sp-row-head">
+      <i class="sp-dot ${tone}"></i>
+      <b>${esc(shortSourceName(entry.source.name))}</b>
+      <span class="sp-row-state">${esc(stateText)}</span>
+      ${action}
+    </div>
+    ${lineRows ? `<div class="sp-lines">${lineRows}</div>` : ''}
+  </div>`
+}
+
+function failureLabel(failure) {
+  if (failure.code === 'no_line') return '没有线路'
+  if (failure.code) return errorReasonLabel(failure.code)
+  return failure.message || '请求失败'
+}
+
+// 真正出画面才算「正在播放」，否则只是还在加载
+function playbackStarted() {
+  if (!state.player.playing) return false
+  if (state.player.kind === 'frame') return true
+  const video = document.getElementById('mediaVideo')
+  return !!(video && (video.currentTime > 0.2 || video.readyState >= 2))
+}
+
+// 播放器左上角的状态条：寻找片源 → 对比速度 → 加载画面 → 正在播放
+function updatePlayerStage() {
+  const box = document.getElementById('playerStage')
+  const text = document.getElementById('playerStageText')
+  if (!box || !text) return
+
+  const line = state.lines[state.lineIndex]
+  const source = line ? shortSourceName(line.sourceName) : ''
+  let stage = null
+
+  if (state.player.playing && state.player.kind !== 'frame') {
+    stage = playbackStarted()
+      ? { tone: 'ok', text: `正在播放 · ${source}` }
+      : { tone: 'busy', text: `正在加载画面 · ${source}` }
+  } else if (state.player.playing) {
+    stage = { tone: 'ok', text: `网页播放 · ${source}` }
+  } else if (state.playIntent && !state.lines.length) {
+    const requested = state.requestedSources.size
+    const replied = Math.max(0, requested - state.linePending.size)
+    stage = { tone: 'busy', text: requested ? `正在寻找片源 · 已回 ${replied}/${requested}` : '正在寻找片源…' }
+  } else if (state.probing.size) {
+    stage = { tone: 'busy', text: `正在对比线路速度 · 还剩 ${state.probing.size} 条` }
+  } else if (state.playIntent && state.lines.length) {
+    stage = { tone: '', text: `找到 ${state.lines.length} 条线路 · 准备播放` }
+  }
+
+  box.hidden = !stage
+  if (!stage) return
+  box.className = 'player-stage' + (stage.tone ? ' ' + stage.tone : '')
+  text.textContent = stage.text
 }
 
 function renderEpisodes() {
@@ -2161,6 +2290,7 @@ function selectLine(index) {
   renderEpisodes()
   updateLineStatus()
   renderLineChips()
+  renderAltSources(state.group)
 
   if (shouldPlay) {
     playEpisode(index, state.episodeIndex)
@@ -2170,6 +2300,7 @@ function selectLine(index) {
 }
 
 function updateLineStatus(group) {
+  updatePlayerStage()
   const status = document.getElementById('lineStatus')
   if (!status) return
 
@@ -2248,6 +2379,7 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
 
   renderEpisodes()
   renderLineChips()
+  renderAltSources(state.group)
   updateLineStatus()
   updateOverlayLabel()
 
@@ -2326,6 +2458,7 @@ async function playMedia(url, options) {
 
   state.player.playing = true
   state.player.kind = state.player.kind || 'mp4'
+  updatePlayerStage()
 
   if (state.player.kind === 'mp4' || video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = sourceUrl
@@ -2401,6 +2534,7 @@ function playFrame(url, options) {
   }, 1200)
 
   showLoading()
+  updatePlayerStage()
   setMessage('网页线路，若画面空白或卡住，请换一条线路')
 }
 
@@ -2411,6 +2545,7 @@ function onPlayBlocked() {
   clearTimeout(state.player.timer)
   hideLoading()
   setMessage('')
+  updatePlayerStage()
   const overlay = document.getElementById('playerOverlay')
   if (!overlay) {
     setMessage('点击播放按钮开始')
@@ -2466,7 +2601,7 @@ function failover(reason) {
     if (nextEpisodeIndex < 0) continue
     if (state.player.tried.has(candidate.index + ':' + nextEpisodeIndex)) continue
 
-    showToast('这条线路不行，已切换到：' + nextLine.sourceName)
+    showToast(`${reason}，已切到：${shortSourceName(nextLine.sourceName)}`)
     playEpisode(candidate.index, nextEpisodeIndex, { keepTried: true })
     return
   }
@@ -2474,6 +2609,7 @@ function failover(reason) {
   state.player.playing = false
   hideLoading()
   setMessage(reason + '，所有线路都试过了。可以稍后刷新再试。')
+  updatePlayerStage()
 }
 
 function nextEpisode() {
