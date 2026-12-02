@@ -9,8 +9,6 @@ const STORAGE = {
 const SEARCH_CONCURRENCY = 6
 const DETAIL_CONCURRENCY = 8
 
-const HOT_KEYWORDS = ['庆余年', '流浪地球', '繁花', '沙丘', '周处除三害', '三体']
-
 const CURATED = [
   { q: '星际穿越', title: '星际穿越', meta: '2014 · 科幻', hue: 32 },
   { q: '沙丘2', title: '沙丘 2', meta: '2024 · 科幻', hue: 18 },
@@ -281,32 +279,21 @@ function bindGlobal() {
 function renderHome() {
   setTitle('')
   const enabled = enabledSources()
-  const hot = [...new Set([...state.history.slice(0, 3), ...HOT_KEYWORDS])].slice(0, 6)
   const hasSources = enabled.length > 0
-  const resume = state.watch.slice(0, 3)
+  const resume = state.watch.slice(0, 6)
 
   app.innerHTML = `
-    <section class="hero home-hero">
-      <div class="home-hero-copy">
-        <p class="eyebrow">全网影视 · 聚合搜索</p>
-        <h1>今晚，<em>看点什么</em>？</h1>
-        <div class="hot-row">
-          <span class="hot-label">大家在搜</span>
-          ${hot.map(keyword => `<button type="button" class="chip" data-hot="${escAttr(keyword)}">${esc(keyword)}</button>`).join('')}
+    ${resume.length ? `
+      <section class="section home-resume">
+        <div class="section-head">
+          <div><p class="kicker">接着看</p><h2>继续观看</h2></div>
+          <a class="shelf-more" href="#/library">全部记录 ${ICONS.arrow}</a>
         </div>
-      </div>
-      ${resume.length ? `
-        <aside class="hero-resume" aria-label="继续观看">
-          <div class="hero-resume-head">
-            <span>继续观看</span>
-            <a href="#/library">全部</a>
-          </div>
-          <div class="hero-resume-track">
-            ${resume.map((record, index) => resumeCard(record, index)).join('')}
-          </div>
-        </aside>
-      ` : ''}
-    </section>
+        <div class="home-resume-track">
+          ${resume.map((record, index) => resumeCard(record, index)).join('')}
+        </div>
+      </section>
+    ` : ''}
 
     <section class="section" id="discoverSection">
       <div class="section-head">
@@ -338,10 +325,6 @@ function renderHome() {
       </div>
     </section>
   `
-
-  app.querySelectorAll('[data-hot]').forEach(button => {
-    button.addEventListener('click', () => goSearch(button.dataset.hot))
-  })
 
   app.querySelectorAll('[data-q]').forEach(button => {
     button.addEventListener('click', () => goSearch(button.dataset.q))
