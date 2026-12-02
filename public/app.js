@@ -62,6 +62,7 @@ const state = {
   linePending: new Set(),
   resumeApplied: false,
   resumePending: false,
+  resumeRecord: null,
   linePicked: false,
   playIntent: false,
   lineIndex: 0,
@@ -1386,7 +1387,7 @@ function adoptDetailGroup(next, title, year) {
     const currentScore = detailMatchScore(state.group, title, year)
     const nextScore = detailMatchScore(next, title, year)
     if (!state.player.playing && nextScore > currentScore) {
-      showDetail(next, state.detailMeta)
+      showDetail(next, state.detailMeta, { keepIntent: true })
     }
     return
   }
@@ -1448,7 +1449,7 @@ function renderNotFound(title, detail) {
   document.getElementById('notFoundBack')?.addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = '#/'))
 }
 
-function showDetail(group, meta) {
+function showDetail(group, meta, options = {}) {
   setTitle(group.title)
   state.group = group
   state.detailMeta = meta || state.detailMeta || null
@@ -1458,17 +1459,22 @@ function showDetail(group, meta) {
   state.linePending = new Set()
   state.resumeApplied = false
   state.resumePending = false
+  state.resumeRecord = findWatch(group) || null
   state.linePicked = false
-  state.playIntent = false
+  // 同名结果中途换成另一条记录时，用户刚点下的「播放」意图要保留
+  state.playIntent = options.keepIntent ? state.playIntent : false
   state.lineIndex = 0
   state.episodeIndex = 0
   state.episodeOrder = 'asc'
   state.lineToken += 1
   state.player.tried = new Set()
+  clearTimeout(probeTimer)
 
   const resume = findWatch(group)
   const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
-  const overlayNote = resume ? '从上次看到的位置继续' : '自动挑选可播的线路'
+  const overlayNote = state.playIntent
+    ? '线路到了自动播放，请稍候'
+    : resume ? '从上次看到的位置继续' : '自动挑选可播的线路'
   const poster = posterSrc(group) || metaPosterUrl(state.detailMeta)
   const remarks = group.remarks || (state.detailMeta && state.detailMeta.remarks) || ''
 
@@ -1677,6 +1683,8 @@ function finishLines(group, target) {
 
   if (status) status.textContent = '所有片源都没有返回可播放地址'
   setMessage('没有取到播放地址，返回换一部或稍后再试')
+  state.playIntent = false
+  updateOverlayLabel()
   renderAltSources(group)
 }
 
@@ -1741,7 +1749,14 @@ function mergeLines(fresh) {
   updateOverlayLabel()
   updateLineStatus(state.group)
   renderAltSources(state.group)
-  probeLines()
+  scheduleProbeLines()
+
+  // 线路已经确定是 m3u8 后，趁用户看图的时间把 hls.js 预热好，别让它挤进点击播放的关键路径
+  if (added.some(line => mediaKind((line.episodes[0] && line.episodes[0].url) || '') === 'm3u8')) warmHls()
+
+  if (state.playIntent && !state.player.playing && state.lines.length) {
+    playInitial({ auto: true })
+  }
 }
 
 function lineScore(line) {
@@ -1794,7 +1809,10 @@ function updateOverlayLabel() {
   const label = document.getElementById('overlayLabel')
   const note = document.getElementById('overlayNote')
   if (label) label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
-  if (note) note.textContent = record ? '从上次看到的位置继续' : '自动挑选可播的线路'
+  if (note) {
+    if (state.playIntent) note.textContent = '线路到了自动播放，请稍候'
+    else note.textContent = record ? '从上次看到的位置继续' : '自动挑选可播的线路'
+  }
 }
 
 function shortSourceName(name) {
@@ -1833,7 +1851,7 @@ function lineTag(line) {
   if (/^线路\d*$/.test(name)) return ''
   if (/^(?:yun|youku|qq|iqiyi|mgtv)$/i.test(name)) return '网页'
   if (name === String(line.sourceName || '') || shortSourceName(name) === shortSourceName(line.sourceName)) return ''
-  return name.slice(0, 10)
+  return name.slice(0, 12)
 }
 
 function lineCaption(line) {
@@ -1877,6 +1895,17 @@ function refreshLineLabels() {
   renderLineChips()
 }
 
+let probeTimer = null
+
+// 线路陆续回来时先让详情请求和 hls.js 下载占住连接，测速晚半秒再统一排队
+function scheduleProbeLines(delay = 500) {
+  clearTimeout(probeTimer)
+  probeTimer = setTimeout(() => {
+    probeTimer = null
+    probeLines()
+  }, delay)
+}
+
 async function probeLines() {
   const targets = []
   const seen = new Set()
@@ -1914,10 +1943,18 @@ async function probeLines() {
   settleBestLine()
 }
 
-// 测速结果回来后，在用户自己选线路之前，把默认线路换成真正连得上的那条
+// 测速结果回来后，把默认线路换成真正连得上的那条。
+// 已经出画面就不动；还在转圈（点过播放但 currentTime 还是 0）时允许换一次，
+// 免得用户对着一条慢线路干等十几秒。
 function settleBestLine() {
-  if (state.player.playing || state.linePicked || state.resumePending) return
-  if (findWatch(state.group)) return
+  if (state.linePicked || state.resumePending) return
+  // 打开时就有观看记录的，尊重上次看的那条线路，不要自作主张换掉
+  if (state.resumeRecord) return
+
+  const video = document.getElementById('mediaVideo')
+  const frame = document.getElementById('mediaFrame')
+  if (state.player.kind === 'frame' && frame && !frame.hidden) return
+  if (video && (video.currentTime > 0.3 || video.readyState >= 2)) return
 
   let best = -1
   let bestCost = Infinity
@@ -1935,8 +1972,16 @@ function settleBestLine() {
 
   const current = state.lines[state.lineIndex]
   const currentMs = current ? lineLatency(current) : undefined
-  const currentSlow = currentMs === undefined || currentMs === null || currentMs > 2500
-  if (!currentSlow && currentMs <= bestCost + 800) return
+  const better = currentMs === null
+    ? true
+    : currentMs === undefined ? bestCost < 3000 : bestCost + 300 < currentMs
+  if (!better) return
+
+  if (state.player.playing) {
+    playEpisode(best, Math.max(0, Math.min(state.episodeIndex, state.lines[best].episodes.length - 1)), { keepTried: true })
+    showToast('已换到更快的线路')
+    return
+  }
   selectLine(best)
 }
 
@@ -1970,7 +2015,7 @@ function renderAltSources(group) {
         ? '正在取播放地址…'
         : requested
           ? ((failed && failed.message) || '未取到播放地址')
-          : `未取线路（条目里标了 ${entry.item.episodes || 0} 集）`
+          : `未取线路${entry.item.episodes ? ` · 条目 ${entry.item.episodes} 集` : ''}`
     const action = !count && !pending && !requested
       ? `<button type="button" class="alt-load" data-load-source="${escAttr(entry.source.id)}">取线路</button>`
       : ''
@@ -2011,7 +2056,10 @@ function renderEpisodes() {
   }).join('')
 
   grid.querySelectorAll('[data-ep]').forEach(button => {
-    button.addEventListener('click', () => playEpisode(state.lineIndex, Number(button.dataset.ep), { scroll: true }))
+    button.addEventListener('click', () => {
+      state.linePicked = true
+      playEpisode(state.lineIndex, Number(button.dataset.ep), { scroll: true })
+    })
   })
 
   if (meta) meta.textContent = `${shortSourceName(line.sourceName)} · ${lineCaption(line)} · 共 ${line.episodes.length} 集`
@@ -2087,11 +2135,18 @@ function updateLineStatus(group) {
     : '正在获取线路…'
 }
 
-function playInitial() {
+function playInitial(options = {}) {
   if (!state.lines.length) {
-    showToast('还没有可用线路，稍等一下')
+    // 线路还没到就点了「开始播放」：记下意图，等第一条线路到了直接开播
+    if (state.group) {
+      state.playIntent = true
+      updateOverlayLabel()
+      showToast('线路一到就自动播放')
+    }
     return
   }
+  // 用户亲自点的播放就别再自动换线路了；播放意图触发的自动起播还可以被测速结果优化
+  if (!options.auto) state.linePicked = true
   const record = findWatch(state.group)
   if (record) {
     let lineIndex = state.lines.findIndex(line => line.sourceId === record.sourceId && line.lineName === record.lineName)
@@ -2107,7 +2162,7 @@ function playInitial() {
       return
     }
   }
-  playEpisode(0, 0, { scroll: true })
+  playEpisode(state.lines[state.lineIndex] ? state.lineIndex : 0, 0, { scroll: true })
 }
 
 function playEpisode(lineIndex, episodeIndex, options = {}) {
@@ -2118,7 +2173,6 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   state.lineIndex = lineIndex
   state.episodeIndex = episodeIndex
   state.resumePending = false
-  state.linePicked = true
   state.playIntent = false
   if (!options.keepTried) state.player.tried = new Set()
   state.player.playing = false
@@ -2199,6 +2253,7 @@ async function playMedia(url, options) {
   if (state.player.kind === 'mp4' || video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = url
     video.addEventListener('loadedmetadata', applyResume, { once: true })
+    video.addEventListener('loadeddata', () => nudgePlaybackTimeout(token), { once: true })
     video.play().catch(() => setMessage('点击播放按钮开始'))
     armPlaybackTimeout(token)
     return
@@ -2209,16 +2264,31 @@ async function playMedia(url, options) {
     if (token !== state.player.token) return
     if (!Hls || !Hls.isSupported()) throw new Error('HLS 不支持')
 
-    const hls = new Hls({ enableWorker: true, lowLatencyMode: false })
+    // 死线路的清单经常是超时或 404：默认策略要重试四次，用户会盯着黑屏几十秒。
+    // 这里收紧成「一次不成就换线路」，正常线路本来几百毫秒就能拿到清单。
+    const hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      manifestLoadingTimeOut: 8000,
+      manifestLoadingMaxRetry: 0,
+      levelLoadingTimeOut: 8000,
+      levelLoadingMaxRetry: 1,
+      fragLoadingTimeOut: 12000,
+      fragLoadingMaxRetry: 1
+    })
     state.player.hls = hls
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data || !data.fatal || token !== state.player.token) return
       failover('直链播放失败')
     })
+    // 每次有进展就重新计时，慢但能播的线路不该被判死
+    hls.on(Hls.Events.LEVEL_LOADED, () => nudgePlaybackTimeout(token))
+    hls.on(Hls.Events.FRAG_LOADED, () => nudgePlaybackTimeout(token))
     hls.loadSource(url)
     hls.attachMedia(video)
     hls.once(Hls.Events.MANIFEST_PARSED, () => {
       if (token !== state.player.token) return
+      nudgePlaybackTimeout(token)
       video.addEventListener('loadedmetadata', applyResume, { once: true })
       video.play().catch(() => setMessage('点击播放按钮开始'))
     })
@@ -2254,10 +2324,15 @@ function armPlaybackTimeout(token) {
   state.player.timer = setTimeout(() => {
     if (token !== state.player.token || !state.player.playing) return
     const video = document.getElementById('mediaVideo')
-    if (video && video.currentTime > 0) return
-    setMessage('线路加载较慢，可点「测速」或换一条线路')
-    hideLoading()
-  }, 15000)
+    if (video && (video.currentTime > 0 || video.readyState >= 2)) return
+    // 一直没有画面和进度就换源；有进展时会由 nudgePlaybackTimeout 重新计时
+    failover('线路加载超时')
+  }, 12000)
+}
+
+function nudgePlaybackTimeout(token) {
+  if (token !== state.player.token || !state.player.playing) return
+  armPlaybackTimeout(token)
 }
 
 function failover(reason) {
@@ -2267,19 +2342,28 @@ function failover(reason) {
   const number = episodeNumber(episode && episode.name)
   state.player.tried.add(state.lineIndex + ':' + state.episodeIndex)
 
-  for (let step = 1; step <= state.lines.length; step += 1) {
-    const nextLineIndex = (state.lineIndex + step) % state.lines.length
-    if (nextLineIndex === state.lineIndex) continue
-    const nextLine = state.lines[nextLineIndex]
+  // 换源优先挑测速可达且快的线路，没测过的排中间，测速失败的留到最后
+  const order = state.lines
+    .map((item, index) => {
+      if (index === state.lineIndex) return null
+      const ms = lineLatency(item)
+      const cost = ms === undefined ? 5000 : ms === null ? 1000000 : Number(ms)
+      return { index, cost: cost + (isInsecureLine(item) ? 1000000 : 0) }
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.cost - b.cost)
+
+  for (const candidate of order) {
+    const nextLine = state.lines[candidate.index]
     let nextEpisodeIndex = number != null
       ? nextLine.episodes.findIndex(item => episodeNumber(item.name) === number)
       : -1
     if (nextEpisodeIndex < 0) nextEpisodeIndex = Math.min(state.episodeIndex, nextLine.episodes.length - 1)
     if (nextEpisodeIndex < 0) continue
-    if (state.player.tried.has(nextLineIndex + ':' + nextEpisodeIndex)) continue
+    if (state.player.tried.has(candidate.index + ':' + nextEpisodeIndex)) continue
 
     showToast('这条线路不行，已切换到：' + nextLine.sourceName)
-    playEpisode(nextLineIndex, nextEpisodeIndex, { keepTried: true })
+    playEpisode(candidate.index, nextEpisodeIndex, { keepTried: true })
     return
   }
 
@@ -2292,6 +2376,7 @@ function nextEpisode() {
   const line = state.lines[state.lineIndex]
   if (!line) return
   if (state.episodeIndex + 1 < line.episodes.length) {
+    state.linePicked = true
     playEpisode(state.lineIndex, state.episodeIndex + 1, { scroll: true })
   } else {
     showToast('已经是最后一集')
@@ -2302,6 +2387,7 @@ function prevEpisode() {
   const line = state.lines[state.lineIndex]
   if (!line) return
   if (state.episodeIndex > 0) {
+    state.linePicked = true
     playEpisode(state.lineIndex, state.episodeIndex - 1, { scroll: true })
   } else {
     showToast('已经是第一集')
@@ -2309,6 +2395,27 @@ function prevEpisode() {
 }
 
 let hlsPromise = null
+let hlsWarmed = false
+
+// hls.light 有 300 多 KB，等用户点播放才下载会把点击延迟拖长；
+// 线路确定后趁空闲预热，真正播放时直接命中缓存。
+function warmHls() {
+  if (hlsWarmed || window.Hls) return
+  const video = document.getElementById('mediaVideo')
+  // Safari 走原生 HLS，用不上这份脚本
+  if (video && video.canPlayType('application/vnd.apple.mpegurl')) {
+    hlsWarmed = true
+    return
+  }
+  hlsWarmed = true
+  const run = () => {
+    loadHls().catch(() => {
+      hlsWarmed = false
+    })
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2500 })
+  else setTimeout(run, 800)
+}
 
 function loadHls() {
   if (window.Hls) return Promise.resolve(window.Hls)
