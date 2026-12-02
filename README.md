@@ -21,6 +21,7 @@
 ## 功能
 
 - 多源并发搜索：默认 16 个片源，6 路并发，结果渐进渲染。
+- 标题降级搜索：片名带年份、季数、清晰度注释导致零结果时，自动退回主标题再搜一次，状态栏会提示「已扩展」。
 - 智能分组：片名归一化后按年份合并；同一片源的多条重复结果只保留信息最全的一条。
 - 筛选与排序：类型、年份、相关度 / 片源数 / 年份。
 - 多线路详情：点开一部片，同时向最多 8 个片源请求详情，合并线路并去重；首屏 8 个片源都没线路时自动继续往后取，其余片源也能在「片源明细」里单独点「取线路」。
@@ -63,6 +64,7 @@ npm run deploy
 | --- | --- |
 | `ALLOWED_SOURCE_HOSTS` | 可选。允许自定义片源使用的域名，逗号分隔，例如 `api.example.com,api.example.org`。不填则不限制。内置片源不受影响。 |
 | `ALLOWED_ORIGIN` | 可选。允许跨域读取 API 的站点源，逗号分隔。默认只允许同源。 |
+| `TVBOX_PASSWORD` | 可选。设置后才开启 `/api/tvbox/config`，值作为 TVBox 订阅口令。不设置时接口返回 403。 |
 | `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
 公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。`/api/img` 和 `/api/probe` 同样是公网取数入口，建议在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理和可达性探测器。
@@ -99,6 +101,18 @@ npm run deploy
 
 新增内置源后，把 `src/sources.js` 里的 `SOURCES_VERSION` 加 1，老用户的本地配置才会合并新源。
 
+## TVBox 订阅
+
+设置 `TVBOX_PASSWORD` 后，把下面的地址填进 TVBox 的订阅/配置：
+
+```
+https://你的域名/api/tvbox/config?pwd=你的口令
+```
+
+返回的是 TVBox 的 `sites` 结构，内容就是 `src/sources.js` 里的内置片源。不设置 `TVBOX_PASSWORD` 时接口返回 403，避免片源清单被公开抓取；口令建议用一长串随机字符，并在 Cloudflare 控制台给 `/api/tvbox/*` 加一条速率限制。
+
+这个接口只导出片源，不代理播放，也不改变网页端行为。自定义片源存在浏览器 localStorage 里，不会出现在 TVBox 配置中。
+
 ## 首页片单从哪来
 
 首页的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
@@ -124,14 +138,18 @@ npm run deploy
 | `GET /api/discover` | 首页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
 | `GET /api/board?board=top250&page=1&size=60` | 完整榜单分页（`size` 12–60；返回 `total`、`hasMore` 和带 `rank` 的条目） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
+| `GET /api/tvbox/config?pwd=xxx` | TVBox 订阅配置（需先设置 `TVBOX_PASSWORD`，返回内置片源的 `sites` 列表） |
 
-所有接口都做了 8 秒上游超时、3MB 响应上限、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
+所有接口都做了上游超时（搜索 5 秒、详情 10 秒、图片 10 秒、线路探测 5 秒）、3MB 响应上限、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果不缓存），详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。
+
+搜索在零结果且片名带年份/季数/括号注释时会自动降级重试，成功时响应里多一个 `fallbackQuery` 字段。失败响应统一是 `{ ok: false, error, code }`，`code` 取值 `timeout`、`network`、`upstream`、`bad_payload`、`too_large`、`not_found` 等，前端据此在错误面板里汇总「超时 / 网络错误 / 源站异常」。
 
 ## 目录结构
 
 ```
 src/index.js          Worker：路由、聚合、归一化、缓存、安全校验
 src/sources.js        默认片源
+src/search-title.js   零结果时把带年份/季数的片名降级成主标题
 src/discover.js       首页片单与完整榜单（豆瓣公开榜单 / TMDB）
 public/index.html     页面骨架
 public/app.js         前端：路由、搜索、详情、播放器、片源管理

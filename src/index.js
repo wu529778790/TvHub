@@ -1,8 +1,11 @@
 import { SOURCES, SOURCES_VERSION, publicSources } from './sources.js'
 import { DISCOVER_VERSION, loadBoard, loadDiscover } from './discover.js'
+import { fallbackQueryOf } from './search-title.js'
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
-const TIMEOUT_MS = 8000
+// 搜索要尽快出结果，等太久不如让这一源先失败；详情和图片可以多等一会儿。
+const TIMEOUT_SEARCH_MS = 5000
+const TIMEOUT_DETAIL_MS = 10000
 const TIMEOUT_IMG_MS = 10000
 const MAX_UPSTREAM_BYTES = 3 * 1024 * 1024
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -37,9 +40,10 @@ const CSP_POLICY = [
 ].join('; ')
 
 class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message)
     this.status = status
+    this.code = code || ''
   }
 }
 
@@ -55,10 +59,14 @@ export default {
         return await handleApi(request, env, ctx || {}, url)
       } catch (error) {
         if (error instanceof HttpError) {
-          return json({ ok: false, error: error.message }, error.status, request, env)
+          return json({
+            ok: false,
+            error: error.message,
+            ...(error.code ? { code: error.code } : {})
+          }, error.status, request, env)
         }
         console.error('[yingxia] api error', url.pathname, error && error.message)
-        return json({ ok: false, error: '服务暂时不可用' }, 500, request, env)
+        return json({ ok: false, error: '服务暂时不可用', code: 'server_error' }, 500, request, env)
       }
     }
 
@@ -94,6 +102,8 @@ async function handleApi(request, env, ctx, url) {
   switch (url.pathname) {
     case '/api/sources':
       return handleSources(request, env)
+    case '/api/tvbox/config':
+      return handleTvboxConfig(request, env, url)
     case '/api/search':
       return handleSearch(request, env, ctx, url)
     case '/api/detail':
@@ -121,6 +131,35 @@ function handleSources(request, env) {
   return json({ ok: true, version: SOURCES_VERSION, sources: publicSources() }, 200, request, env, headers)
 }
 
+// TVBox 订阅：把内置片源导出成 TVBox 能直接吃的 CMS 站点列表。
+// 默认关闭，必须显式配置 TVBOX_PASSWORD；口令走 ?pwd=，避免接口变成公开片源清单。
+async function handleTvboxConfig(request, env, url) {
+  const password = String((env && env.TVBOX_PASSWORD) || '').trim()
+  if (!password) {
+    throw new HttpError(403, '未开启 TVBox 接口，请先配置 TVBOX_PASSWORD', 'tvbox_disabled')
+  }
+
+  const input = url.searchParams.get('pwd') || url.searchParams.get('password') || ''
+  if (!safeEqual(input, password)) {
+    throw new HttpError(401, '口令不正确', 'tvbox_unauthorized')
+  }
+
+  const sites = SOURCES.filter(source => source.enabled).map(source => ({
+    key: source.id,
+    name: source.name,
+    api: source.url,
+    type: 1,
+    searchable: 1,
+    quickSearch: 1,
+    ext: ''
+  }))
+
+  return json({ sites, parses: [], lives: [], flags: [] }, 200, request, env, {
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex'
+  })
+}
+
 async function handleSearch(request, env, ctx, url) {
   const source = resolveSource(url, env)
   const keyword = cleanText(url.searchParams.get('wd'), 60)
@@ -129,26 +168,54 @@ async function handleSearch(request, env, ctx, url) {
 
   const cacheKey = `search/${cacheKeyOf(source, { wd: keyword, page })}`
   const { value, cached } = await cachedJson(cacheKey, CACHE_SEARCH_TTL, async () => {
-    const raw = await fetchMac(source, { ac: 'detail', wd: keyword, pg: page }, TIMEOUT_MS)
-    const list = Array.isArray(raw.list) ? raw.list : []
-    const seen = new Set()
-    const items = []
-    for (const rawItem of list.slice(0, 40)) {
-      const item = normalizeListItem(rawItem)
-      if (!item || seen.has(item.id)) continue
-      seen.add(item.id)
-      items.push(item)
+    const primary = await fetchMac(source, { ac: 'detail', wd: keyword, pg: page }, TIMEOUT_SEARCH_MS)
+    let items = collectSearchItems(primary)
+    let total = Number(primary.total) || items.length
+    let fallbackQuery = ''
+
+    // 片名里带年份/季数/清晰度时，采集站经常连一条都匹配不到。只在首页结果为空时
+    // 退回主标题再搜一次；扩展搜索失败就保留原来的空结果，不影响正常响应。
+    if (!items.length && page === 1) {
+      const guess = fallbackQueryOf(keyword)
+      if (guess) {
+        try {
+          const secondary = await fetchMac(source, { ac: 'detail', wd: guess, pg: 1 }, TIMEOUT_SEARCH_MS)
+          const fallbackItems = collectSearchItems(secondary)
+          if (fallbackItems.length) {
+            items = fallbackItems
+            total = Number(secondary.total) || fallbackItems.length
+            fallbackQuery = guess
+          }
+        } catch {
+          // 扩展搜索只是兜底，失败时不影响主结果
+        }
+      }
     }
+
     return {
       source: { id: source.id, name: source.name },
       keyword,
       page,
-      total: Number(raw.total) || items.length,
-      items
+      total,
+      items,
+      ...(fallbackQuery ? { fallbackQuery } : {})
     }
   }, ctx, value => value.items.length > 0)
 
   return json({ ok: true, ...value, cached }, 200, request, env)
+}
+
+function collectSearchItems(raw) {
+  const list = Array.isArray(raw && raw.list) ? raw.list : []
+  const seen = new Set()
+  const items = []
+  for (const rawItem of list.slice(0, 40)) {
+    const item = normalizeListItem(rawItem)
+    if (!item || seen.has(item.id)) continue
+    seen.add(item.id)
+    items.push(item)
+  }
+  return items
 }
 
 async function handleDetail(request, env, ctx, url) {
@@ -158,11 +225,11 @@ async function handleDetail(request, env, ctx, url) {
 
   const cacheKey = `detail/${cacheKeyOf(source, { id })}`
   const { value, cached } = await cachedJson(cacheKey, CACHE_DETAIL_TTL, async () => {
-    const raw = await fetchMac(source, { ac: 'detail', ids: id }, TIMEOUT_MS)
+    const raw = await fetchMac(source, { ac: 'detail', ids: id }, TIMEOUT_DETAIL_MS)
     const list = Array.isArray(raw.list) ? raw.list : []
     const first = list.find(item => item && String(item.vod_id) === String(id)) || list[0]
     const item = normalizeListItem(first)
-    if (!item) throw new HttpError(404, '没有找到这部影片')
+    if (!item) throw new HttpError(404, '没有找到这部影片', 'not_found')
     return {
       source: { id: source.id, name: source.name },
       item,
@@ -437,22 +504,22 @@ async function fetchMac(source, params, timeoutMs) {
       cf: { cacheTtl: 180, cacheEverything: true }
     })
   } catch (error) {
-    if (error && error.name === 'AbortError') throw new HttpError(504, '片源响应超时')
-    throw new HttpError(502, '无法连接片源')
+    if (error && error.name === 'AbortError') throw new HttpError(504, '片源响应超时', 'timeout')
+    throw new HttpError(502, '无法连接片源', 'network')
   } finally {
     clearTimeout(timer)
   }
 
-  if (!response.ok) throw new HttpError(502, '片源返回 ' + response.status)
+  if (!response.ok) throw new HttpError(502, '片源返回 ' + response.status, 'upstream')
 
   const text = await readTextLimited(response, MAX_UPSTREAM_BYTES)
   let data
   try {
     data = JSON.parse(text)
   } catch {
-    throw new HttpError(502, '片源数据格式异常')
+    throw new HttpError(502, '片源数据格式异常', 'bad_payload')
   }
-  if (!data || typeof data !== 'object') throw new HttpError(502, '片源数据格式异常')
+  if (!data || typeof data !== 'object') throw new HttpError(502, '片源数据格式异常', 'bad_payload')
   return data
 }
 
@@ -621,7 +688,7 @@ async function readTextLimited(response, maxBytes) {
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel().catch(() => {})
-        throw new HttpError(413, '片源返回内容过大')
+        throw new HttpError(413, '片源返回内容过大', 'too_large')
       }
       text += decoder.decode(value, { stream: true })
     }
@@ -719,6 +786,20 @@ function clampInt(value, fallback, min, max) {
   const number = Number.parseInt(value, 10)
   if (!Number.isFinite(number)) return fallback
   return Math.min(max, Math.max(min, number))
+}
+
+// 口令比较不做长度短路，避免通过响应时间猜出正确前缀。
+function safeEqual(left, right) {
+  const a = String(left || '')
+  const b = String(right || '')
+  const max = Math.max(a.length, b.length)
+  let diff = a.length ^ b.length
+  for (let index = 0; index < max; index += 1) {
+    const x = index < a.length ? a.charCodeAt(index) : 0
+    const y = index < b.length ? b.charCodeAt(index) : 0
+    diff |= x ^ y
+  }
+  return diff === 0
 }
 
 function cleanText(value, maxLength) {

@@ -97,7 +97,7 @@ const server = http.createServer(async (req, res) => {
       method: req.method,
       headers: req.headers
     })
-    const response = await worker.fetch(request, { ASSETS: assets }, { waitUntil: promise => promise.catch(() => {}) })
+    const response = await worker.fetch(request, { ...process.env, ASSETS: assets }, { waitUntil: promise => promise.catch(() => {}) })
     const body = Buffer.from(await response.arrayBuffer())
     const headers = Object.fromEntries(response.headers)
     res.writeHead(response.status, headers)

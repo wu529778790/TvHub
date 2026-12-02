@@ -13,6 +13,8 @@ not_found_handling = "single-page-application"
 # ALLOWED_SOURCE_HOSTS = ""
 # 可选：允许跨域调用 API 的站点，逗号分隔
 # ALLOWED_ORIGIN = ""
+# 可选：设置后才开启 /api/tvbox/config，值作为 TVBox 订阅口令
+# TVBOX_PASSWORD = ""
 # 可选：首页片单改用 TMDB（不填则用豆瓣公开榜单）。v3 key 或 v4 Read Access Token 都行
 # TMDB_API_KEY = ""
 # TMDB_TOKEN = ""

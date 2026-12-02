@@ -743,6 +743,7 @@ function startSearch(keyword) {
     total: sources.length,
     startedAt: Date.now(),
     finished: sources.length === 0,
+    fallbackQueries: new Set(),
     token
   }
 
@@ -753,6 +754,7 @@ function startSearch(keyword) {
     try {
       const data = await getJSON(searchPath(source, keyword), { signal: abort.signal })
       if (token !== state.searchToken) return
+      if (data.fallbackQuery) state.search.fallbackQueries.add(data.fallbackQuery)
       for (const item of data.items || []) {
         if (!item || !item.name) continue
         state.search.items.push({ source, item })
@@ -761,7 +763,7 @@ function startSearch(keyword) {
     } catch (error) {
       if (error.name === 'AbortError' || token !== state.searchToken) return
       state.search.status.set(source.id, 'error')
-      state.search.errors.push({ source, message: error.message || '请求失败' })
+      state.search.errors.push({ source, message: error.message || '请求失败', code: error.code || '' })
     } finally {
       if (token === state.searchToken) {
         state.search.done += 1
@@ -928,6 +930,9 @@ function renderSearchStatus() {
   const seconds = state.search.finished
     ? ((state.search.elapsed || 0).toFixed(state.search.elapsed > 9 ? 0 : 1))
     : ((Date.now() - state.search.startedAt) / 1000).toFixed(1)
+  const fallback = state.search.fallbackQueries && state.search.fallbackQueries.size
+    ? ` · 已扩展「${esc([...state.search.fallbackQueries][0])}」`
+    : ''
 
   if (!total) {
     status.innerHTML = '没有启用的片源，去 <a href="#/sources" style="color:var(--accent)">片源管理</a> 打开几个'
@@ -936,10 +941,10 @@ function renderSearchStatus() {
 
   if (state.search.finished) {
     status.innerHTML = count
-      ? `找到 <strong>${count}</strong> 部 · ${done}/${total} 个片源 · ${seconds}s`
+      ? `找到 <strong>${count}</strong> 部 · ${done}/${total} 个片源 · ${seconds}s${fallback}`
       : `没有搜到《${esc(state.search.keyword)}》 · ${done}/${total} 个片源 · ${seconds}s`
   } else {
-    status.innerHTML = `正在搜索 <strong>${done}/${total}</strong> 个片源 · 已找到 ${count} 部 · ${seconds}s`
+    status.innerHTML = `正在搜索 <strong>${done}/${total}</strong> 个片源 · 已找到 ${count} 部 · ${seconds}s${fallback}`
   }
 }
 
@@ -960,6 +965,19 @@ function statusText(status) {
   return '搜索中'
 }
 
+const ERROR_REASON_LABELS = {
+  timeout: '超时',
+  network: '网络错误',
+  upstream: '源站异常',
+  bad_payload: '数据异常',
+  too_large: '响应过大',
+  not_found: '无此条目'
+}
+
+function errorReasonLabel(code) {
+  return ERROR_REASON_LABELS[code] || '请求失败'
+}
+
 function renderErrors() {
   const box = document.getElementById('errorBox')
   if (!box || !state.search) return
@@ -967,9 +985,19 @@ function renderErrors() {
     box.hidden = true
     return
   }
+
+  const counts = new Map()
+  for (const item of state.search.errors) {
+    const label = errorReasonLabel(item.code)
+    counts.set(label, (counts.get(label) || 0) + 1)
+  }
+  const summary = [...counts.entries()]
+    .map(([label, count]) => (count > 1 ? `${label} ${count}` : label))
+    .join(' · ')
+
   box.hidden = false
   box.innerHTML = `
-    <summary>${state.search.errors.length} 个片源没有响应</summary>
+    <summary>${state.search.errors.length} 个片源没有响应（${esc(summary)}）</summary>
     <ul>
       ${state.search.errors.map(item => `<li>${esc(item.source.name)} <code>${esc(item.message)}</code></li>`).join('')}
     </ul>
@@ -3044,6 +3072,7 @@ async function getJSON(path, options = {}) {
   if (!response.ok || !data || data.ok === false) {
     const error = new Error((data && data.error) || `请求失败（${response.status}）`)
     error.status = response.status
+    error.code = (data && data.code) || ''
     throw error
   }
   return data
