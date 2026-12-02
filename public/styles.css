@@ -1750,6 +1750,47 @@ svg {
   margin-left: auto;
 }
 
+.skip-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.skip-info {
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.skip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.skip-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.skip-auto input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+}
+
 /* ---------- episodes ---------- */
 
 .episodes {
@@ -2726,6 +2767,7 @@ svg {
 
   .player-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 7px;
     width: 100%;
     margin-left: 0;
@@ -2738,6 +2780,19 @@ svg {
 
   .player-actions .btn {
     justify-content: center;
+  }
+
+  .skip-panel {
+    gap: 8px 10px;
+  }
+
+  .skip-info {
+    width: 100%;
+  }
+
+  .skip-actions {
+    width: 100%;
+    margin-left: 0;
   }
 
   .episodes {

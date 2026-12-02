@@ -2,7 +2,8 @@ const STORAGE = {
   sources: 'yingxia:sources:v1',
   favorites: 'yingxia:favorites:v1',
   watch: 'yingxia:watch:v1',
-  history: 'yingxia:history:v1'
+  history: 'yingxia:history:v1',
+  skip: 'yingxia:skip:v1'
 }
 
 const SEARCH_CONCURRENCY = 6
@@ -74,13 +75,14 @@ const state = {
   favorites: [],
   watch: [],
   history: [],
+  skip: { auto: true, points: {} },
   listScroll: 0,
   listScrollHash: '',
   discoverHtml: '',
   boardToken: 0,
   boardCache: null,
   currentRoute: '',
-  player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0 }
+  player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0, outroDone: false }
 }
 
 const app = document.getElementById('app')
@@ -94,6 +96,7 @@ async function init() {
   state.favorites = readList(STORAGE.favorites, isRecord)
   state.watch = readList(STORAGE.watch, isRecord)
   state.history = readList(STORAGE.history, item => typeof item === 'string').slice(0, 8)
+  state.skip = readSkip()
   bindGlobal()
   await loadSources()
   route()
@@ -1547,8 +1550,19 @@ function showDetail(group, meta, options = {}) {
           <div class="player-actions">
             <button type="button" class="btn btn-small" id="prevEp">上一集</button>
             <button type="button" class="btn btn-small" id="nextEp">下一集</button>
+            <button type="button" class="btn btn-small btn-ghost" id="skipBtn" aria-expanded="false" aria-controls="skipPanel">片头片尾</button>
             <button type="button" class="btn btn-small btn-ghost" id="retestBtn">测速</button>
             <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
+          </div>
+        </div>
+
+        <div class="skip-panel" id="skipPanel" hidden>
+          <span class="skip-info" id="skipInfo">片头未设置 · 片尾未设置</span>
+          <div class="skip-actions">
+            <button type="button" class="btn btn-small" id="skipIntro">片头设为此处</button>
+            <button type="button" class="btn btn-small" id="skipOutro">片尾设为此处</button>
+            <label class="skip-auto"><input type="checkbox" id="skipAuto" checked> 自动跳过</label>
+            <button type="button" class="btn btn-small btn-ghost" id="skipClear">清除</button>
           </div>
         </div>
       </div>
@@ -1618,6 +1632,31 @@ function showDetail(group, meta, options = {}) {
   })
   document.getElementById('prevEp').addEventListener('click', prevEpisode)
   document.getElementById('nextEp').addEventListener('click', nextEpisode)
+
+  const skipBtn = document.getElementById('skipBtn')
+  skipBtn.addEventListener('click', () => {
+    const panel = document.getElementById('skipPanel')
+    if (!panel) return
+    const open = panel.hidden
+    panel.hidden = !open
+    skipBtn.setAttribute('aria-expanded', String(open))
+    if (open) renderSkipPanel()
+  })
+  document.getElementById('skipIntro').addEventListener('click', () => setSkipPoint('intro'))
+  document.getElementById('skipOutro').addEventListener('click', () => setSkipPoint('outro'))
+  document.getElementById('skipAuto').addEventListener('change', event => {
+    state.skip.auto = !!event.target.checked
+    persistSkip()
+    showToast(state.skip.auto ? '已开启自动跳过' : '已关闭自动跳过')
+  })
+  document.getElementById('skipClear').addEventListener('click', () => {
+    if (!state.group) return
+    delete state.skip.points[groupKey(state.group)]
+    persistSkip()
+    renderSkipPanel()
+    showToast('已清除本片的片头片尾')
+  })
+  renderSkipPanel()
 
   loadLines(group)
 }
@@ -2204,6 +2243,7 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   state.playIntent = false
   if (!options.keepTried) state.player.tried = new Set()
   state.player.playing = false
+  state.player.outroDone = false
   state.player.kind = mediaKind(episode.url)
 
   renderEpisodes()
@@ -2269,9 +2309,16 @@ async function playMedia(url, options) {
   if (frame) frame.hidden = true
 
   const resumeTime = Number(options.resumeTime) || 0
-  const applyResume = () => {
-    if (resumeTime > 5 && video.duration && resumeTime < video.duration - 8) {
-      try { video.currentTime = resumeTime } catch {}
+  const points = state.skip.auto !== false ? skipPointsFor(state.group) : null
+  const intro = points && points.intro > 3 ? points.intro : 0
+  const applyStartPoint = () => {
+    if (!video.duration) return
+    const canResume = resumeTime > 5 && resumeTime < video.duration - 8
+    let target = canResume ? resumeTime : 0
+    // 从头看，或续播点还落在片头里时，直接跳到片头结束
+    if (intro > target && intro < video.duration - 20) target = intro
+    if (target > 0) {
+      try { video.currentTime = target } catch {}
     }
   }
 
@@ -2280,7 +2327,7 @@ async function playMedia(url, options) {
 
   if (state.player.kind === 'mp4' || video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = url
-    video.addEventListener('loadedmetadata', applyResume, { once: true })
+    video.addEventListener('loadedmetadata', applyStartPoint, { once: true })
     video.addEventListener('loadeddata', () => nudgePlaybackTimeout(token), { once: true })
     video.play().catch(onPlayBlocked)
     armPlaybackTimeout(token)
@@ -2317,7 +2364,7 @@ async function playMedia(url, options) {
     hls.once(Hls.Events.MANIFEST_PARSED, () => {
       if (token !== state.player.token) return
       nudgePlaybackTimeout(token)
-      video.addEventListener('loadedmetadata', applyResume, { once: true })
+      video.addEventListener('loadedmetadata', applyStartPoint, { once: true })
       video.play().catch(onPlayBlocked)
     })
     armPlaybackTimeout(token)
@@ -2591,6 +2638,7 @@ function onTimeUpdate() {
   const video = document.getElementById('mediaVideo')
   const group = state.group
   if (!video || !group || !state.player.playing) return
+  maybeSkipOutro(video)
   const now = Date.now()
   if (now - (state.player.lastSave || 0) < 4000) return
   state.player.lastSave = now
@@ -2628,6 +2676,119 @@ function flushProgress() {
 
 function persistWatch() {
   writeJSON(STORAGE.watch, state.watch.slice(0, 30))
+}
+
+/* ---------------- skip intro / outro ---------------- */
+
+// 片头片尾按片名+年份记忆，与观看进度同一个 key；存的是绝对秒数。
+function readSkip() {
+  const value = readJSON(STORAGE.skip, null)
+  const points = {}
+  if (isRecord(value) && isRecord(value.points)) {
+    for (const [key, point] of Object.entries(value.points)) {
+      if (!key || !isRecord(point)) continue
+      const intro = normalizeSkipSeconds(point.intro)
+      const outro = normalizeSkipSeconds(point.outro)
+      if (!intro && !outro) continue
+      points[key] = { intro, outro }
+    }
+  }
+  return { auto: !isRecord(value) || value.auto !== false, points }
+}
+
+function normalizeSkipSeconds(value) {
+  const number = Math.floor(Number(value) || 0)
+  return number > 0 && number < 86400 ? number : 0
+}
+
+function persistSkip() {
+  const entries = Object.entries(state.skip.points)
+  if (entries.length > 200) state.skip.points = Object.fromEntries(entries.slice(-200))
+  writeJSON(STORAGE.skip, state.skip)
+}
+
+function skipPointsFor(group) {
+  if (!group || !state.skip || !isRecord(state.skip.points)) return null
+  return state.skip.points[groupKey(group)] || null
+}
+
+function renderSkipPanel() {
+  const info = document.getElementById('skipInfo')
+  if (!info) return
+  const points = skipPointsFor(state.group)
+  const intro = points && points.intro ? formatClock(points.intro) : '未设置'
+  const outro = points && points.outro ? formatClock(points.outro) : '未设置'
+  info.textContent = `片头 ${intro} · 片尾 ${outro}`
+  const auto = document.getElementById('skipAuto')
+  if (auto) auto.checked = state.skip.auto !== false
+}
+
+function setSkipPoint(kind) {
+  const group = state.group
+  const video = document.getElementById('mediaVideo')
+  if (!group) return
+  if (!video || video.hidden || !video.duration || !Number.isFinite(video.duration)) {
+    showToast('先用直连 m3u8/mp4 播放，再记时间点')
+    return
+  }
+  const seconds = Math.floor(video.currentTime || 0)
+  if (seconds < 3) {
+    showToast('先播放到要跳过的位置再记')
+    return
+  }
+
+  const key = groupKey(group)
+  const point = { ...(state.skip.points[key] || { intro: 0, outro: 0 }) }
+  if (kind === 'intro') {
+    point.intro = seconds
+    if (point.outro && point.outro <= seconds + 10) point.outro = 0
+  } else {
+    if (video.duration - seconds < 5) {
+      showToast('离结尾太近了，片尾点要早一点')
+      return
+    }
+    point.outro = seconds
+    if (point.intro && point.intro >= seconds - 10) point.intro = 0
+  }
+
+  state.skip.points[key] = point
+  persistSkip()
+  renderSkipPanel()
+  showToast(`片${kind === 'intro' ? '头' : '尾'}已记为 ${formatClock(seconds)}`)
+}
+
+function formatClock(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const rest = total % 60
+  const head = hours ? `${hours}:${String(minutes).padStart(2, '0')}` : String(minutes)
+  return `${head}:${String(rest).padStart(2, '0')}`
+}
+
+function maybeSkipOutro(video) {
+  const points = skipPointsFor(state.group)
+  if (!points || !points.outro || state.skip.auto === false) return
+  if (!video.duration || video.paused) return
+  const line = state.lines[state.lineIndex]
+  // 只有还有下一集才自动跳，电影和最后一集留在结尾
+  if (!line || state.episodeIndex + 1 >= line.episodes.length) return
+  if (points.outro <= (points.intro || 0) + 20) return
+  if (video.duration - points.outro < 4) return
+
+  if (state.player.outroDone) {
+    if (video.currentTime < points.outro - 5) state.player.outroDone = false
+    return
+  }
+  if (video.currentTime < points.outro) return
+  if (video.currentTime > points.outro + 15) {
+    // 用户自己拖到更后面，说明想看结尾，不强制切集
+    state.player.outroDone = true
+    return
+  }
+  state.player.outroDone = true
+  showToast('已跳过片尾')
+  nextEpisode()
 }
 
 function isFavorite(key) {
