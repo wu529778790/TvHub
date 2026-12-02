@@ -1544,8 +1544,6 @@ function showDetail(group, meta, options = {}) {
       </div>
 
       <div class="watch-layout">
-        <aside class="source-panel" id="altSources" aria-label="片源与线路"></aside>
-
         <div class="watch-main">
           <div class="player-shell" id="playerShell">
             <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" hidden></video>
@@ -1581,19 +1579,21 @@ function showDetail(group, meta, options = {}) {
               <button type="button" class="btn btn-small btn-ghost" id="skipClear">清除</button>
             </div>
           </div>
-        </div>
-      </div>
 
-      <section class="episodes" id="episodeSection" hidden>
-        <div class="ep-head">
-          <div class="ep-title">
-            <h2>选集</h2>
-            <p id="epMeta"></p>
-          </div>
-          <button type="button" class="btn btn-small btn-ghost" id="epOrder">倒序</button>
+          <section class="episodes" id="episodeSection" hidden>
+            <div class="ep-head">
+              <div class="ep-title">
+                <h2>选集</h2>
+                <p id="epMeta"></p>
+              </div>
+              <button type="button" class="btn btn-small btn-ghost" id="epOrder">倒序</button>
+            </div>
+            <div class="ep-grid" id="episodeGrid"></div>
+          </section>
         </div>
-        <div class="ep-grid" id="episodeGrid"></div>
-      </section>
+
+        <aside class="source-panel" id="altSources" aria-label="片源与线路"></aside>
+      </div>
     </section>
   `
 

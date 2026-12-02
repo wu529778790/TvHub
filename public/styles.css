@@ -1743,7 +1743,7 @@ svg {
 /* ---------- episodes ---------- */
 
 .episodes {
-  margin-top: 26px;
+  margin-top: 18px;
   padding: 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1816,7 +1816,7 @@ svg {
 
 .watch-layout {
   display: grid;
-  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 288px;
   gap: 16px;
   align-items: start;
 }
