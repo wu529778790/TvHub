@@ -1860,6 +1860,28 @@ svg {
   color: var(--bad);
 }
 
+.alt-load {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.alt-load:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.alt-load:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ---------- library ---------- */
 
 .library {

@@ -62,6 +62,8 @@ const state = {
   linePending: new Set(),
   resumeApplied: false,
   resumePending: false,
+  linePicked: false,
+  playIntent: false,
   lineIndex: 0,
   episodeIndex: 0,
   latency: {},
@@ -75,6 +77,8 @@ const state = {
   listScrollHash: '',
   discoverHtml: '',
   boardToken: 0,
+  boardCache: null,
+  currentRoute: '',
   player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0 }
 }
 
@@ -161,6 +165,12 @@ function route() {
   const parts = pathPart.split('/').filter(Boolean).map(safeDecode)
   const view = parts[0] || 'home'
   const nav = view === 'library' ? 'library' : view === 'sources' ? 'sources' : 'home'
+
+  // 离开榜单前记下滚动位置，返回时连已加载的页一起还原
+  if (/^#\/board\//.test(state.currentRoute) && state.boardCache && document.getElementById('boardGrid')) {
+    state.boardCache.scroll = window.scrollY
+  }
+  state.currentRoute = location.hash
 
   if (view !== 'detail') {
     state.pendingMeta = null
@@ -477,16 +487,17 @@ function renderBoard(boardId) {
   }
 
   const token = ++state.boardToken
-  setTitle('榜单')
+  const cached = state.boardCache && state.boardCache.id === id ? state.boardCache : null
+  setTitle(cached && cached.title ? cached.title : '榜单')
 
   app.innerHTML = `
     <section class="board-page">
       <a class="back-btn" href="#/">← 返回发现</a>
       <div class="page-head board-head">
-        <h1 id="boardTitle">榜单</h1>
-        <p id="boardNote">正在加载完整榜单…</p>
+        <h1 id="boardTitle">${esc((cached && cached.title) || '榜单')}</h1>
+        <p id="boardNote">${cached ? esc(boardNoteText(cached)) : '正在加载完整榜单…'}</p>
       </div>
-      <div class="board-grid" id="boardGrid">${boardSkeleton(12)}</div>
+      <div class="board-grid" id="boardGrid">${cached ? cached.items.map((item, index) => boardCard(item, index)).join('') : boardSkeleton(12)}</div>
       <div class="board-foot" id="boardFoot"></div>
     </section>
   `
@@ -496,11 +507,12 @@ function renderBoard(boardId) {
   const titleBox = document.getElementById('boardTitle')
   const noteBox = document.getElementById('boardNote')
 
-  let page = 0
-  let total = 0
-  let loaded = 0
+  let page = cached ? cached.page : 0
+  let total = cached ? cached.total : 0
+  let loaded = cached ? cached.items.length : 0
+  let itemsSoFar = cached ? cached.items.slice() : []
   let loading = false
-  let hasMore = true
+  let hasMore = cached ? cached.hasMore : true
 
   grid.addEventListener('click', event => {
     const card = event.target.closest('[data-board-title]')
@@ -541,11 +553,7 @@ function renderBoard(boardId) {
       hasMore = !!data.hasMore
 
       if (titleBox) titleBox.textContent = data.title || '榜单'
-      if (noteBox) {
-        noteBox.textContent = [data.note, total ? `共 ${total} 部` : '', data.provider === 'tmdb' ? 'TMDB' : '豆瓣']
-          .filter(Boolean)
-          .join(' · ')
-      }
+      if (noteBox) noteBox.textContent = boardNoteText(data)
 
       if (!loaded) {
         setTitle(data.title || '榜单')
@@ -555,6 +563,7 @@ function renderBoard(boardId) {
       const items = Array.isArray(data.items) ? data.items : []
       grid.insertAdjacentHTML('beforeend', items.map((item, index) => boardCard(item, loaded + index)).join(''))
       loaded += items.length
+      itemsSoFar = itemsSoFar.concat(items)
 
       if (!loaded) {
         grid.innerHTML = '<div class="empty board-empty"><p>这个榜单暂时没有内容。</p></div>'
@@ -562,6 +571,17 @@ function renderBoard(boardId) {
         return
       }
 
+      state.boardCache = {
+        id,
+        title: data.title || id,
+        note: data.note || '',
+        provider: data.provider || '',
+        items: itemsSoFar,
+        page,
+        total,
+        hasMore,
+        scroll: 0
+      }
       renderFoot()
     } catch (error) {
       if (token !== state.boardToken || !grid.isConnected) return
@@ -575,7 +595,20 @@ function renderBoard(boardId) {
     }
   }
 
-  loadNext()
+  if (cached) {
+    renderFoot()
+    requestAnimationFrame(() => {
+      if (token === state.boardToken) window.scrollTo({ top: cached.scroll || 0, behavior: 'instant' })
+    })
+  } else {
+    loadNext()
+  }
+}
+
+function boardNoteText(data) {
+  return [data.note, data.total ? `共 ${data.total} 部` : '', data.provider === 'tmdb' ? 'TMDB' : '豆瓣']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function boardCard(item, index) {
@@ -1425,6 +1458,8 @@ function showDetail(group, meta) {
   state.linePending = new Set()
   state.resumeApplied = false
   state.resumePending = false
+  state.linePicked = false
+  state.playIntent = false
   state.lineIndex = 0
   state.episodeIndex = 0
   state.episodeOrder = 'asc'
@@ -1532,6 +1567,7 @@ function showDetail(group, meta) {
   document.getElementById('lineChips').addEventListener('click', event => {
     const chip = event.target.closest('[data-line]')
     if (!chip) return
+    state.linePicked = true
     selectLine(Number(chip.dataset.line))
   })
   document.getElementById('retestBtn').addEventListener('click', () => {
@@ -1606,11 +1642,12 @@ function loadLines(group, subset) {
 
 function loadMoreLines(group) {
   if (!group) return
-  const slots = DETAIL_CONCURRENCY - state.requestedSources.size
-  if (slots <= 0) return
+  // 已经有线路时只补满首屏的 8 个名额；一条都没取到时继续往后试，别让用户对着空列表等
+  const budget = state.lines.length ? DETAIL_CONCURRENCY - state.requestedSources.size : DETAIL_CONCURRENCY
+  if (budget <= 0) return
   const entries = group.sources
     .filter(entry => !state.requestedSources.has(entry.source.id))
-    .slice(0, slots)
+    .slice(0, budget)
   if (entries.length) loadLines(group, entries)
 }
 
@@ -1622,12 +1659,19 @@ function finishLines(group, target) {
     return
   }
 
+  const rest = group.sources.filter(entry => !state.requestedSources.has(entry.source.id))
+  if (rest.length) {
+    loadLines(group, rest)
+    updateLineStatus(group)
+    return
+  }
+
   const chips = document.getElementById('lineChips')
   if (chips) chips.innerHTML = '<span class="line-empty">没有可用线路</span>'
   const status = document.getElementById('lineStatus')
 
   if (!state.detailSearchDone) {
-    if (status) status.textContent = '已请求的片源没有线路，继续搜索其余片源…'
+    if (status) status.textContent = '已取的片源没有线路，继续搜索其余片源…'
     return
   }
 
@@ -1781,6 +1825,21 @@ function lineQualityLabel(name) {
   return '线路'
 }
 
+// 同一个片源可能吐出好几条线路（例如爱蛋的 wjm3u8 / kcm3u8 / 1080zyk），
+// 只显示片源名会全部撞成「爱蛋」，把线路自己的名字也带上才分得清。
+function lineTag(line) {
+  const name = String((line && line.lineName) || '').trim()
+  if (!name) return ''
+  if (/^线路\d*$/.test(name)) return ''
+  if (/^(?:yun|youku|qq|iqiyi|mgtv)$/i.test(name)) return '网页'
+  if (name === String(line.sourceName || '') || shortSourceName(name) === shortSourceName(line.sourceName)) return ''
+  return name.slice(0, 10)
+}
+
+function lineCaption(line) {
+  return lineTag(line) || lineQualityLabel(line && line.lineName)
+}
+
 function renderLineChips() {
   const box = document.getElementById('lineChips')
   if (!box) return
@@ -1792,15 +1851,26 @@ function renderLineChips() {
     const latency = lineLatencyState(line)
     const active = index === state.lineIndex
     const insecure = isInsecureLine(line)
+    const tag = lineTag(line)
     const title = line.sourceName + ' · ' + line.lineName +
       (insecure ? '（http 线路，HTTPS 页面可能被浏览器拦截）' : '')
     const detail = insecure ? '需 https' : latency.text
     return `<button type="button" class="line-chip${active ? ' is-active' : ''}" data-line="${index}" role="radio" aria-checked="${active}" title="${escAttr(title)}">
       <i class="line-dot ${latency.tone}"></i>
       <b>${esc(shortSourceName(line.sourceName))}</b>
-      <span>${line.episodes.length}集 · ${esc(detail)}</span>
+      <span>${tag ? esc(tag) + ' · ' : ''}${line.episodes.length}集 · ${esc(detail)}</span>
     </button>`
   }).join('')
+  ensureActiveChipVisible(box)
+}
+
+function ensureActiveChipVisible(box) {
+  const chip = box.querySelector('.line-chip.is-active')
+  if (!chip) return
+  const left = chip.offsetLeft
+  const right = left + chip.offsetWidth
+  if (left < box.scrollLeft) box.scrollLeft = Math.max(0, left - 10)
+  else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth + 10
 }
 
 function refreshLineLabels() {
@@ -1810,7 +1880,12 @@ function refreshLineLabels() {
 async function probeLines() {
   const targets = []
   const seen = new Set()
-  for (const line of state.lines.slice(0, DETAIL_CONCURRENCY)) {
+  // 当前选中的线路可能因为排序落在第 8 条之后，但它最需要先测出结果
+  const candidates = state.lines.slice(0, DETAIL_CONCURRENCY)
+  const active = state.lines[state.lineIndex]
+  if (active) candidates.unshift(active)
+
+  for (const line of candidates) {
     const url = line.episodes[0] && line.episodes[0].url
     if (!url || seen.has(url)) continue
     seen.add(url)
@@ -1821,13 +1896,48 @@ async function probeLines() {
     state.probing.add(url)
     targets.push({ url, sourceId: line.sourceId })
   }
-  if (!targets.length) return
+  if (!targets.length) {
+    settleBestLine()
+    return
+  }
 
-  await Promise.all(targets.map(async target => {
-    state.latency[target.url] = await probeUrl(target.url, target.sourceId)
-    state.probing.delete(target.url)
-    refreshLineLabels()
+  // 一次只压 4 个探测，给即将开始的播放留出连接
+  const queue = targets.slice()
+  await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
+    while (queue.length) {
+      const target = queue.shift()
+      state.latency[target.url] = await probeUrl(target.url, target.sourceId)
+      state.probing.delete(target.url)
+      refreshLineLabels()
+    }
   }))
+  settleBestLine()
+}
+
+// 测速结果回来后，在用户自己选线路之前，把默认线路换成真正连得上的那条
+function settleBestLine() {
+  if (state.player.playing || state.linePicked || state.resumePending) return
+  if (findWatch(state.group)) return
+
+  let best = -1
+  let bestCost = Infinity
+  state.lines.forEach((line, index) => {
+    const ms = lineLatency(line)
+    if (ms === undefined || ms === null) return
+    const url = (line.episodes[0] && line.episodes[0].url) || ''
+    const cost = Number(ms) + (isInsecureLine(line) ? 100000 : 0) + (mediaKind(url) === 'frame' ? 100000 : 0)
+    if (cost < bestCost) {
+      bestCost = cost
+      best = index
+    }
+  })
+  if (best < 0 || best === state.lineIndex) return
+
+  const current = state.lines[state.lineIndex]
+  const currentMs = current ? lineLatency(current) : undefined
+  const currentSlow = currentMs === undefined || currentMs === null || currentMs > 2500
+  if (!currentSlow && currentMs <= bestCost + 800) return
+  selectLine(best)
 }
 
 async function probeUrl(url, sourceId) {
@@ -1845,26 +1955,42 @@ function renderAltSources(group) {
   const box = document.getElementById('altSources')
   if (!box) return
 
+  const target = state.group || group
   const lineCount = new Map()
   for (const line of state.lines) lineCount.set(line.sourceId, (lineCount.get(line.sourceId) || 0) + 1)
 
-  box.innerHTML = `<p class="alt-title">片源明细</p>` + group.sources.map(entry => {
+  box.innerHTML = `<p class="alt-title">片源明细</p>` + target.sources.map(entry => {
     const count = lineCount.get(entry.source.id)
+    const pending = state.linePending.has(entry.source.id)
+    const requested = state.requestedSources.has(entry.source.id)
     const failed = state.lineFailures.find(item => item.entry.source.id === entry.source.id)
     const detail = count
       ? `${count} 条线路 · ${entry.item.episodes || 0} 集`
-      : state.linePending.has(entry.source.id)
+      : pending
         ? '正在取播放地址…'
-        : state.requestedSources.has(entry.source.id)
+        : requested
           ? ((failed && failed.message) || '未取到播放地址')
-          : `未请求（只取排序靠前的 ${DETAIL_CONCURRENCY} 个片源）`
+          : `未取线路（条目里标了 ${entry.item.episodes || 0} 集）`
+    const action = !count && !pending && !requested
+      ? `<button type="button" class="alt-load" data-load-source="${escAttr(entry.source.id)}">取线路</button>`
+      : ''
     return `
-      <div class="alt-row${count ? '' : ' fail'}">
+      <div class="alt-row${count || !requested ? '' : ' fail'}">
         <strong>${esc(entry.source.name)}</strong>
         <span>${esc(detail)}</span>
+        ${action}
       </div>
     `
   }).join('')
+
+  box.querySelectorAll('[data-load-source]').forEach(button => {
+    button.addEventListener('click', () => {
+      const entry = (state.group ? state.group.sources : []).find(item => item.source.id === button.dataset.loadSource)
+      if (!entry) return
+      button.disabled = true
+      loadLines(state.group, [entry])
+    })
+  })
 }
 
 function renderEpisodes() {
@@ -1888,7 +2014,7 @@ function renderEpisodes() {
     button.addEventListener('click', () => playEpisode(state.lineIndex, Number(button.dataset.ep), { scroll: true }))
   })
 
-  if (meta) meta.textContent = `${shortSourceName(line.sourceName)} · ${lineQualityLabel(line.lineName)} · 共 ${line.episodes.length} 集`
+  if (meta) meta.textContent = `${shortSourceName(line.sourceName)} · ${lineCaption(line)} · 共 ${line.episodes.length} 集`
 
   const active = grid.querySelector('.ep-btn.active')
   if (active) {
@@ -1933,26 +2059,32 @@ function updateLineStatus(group) {
   if (!status) return
 
   const box = group || state.group
-  const target = box ? Math.min(box.sources.length, DETAIL_CONCURRENCY) : state.requestedSources.size
-  const requested = Math.min(state.requestedSources.size, target)
+  const requested = state.requestedSources.size
   const replied = Math.max(0, requested - state.linePending.size)
-  const found = new Set(state.lines.map(line => line.sourceId)).size
+  const unrequested = box ? box.sources.filter(entry => !state.requestedSources.has(entry.source.id)).length : 0
 
   if (state.linePending.size) {
     status.textContent = state.lines.length
-      ? `${state.lines.length} 条线路 · 已收到 ${replied}/${target} 个片源 · 继续加载中…`
-      : `正在向 ${target} 个片源取播放地址… 已收到 ${replied}/${target}`
+      ? `${state.lines.length} 条线路 · 已收到 ${replied}/${requested} 个片源 · 继续加载中…`
+      : `正在向 ${requested} 个片源取播放地址… 已收到 ${replied}/${requested}`
     return
   }
 
+  const more = unrequested > 0 ? ` · 还有 ${unrequested} 个片源未取` : ''
   const line = state.lines[state.lineIndex]
   if (line) {
-    const more = state.detailSearchDone && requested >= target ? '' : ' · 继续搜索其余片源…'
-    status.textContent = `${shortSourceName(line.sourceName)} · ${lineQualityLabel(line.lineName)} · ${line.episodes.length} 集 · ${state.lines.length} 条线路${more}`
+    status.textContent = `${shortSourceName(line.sourceName)} · ${lineCaption(line)} · ${line.episodes.length} 集 · ${state.lines.length} 条线路${more}`
     return
   }
 
-  status.textContent = state.lines.length ? `${state.lines.length} 条线路 · ${found} 个片源` : '正在获取线路…'
+  if (unrequested > 0) {
+    status.textContent = `已取的 ${requested} 个片源没有线路 · 还有 ${unrequested} 个片源未取`
+    return
+  }
+
+  status.textContent = state.lines.length
+    ? `${state.lines.length} 条线路 · ${new Set(state.lines.map(item => item.sourceId)).size} 个片源`
+    : '正在获取线路…'
 }
 
 function playInitial() {
@@ -1986,6 +2118,8 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   state.lineIndex = lineIndex
   state.episodeIndex = episodeIndex
   state.resumePending = false
+  state.linePicked = true
+  state.playIntent = false
   if (!options.keepTried) state.player.tried = new Set()
   state.player.playing = false
   state.player.kind = mediaKind(episode.url)
