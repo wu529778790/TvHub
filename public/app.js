@@ -258,30 +258,28 @@ function bindGlobal() {
 function renderHome() {
   setTitle('')
   const enabled = enabledSources()
-  const total = state.sources.length
   const hot = [...new Set([...state.history.slice(0, 3), ...HOT_KEYWORDS])].slice(0, 6)
   const hasSources = enabled.length > 0
 
   app.innerHTML = `
-    <section class="hero">
-      <p class="eyebrow">全网影视 · 聚合搜索</p>
-      <h1>今晚，<em>看点什么</em>？</h1>
-      <p class="lede">一次搜索，翻遍 ${total || '多个'} 个片源。把线路、集数和速度摆在一起，挑能播的那条。</p>
+    <section class="hero home-hero">
+      <div class="home-hero-row">
+        <div class="home-hero-copy">
+          <p class="eyebrow">全网影视 · 聚合搜索</p>
+          <h1>今晚，<em>看点什么</em>？</h1>
+        </div>
 
-      <form class="search-large" id="homeSearch" role="search">
-        <span class="search-icon">${ICONS.search}</span>
-        <input id="homeKeyword" type="search" autocomplete="off" spellcheck="false" placeholder="片名、剧名，或演员" aria-label="搜索影视">
-        <button type="submit">搜索</button>
-      </form>
-
-      <div class="hot-row">
-        <span class="hot-label">大家都在搜</span>
-        ${hot.map(keyword => `<button type="button" class="chip" data-hot="${escAttr(keyword)}">${esc(keyword)}</button>`).join('')}
+        <form class="search-large" id="homeSearch" role="search">
+          <span class="search-icon">${ICONS.search}</span>
+          <input id="homeKeyword" type="search" autocomplete="off" spellcheck="false" placeholder="片名、剧名，或演员" aria-label="搜索影视">
+          <button type="submit">搜索</button>
+        </form>
       </div>
 
-      <p class="hero-stats">
-        ${hasSources ? `已启用 ${enabled.length} 个片源 · 无需注册 · 收藏保存在本地` : '还没有可用片源，去「片源」页启用或添加一个'}
-      </p>
+      <div class="hot-row">
+        <span class="hot-label">大家在搜</span>
+        ${hot.map(keyword => `<button type="button" class="chip" data-hot="${escAttr(keyword)}">${esc(keyword)}</button>`).join('')}
+      </div>
     </section>
 
     <section class="section" id="discoverSection">
@@ -1079,43 +1077,16 @@ function showDetail(group) {
   const overlayLabel = resume ? `继续观看 · ${resume.episodeName || '正片'}` : '开始播放'
   const overlayNote = resume ? '从上次看到的位置继续' : '自动挑选可播的线路'
   const poster = posterSrc(group)
-  const sourceTags = group.sources.slice(0, 8)
-  const moreSources = group.sources.length - sourceTags.length
 
   app.innerHTML = `
     <section class="detail">
       <button type="button" class="back-btn" id="detailBack">← 返回</button>
 
-      <div class="detail-hero"${poster ? ` style="--hero:url('${escAttr(poster)}')"` : ''}>
-        <div class="detail-poster">
-          ${poster ? `<img src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
-          <span>${esc(firstChar(group.title))}</span>
-        </div>
-        <div class="detail-info">
-          <p class="kicker">${group.sources.length} 个片源 · 自动匹配线路</p>
-          <h1>${esc(group.title)}</h1>
-          <p class="detail-meta">${meta.map(item => `<span>${esc(item)}</span>`).join('')}</p>
-          ${group.remarks ? `<p class="detail-remarks">${esc(group.remarks)}</p>` : ''}
-          <div class="detail-actions">
-            <button type="button" class="btn btn-primary" id="detailPlay">${ICONS.play} 立即播放</button>
-            <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
-          </div>
-        </div>
-        <div class="detail-side">
-          <p class="side-kicker">可用片源</p>
-          <div class="source-tags">
-            ${sourceTags.map(entry => `<span>${esc(shortSourceName(entry.source.name))}</span>`).join('')}
-            ${moreSources > 0 ? `<span>+${moreSources}</span>` : ''}
-          </div>
-          <p class="side-note">点「立即播放」会自动挑一条能播的线路；播放失败会按顺序换源。</p>
-        </div>
-      </div>
-
       <div class="player-wrap">
         <div class="player-shell" id="playerShell">
           <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" hidden></video>
           <iframe id="mediaFrame" class="player-media player-frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer" title="视频播放器" hidden></iframe>
-          <div class="player-overlay${poster ? '' : ' is-hidden'}" id="playerOverlay">
+          <div class="player-overlay" id="playerOverlay">
             <div class="overlay-inner">
               <span class="play-big">${ICONS.play}</span>
               <b id="overlayLabel">${esc(overlayLabel)}</b>
@@ -1145,6 +1116,18 @@ function showDetail(group) {
         </div>
       </div>
 
+      <div class="detail-head">
+        <div class="detail-head-main">
+          <h1>${esc(group.title)}</h1>
+          <p class="detail-meta">
+            ${meta.map(item => `<span>${esc(item)}</span>`).join('')}
+            <span>${group.sources.length} 个片源</span>
+          </p>
+          ${group.remarks ? `<p class="detail-remarks">${esc(group.remarks)}</p>` : ''}
+        </div>
+        <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
+      </div>
+
       <section class="episodes" id="episodeSection" hidden>
         <div class="ep-head">
           <div class="ep-title">
@@ -1168,7 +1151,6 @@ function showDetail(group) {
     else location.hash = '#/'
   })
 
-  document.getElementById('detailPlay').addEventListener('click', playInitial)
   overlay.addEventListener('click', playInitial)
   document.getElementById('detailFav').addEventListener('click', () => toggleFavorite(group, true))
 
