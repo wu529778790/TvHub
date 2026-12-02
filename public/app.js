@@ -53,6 +53,7 @@ const state = {
   group: null,
   lines: [],
   lineFailures: [],
+  requestedSources: new Set(),
   lineIndex: 0,
   episodeIndex: 0,
   latency: {},
@@ -1127,6 +1128,7 @@ function showDetail(group) {
   state.group = group
   state.lines = []
   state.lineFailures = []
+  state.requestedSources = new Set()
   state.lineIndex = 0
   state.episodeIndex = 0
   state.episodeOrder = 'asc'
@@ -1280,6 +1282,7 @@ function showDetail(group) {
 async function loadLines(group) {
   const token = ++state.lineToken
   const entries = group.sources.slice(0, DETAIL_CONCURRENCY)
+  state.requestedSources = new Set(entries.map(entry => entry.source.id))
   const results = await Promise.allSettled(entries.map(entry => getJSON(detailPath(entry))))
   if (token !== state.lineToken) return
 
@@ -1485,10 +1488,15 @@ function renderAltSources(group) {
   box.innerHTML = `<p class="alt-title">片源明细</p>` + group.sources.map(entry => {
     const count = lineCount.get(entry.source.id)
     const failed = state.lineFailures.find(item => item.entry.source.id === entry.source.id)
+    const detail = count
+      ? `${count} 条线路 · ${entry.item.episodes || 0} 集`
+      : state.requestedSources.has(entry.source.id)
+        ? ((failed && failed.message) || '未取到播放地址')
+        : '未请求（只取排序靠前的 8 个片源）'
     return `
       <div class="alt-row${count ? '' : ' fail'}">
         <strong>${esc(entry.source.name)}</strong>
-        <span>${count ? `${count} 条线路 · ${entry.item.episodes || 0} 集` : esc((failed && failed.message) || '未取到播放地址')}</span>
+        <span>${esc(detail)}</span>
       </div>
     `
   }).join('')
