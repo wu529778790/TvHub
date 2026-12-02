@@ -10,6 +10,7 @@ const CACHE_SEARCH_TTL = 600
 const CACHE_DETAIL_TTL = 1800
 const CACHE_DISCOVER_TTL = 21600
 const CACHE_IMG_TTL = 604800
+const CACHE_PROBE_TTL = 120
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -58,6 +59,8 @@ async function handleApi(request, env, ctx, url) {
       return handleDetail(request, env, ctx, url)
     case '/api/ping':
       return handlePing(request, env, url)
+    case '/api/probe':
+      return handleProbe(request, env, ctx, url)
     case '/api/discover':
       return handleDiscover(request, env, ctx)
     case '/api/img':
@@ -153,6 +156,48 @@ async function handlePing(request, env, url) {
       error: error && error.message ? error.message : '连接失败'
     }, 200, request, env, corsHeaders(request, env))
   }
+}
+
+async function handleProbe(request, env, ctx, url) {
+  const target = normalizeRemoteUrl(url.searchParams.get('u') || '')
+  if (!target) throw new HttpError(400, '地址无效')
+
+  const looksMedia = /\.(?:m3u8|mp4|webm|flv|mkv|m4v)(?:$|[?#])/i.test(target) ||
+    /[?&](?:type|format)=m3u8/i.test(target)
+  if (!looksMedia) throw new HttpError(400, '只支持视频地址探测')
+
+  const { value } = await cachedJson('probe/' + cacheKeyOf(target, {}), CACHE_PROBE_TTL, async () => {
+    const started = Date.now()
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 5000)
+    let reachable = false
+    let status = 0
+    let error = ''
+    try {
+      const response = await fetch(target, {
+        headers: {
+          'User-Agent': UA,
+          'Accept': '*/*',
+          'Range': 'bytes=0-1023'
+        },
+        redirect: 'follow',
+        signal: controller.signal
+      })
+      assertPublicUrl(response.url || target)
+      status = response.status
+      reachable = response.ok
+      if (!reachable) error = 'HTTP ' + status
+      try { await response.body?.cancel() } catch {}
+    } catch (err) {
+      if (err instanceof HttpError) throw err
+      error = err && err.name === 'AbortError' ? '超时' : '连接失败'
+    } finally {
+      clearTimeout(timer)
+    }
+    return { reachable, status, ms: Date.now() - started, error }
+  }, ctx, value => value.reachable)
+
+  return json({ ok: true, ...value }, 200, request, env)
 }
 
 async function handleImage(request, env, ctx, url) {
@@ -323,11 +368,20 @@ async function fetchMac(source, params, timeoutMs) {
   return data
 }
 
+// 采集站偶尔把两个片名用 $ 拼在一起（如「A$B」），展示时只取第一个；
+// 同时清掉标题尾部残留的 $ / # 分隔符，避免脏数据直接上屏。
+function cleanTitle(raw) {
+  let text = stripTags(cleanText(raw, 160))
+  const cut = text.indexOf('$')
+  if (cut > 0) text = text.slice(0, cut)
+  return text.replace(/[\s$#]+$/, '').trim()
+}
+
 function normalizeListItem(raw) {
   if (!raw || typeof raw !== 'object') return null
 
   const id = cleanText(raw.vod_id != null ? raw.vod_id : raw.id, 40)
-  const name = stripTags(cleanText(raw.vod_name != null ? raw.vod_name : raw.name, 160))
+  const name = cleanTitle(raw.vod_name != null ? raw.vod_name : raw.name)
   if (!id || !name) return null
 
   const fromNames = String(raw.vod_play_from || '').split('$$$').filter(Boolean)
