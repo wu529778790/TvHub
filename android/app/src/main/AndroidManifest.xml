@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 应用内下载更新包后调起系统安装器 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- 电视：不要求触摸屏，也不要求 leanback，普通盒子/手机都能装 -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

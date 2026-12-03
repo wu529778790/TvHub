@@ -160,6 +160,7 @@ APK 壳（WebView + ExoPlayer）见下节。
 - 网页负责搜索、详情、选集、换源与进度；壳只做两件事：整屏跑网页，以及在网页调用 `window.TvHubNative.play()` 时用原生 ExoPlayer 播 m3u8/mp4。视频交给盒子硬解，避开电视 WebView 的软解和 HLS 兼容问题。
 - 壳把 UA 加上 `TvHubTV/1.0`，启动 URL 固定带 `?tv=1`；网页用能力检测（有没有 `TvHubNative.play`）决定走原生播放还是浏览器 `<video>`，不依赖壳版本号。
 - 遥控器：方向键移动焦点，OK 触发点击；播放页左右键 ±10 秒、OK 暂停/继续；返回键先交给网页退一层，网页退不动时退出应用。
+- 启动时问一次 `/api/tv/latest?current=<版本>`，有新版本弹窗展示更新说明；点「下载更新」由系统下载器下载，完成后直接调起安装器（首次需要在系统设置里允许 TvHub 安装未知应用）。
 - 壳每秒回传播放进度，网页沿用原有逻辑落盘、自动跳片尾并切下一集；在播放页按返回会先存进度再回详情页。
 
 构建（JDK 17 + Android SDK，`android/local.properties` 里写 `sdk.dir`）：
