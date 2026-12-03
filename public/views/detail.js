@@ -180,7 +180,6 @@ function renderDetailShell(title, year, meta) {
           </div>
 
           <div class="detail-title" aria-hidden="true">
-            <button type="button" class="back-btn" id="detailBack">← 返回</button>
             <div class="loading-head-main">
               <span class="loading-title"></span>
               <span class="loading-meta"><i></i><i></i><i></i></span>
@@ -196,8 +195,6 @@ function renderDetailShell(title, year, meta) {
       </div>
     </section>
   `
-
-  document.getElementById('detailBack').addEventListener('click', goBack)
 }
 
 function updateDetailLoading(done, total, matched) {
@@ -228,11 +225,6 @@ function metaPosterUrl(meta) {
   if (!meta.poster) return ''
   const referer = meta.sourceId || (/^https:\/\/img\d*\.doubanio\.com\//i.test(meta.poster) ? 'douban' : '')
   return imageUrl(meta.poster, referer)
-}
-
-function goBack() {
-  if (history.length > 1) history.back()
-  else location.hash = '#/'
 }
 
 function updateDetailHeader(group) {
@@ -429,7 +421,6 @@ function showDetail(group, meta, options = {}) {
           </div>
 
           <div class="detail-title">
-            <button type="button" class="back-btn" id="detailBack">← 返回</button>
             <div class="detail-title-main">
               <h1>${esc(group.title)}</h1>
               <p class="detail-meta" id="detailMeta">${detailMetaBits(group, state.detailMeta)}</p>
@@ -458,7 +449,6 @@ function showDetail(group, meta, options = {}) {
   const overlay = document.getElementById('playerOverlay')
   overlay.style.backgroundImage = poster ? `url("${poster}")` : ''
 
-  document.getElementById('detailBack').addEventListener('click', goBack)
   overlay.addEventListener('click', playInitial)
   document.getElementById('detailFav').addEventListener('click', () => toggleFavorite(group, true))
 

@@ -163,6 +163,7 @@ try {
     for (const [key, value] of Object.entries(shape)) {
       if (!value) errors.push(`详情页缺少 ${key}`)
     }
+    if (await page.locator('#detailBack').count()) errors.push('详情页仍保留返回按钮')
     if (!(await page.locator('.sp-head #retestBtn').count())) errors.push('测速按钮没有放到线路面板标题处')
     if (await page.locator('.player-actions #retestBtn').count()) errors.push('播放器操作栏仍保留测速按钮')
     if (await page.locator('.sp-manage').count()) errors.push('线路面板仍保留管理入口')

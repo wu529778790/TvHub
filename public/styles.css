@@ -1422,32 +1422,6 @@ svg {
   animation: fade-up 0.35s ease both;
 }
 
-.back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 0;
-  padding: 4px 10px 4px 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  transition: 0.18s ease;
-}
-
-.back-btn:hover {
-  color: var(--text);
-  border-color: var(--line-strong);
-}
-
-.back-btn-float {
-  position: absolute;
-  z-index: 3;
-  top: 12px;
-  left: 12px;
-}
-
 .detail-title {
   display: flex;
   align-items: center;
