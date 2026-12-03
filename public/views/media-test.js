@@ -10,6 +10,7 @@ const activeMediaTests = new Set()
 
 function stopMediaTests() {
   state.testToken += 1
+  state.manualLineTest = false
   state.testing.clear()
   for (const stop of Array.from(activeMediaTests)) {
     try { stop() } catch {}

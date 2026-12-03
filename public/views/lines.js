@@ -3,7 +3,7 @@ import { state, findWatch } from '../lib/store.js'
 import { showToast } from '../lib/ui.js'
 import { episodeNumber } from '../lib/text.js'
 import { getJSON, detailPath } from '../lib/api.js'
-import { mediaKind, lineScore, lineTest, lineTestRank, resumeStubIndex, shortSourceName } from '../lib/media.js'
+import { mediaKind, lineScore, lineTest, lineTestRank, resumeStubIndex, lineTestTargets, shortSourceName } from '../lib/media.js'
 import { warmHls } from '../lib/hls.js'
 import { renderAltSources, refreshLineViews, updateOverlayLabel, playbackStarted } from './line-panel.js'
 import { renderEpisodes, mappedEpisodeIndex, selectLine, playInitial, playEpisode, setMessage } from './player.js'
@@ -245,33 +245,21 @@ function scheduleLineTests(delay = 500) {
   }, delay)
 }
 
-async function testLines() {
+async function testLines(options = {}) {
+  const manual = !!options.manual
   stopMediaTests()
+  if (manual) state.manualLineTest = true
   const token = state.testToken
-  const seen = new Set()
-  const usedSources = new Set()
-  // 当前选中的线路可能因为排序落在第 8 条之后，但它最需要先试出结果
-  const candidates = state.lines.slice(0, DETAIL_CONCURRENCY)
-  const active = state.lines[state.lineIndex]
-  if (active) candidates.unshift(active)
-
-  const targets = []
-  for (const line of candidates) {
-    const url = line.episodes[0] && line.episodes[0].url
-    if (!url || seen.has(url)) continue
-    seen.add(url)
-    // 网页线路交给 iframe，本地试不了
-    if (mediaKind(url) === 'frame') continue
-    if (Object.prototype.hasOwnProperty.call(state.tests, url)) continue
-    if (state.testing.has(url)) continue
-    // 同一个片源先试一条就够，别让爱蛋的 6 条线路占满名额，漏掉别的片源
-    if (line !== active && usedSources.has(line.sourceId)) continue
-    usedSources.add(line.sourceId)
-    targets.push({ line, url, sourceId: line.sourceId })
-    if (targets.length >= DETAIL_CONCURRENCY) break
-  }
+  const targets = lineTestTargets(state.lines, {
+    manual,
+    activeIndex: state.lineIndex,
+    tested: state.tests,
+    testing: state.testing,
+    autoLimit: DETAIL_CONCURRENCY
+  })
   if (!targets.length) {
     state.lineTesting = false
+    state.manualLineTest = false
     sortLinesByTest()
     refreshLineViews()
     settleBestLine()
@@ -316,11 +304,13 @@ async function testLines() {
   }))
   if (token !== state.testToken) {
     state.lineTesting = false
+    state.manualLineTest = false
     refreshLineViews()
     return
   }
 
   state.lineTesting = false
+  state.manualLineTest = false
   sortLinesByTest()
   refreshLineViews()
   settleBestLine()
@@ -446,5 +436,6 @@ function resetLineTesting() {
   clearTimeout(testTimer)
   testTimer = null
   state.lineTesting = false
+  state.manualLineTest = false
   state.testedCount = 0
 }

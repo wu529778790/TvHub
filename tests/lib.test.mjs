@@ -10,7 +10,7 @@ import {
 } from '../public/lib/text.js'
 import { buildGroups, groupTypes } from '../public/lib/group.js'
 import { resumeMeta } from '../public/lib/nav.js'
-import { mediaKind, formatClock, resumeStubIndex } from '../public/lib/media.js'
+import { mediaKind, formatClock, resumeStubIndex, lineTestTargets } from '../public/lib/media.js'
 import { fallbackQueryOf } from '../src/search-title.js'
 import { rewriteManifest } from '../src/lib/manifest.js'
 import { assertPublicUrl } from '../src/lib/url.js'
@@ -134,6 +134,30 @@ test('续播占位线路可以被完整线路按地址或名称替换', () => {
   assert.equal(resumeStubIndex([stub], byUrl), 0)
   assert.equal(resumeStubIndex([stub], byName), 0)
   assert.equal(resumeStubIndex([{ ...stub, stub: false }], byName), -1)
+})
+
+test('手动测速覆盖全部线路，自动试播只覆盖前几条', () => {
+  const lines = [
+    ...Array.from({ length: 10 }, (_, index) => ({
+      sourceId: 's' + index,
+      lineName: '线路' + index,
+      episodes: [{ name: '第1集', url: `https://cdn.example.com/${index}.m3u8` }]
+    })),
+    { sourceId: 's9', lineName: '网页', episodes: [{ name: '第1集', url: 'https://v.example.com/play' }] }
+  ]
+  const auto = lineTestTargets(lines, { activeIndex: 0, autoLimit: 8 })
+  assert.equal(auto.length, 8)
+  assert.ok(auto.every(item => item.url.includes('.m3u8')))
+
+  const manual = lineTestTargets(lines, { manual: true, activeIndex: 0 })
+  assert.equal(manual.length, 10)
+
+  const skipTested = lineTestTargets(lines, {
+    manual: true,
+    activeIndex: 0,
+    tested: { [lines[0].episodes[0].url]: { ok: true } }
+  })
+  assert.equal(skipTested.length, 9)
 })
 
 test('时间格式：一小时以内不显示小时位', () => {

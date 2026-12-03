@@ -469,8 +469,8 @@ function showDetail(group, meta, options = {}) {
   video.addEventListener('playing', () => {
     hideLoading()
     setMessage('')
-    // 已经出画面，停掉后台试播把带宽让给播放
-    stopMediaTests()
+    // 自动试播给播放让路；用户手动点的全量测速继续跑完
+    if (!state.manualLineTest) stopMediaTests()
     updatePlayerStage()
     renderAltSources(state.group)
   })
@@ -497,8 +497,8 @@ function showDetail(group, meta, options = {}) {
       state.tests = {}
       resetLineTesting()
       refreshLineViews()
-      testLines()
-      showToast('重新测速中')
+      testLines({ manual: true })
+      showToast('正在测全部线路')
       return
     }
     const loadBtn = event.target.closest('[data-load-source]')
