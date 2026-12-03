@@ -1,7 +1,8 @@
 // 全局状态与 localStorage 读写。所有视图共享同一个 state 对象。
 import { isRecord } from './text.js'
+import { groupKey } from './group.js'
 
-export { STORAGE, state, readJSON, readList, writeJSON, persistWatch, rememberKeyword, readSkip, normalizeSkipSeconds, persistSkip }
+export { STORAGE, state, readJSON, readList, writeJSON, persistWatch, rememberKeyword, readSkip, normalizeSkipSeconds, persistSkip, findWatch }
 
 // 收藏和观看记录都只存本机，写入失败（隐私模式/超额）时静默忽略。
 export function persistFavorites() {
@@ -97,6 +98,13 @@ function writeJSON(key, value) {
 
 function persistWatch() {
   writeJSON(STORAGE.watch, state.watch.slice(0, 30))
+}
+
+// 观看记录按「片名|年份」索引，播放器、线路定位和详情遮罩共用。
+function findWatch(group) {
+  if (!group) return null
+  const key = groupKey(group)
+  return state.watch.find(record => record.key === key) || null
 }
 
 function readSkip() {

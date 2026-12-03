@@ -9,6 +9,7 @@ import {
   tvboxKey
 } from '../public/lib/text.js'
 import { buildGroups, groupTypes } from '../public/lib/group.js'
+import { mediaKind, formatClock } from '../public/lib/media.js'
 import { fallbackQueryOf } from '../src/search-title.js'
 import { rewriteManifest } from '../src/lib/manifest.js'
 import { assertPublicUrl } from '../src/lib/url.js'
@@ -86,4 +87,19 @@ test('URL 公网校验', () => {
   assert.throws(() => assertPublicUrl('https://user:pass@example.com/x'), HttpError)
   assert.throws(() => assertPublicUrl('file:///etc/passwd'), HttpError)
   assert.doesNotThrow(() => assertPublicUrl('https://example.com/api.php'))
+})
+
+test('线路类型判断：清单、直链与网页线路', () => {
+  assert.equal(mediaKind('https://cdn.example.com/a.m3u8?token=1'), 'm3u8')
+  assert.equal(mediaKind('https://cdn.example.com/a.MP4#t=3'), 'mp4')
+  assert.equal(mediaKind('https://api.example.com/play?type=m3u8&id=1'), 'm3u8')
+  assert.equal(mediaKind('https://v.qq.com/x/cover/abc.html'), 'frame')
+  assert.equal(mediaKind(''), 'frame')
+})
+
+test('时间格式：一小时以内不显示小时位', () => {
+  assert.equal(formatClock(0), '0:00')
+  assert.equal(formatClock(75), '1:15')
+  assert.equal(formatClock(3725), '1:02:05')
+  assert.equal(formatClock(-3), '0:00')
 })

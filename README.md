@@ -184,12 +184,18 @@ public/lib/group.js     片名分组与相关性排序（不碰 DOM，可在 Nod
 public/lib/store.js     全局 state + localStorage 读写
 public/lib/ui.js        #app 容器、图标、标题、toast
 public/lib/api.js       搜索/详情请求、并发池、图片地址
+public/lib/media.js     媒体地址/线路展示的纯计算（类型、代理清单、测速文案）
+public/lib/hls.js       hls.js 按需加载与预热
 public/lib/nav.js       路由跳转（openTitle / openGroup）
 public/lib/favorites.js 收藏动作
 public/lib/source-list.js 片源列表加载与持久化
 public/views/home.js    首页与榜单
 public/views/search.js  搜索结果、筛选、排序
-public/views/detail.js  详情、线路试播、播放器、进度、片头片尾
+public/views/detail.js  详情页：多源取片、匹配合并、页面骨架、事件绑定
+public/views/lines.js   线路获取、合并、试播编排、自动选线
+public/views/line-panel.js 线路面板与播放状态条
+public/views/media-test.js  浏览器内真实试播（hls.js / 原生 video）
+public/views/player.js  播放器：起播、换源、选集、进度、片头片尾
 public/views/library.js 我的片匣
 public/views/sources.js 片源管理
 public/styles.css       样式
@@ -230,7 +236,7 @@ npm run check   # 语法检查
 按优先级排的想法，不是待办承诺：
 
 1. 公开部署时给 `/api/*` 配一条 Cloudflare 速率限制规则。Worker 内部不适合做全局限流：多个 isolate 内存不共享，统计不准。
-2. `public/app.js` 已按视图拆成 `public/views/*`；下一步是把 `views/detail.js` 里的线路测试、播放器、页面渲染再拆三层，动手前先补 UI 冒烟测试。
+2. `public/app.js` 已按视图拆成 `public/views/*`；`views/detail.js` 已按「页面 / 线路 / 播放器」拆成四个模块（`detail` + `lines` + `line-panel` + `player`，试播原语在 `media-test`）。下一步可以给线路面板和播放状态补 UI 冒烟测试。
 3. 搜索由浏览器并发打 26 个源，换来的是渐进渲染和按源缓存命中。如果要降低移动端请求数，可以加一个服务端聚合接口，代价是首屏要等最慢的源。
 4. 片源健康度：把连续超时/失败的源在客户端自动降权或折叠，减少每轮无效请求。
 
