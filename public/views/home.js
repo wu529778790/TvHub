@@ -33,7 +33,7 @@ function renderHome() {
   setTitle('')
   const enabled = enabledSources()
   const hasSources = enabled.length > 0
-  const resume = state.watch.slice(0, 6)
+  const resume = state.watch.slice(0, 12)
 
   app.innerHTML = `
     ${resume.length ? `

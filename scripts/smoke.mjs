@@ -265,6 +265,32 @@ try {
   await step(page, '回到首页', async () => {
     await hashTo(page, '#/')
     await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('发现'), null, { timeout: 15000 })
+    await page.evaluate(() => {
+      const now = Date.now()
+      const records = Array.from({ length: 10 }, (_, index) => ({
+        key: `smoke-watch-${index}`,
+        title: `冒烟记录${index + 1}`,
+        year: '2024',
+        poster: '',
+        type: '',
+        remarks: '',
+        sourceId: 'smoke-source',
+        sourceName: '冒烟片源',
+        sourceUrl: '',
+        itemId: '',
+        lineName: '线路',
+        episodeIndex: 0,
+        episodeName: '第1集',
+        episodeUrl: '',
+        time: 60,
+        duration: 600,
+        progress: 0.1,
+        updatedAt: now - index
+      }))
+      localStorage.setItem('tvhub:watch:v1', JSON.stringify(records))
+    })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => document.querySelectorAll('.home-resume-track .resume-card').length >= 8, null, { timeout: 10000 })
   })
 
   console.log('')
