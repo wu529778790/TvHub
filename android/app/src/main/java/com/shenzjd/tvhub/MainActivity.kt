@@ -13,9 +13,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -38,8 +42,17 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var bridge: ShellBridge
     private lateinit var errorPanel: LinearLayout
+    private lateinit var errorDetail: TextView
     private var updateChecked = false
     private var downloadId = -1L
+
+    // 电视上网络异常时 WebView 要等半分钟才回调错误，先自己盯一个超时，别让用户对着黑屏等
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pageLoaded = false
+    private val loadWatchdog = Runnable {
+        Log.i(TAG, "watchdog fired, pageLoaded=$pageLoaded")
+        if (!pageLoaded) showError("加载超时：15 秒内没有收到页面响应")
+    }
 
     // 下载完成由系统通知，拿到 DownloadManager 的 content:// 地址直接调安装器
     private val downloadReceiver = object : BroadcastReceiver() {
@@ -96,15 +109,34 @@ class MainActivity : Activity() {
 
         bridge = ShellBridge(this, webView)
         webView.addJavascriptInterface(bridge, ShellBridge.NAME)
-        webView.webChromeClient = WebChromeClient()
+        // 老 WebView（电视上常见 Chromium 83）出错时只能靠 console 和 logcat 判断，先把 console 落到日志
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                Log.i(TAG, "console ${message.messageLevel()} ${message.sourceId()}:${message.lineNumber()} ${message.message()}")
+                return true
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                Log.i(TAG, "onPageStarted $url")
+                pageLoaded = false
+                startWatchdog()
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
+                Log.i(TAG, "onPageFinished $url")
+                pageLoaded = true
+                mainHandler.removeCallbacks(loadWatchdog)
                 // UA 之外的第二重保险：页面脚本早期就能读到电视标记
                 view.evaluateJavascript("window.__TVHUB_TV__=true", null)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) showError()
+                if (!request.isForMainFrame) return
+                pageLoaded = true
+                mainHandler.removeCallbacks(loadWatchdog)
+                // error.description 在 83 上就是 net::ERR_CONNECTION_TIMED_OUT 这类串，直接给用户看
+                showError(error.description?.toString().orEmpty())
             }
         }
 
@@ -113,6 +145,9 @@ class MainActivity : Activity() {
         root.addView(errorPanel)
         setContentView(root)
 
+        // loadUrl 之后 onPageStarted 可能迟迟不来（DNS 或 TCP 卡住），看门狗从这一刻就开始盯
+        startWatchdog()
+        Log.i(TAG, "loadUrl ${BuildConfig.TVHUB_URL}")
         webView.loadUrl(BuildConfig.TVHUB_URL)
 
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
@@ -134,6 +169,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(loadWatchdog)
         runCatching { unregisterReceiver(downloadReceiver) }
         bridge.destroy()
         (webView.parent as? ViewGroup)?.removeView(webView)
@@ -174,6 +210,21 @@ class MainActivity : Activity() {
         text.text = "网络连接失败，请检查网络后重试"
         panel.addView(text)
 
+        errorDetail = TextView(this)
+        errorDetail.setTextColor(Color.parseColor("#8f9bb3"))
+        errorDetail.textSize = 14f
+        errorDetail.gravity = android.view.Gravity.CENTER
+        errorDetail.setPadding(64, 18, 64, 0)
+        panel.addView(errorDetail)
+
+        val hint = TextView(this)
+        hint.setTextColor(Color.parseColor("#6b7689"))
+        hint.textSize = 13f
+        hint.gravity = android.view.Gravity.CENTER
+        hint.setPadding(64, 26, 64, 0)
+        hint.text = "电视能正常上网也可能是这个域名被电视网络拦掉了，换一个能访问的入口才行"
+        panel.addView(hint)
+
         val retry = Button(this)
         retry.text = "重新加载"
         val params = LinearLayout.LayoutParams(
@@ -187,14 +238,24 @@ class MainActivity : Activity() {
         return panel
     }
 
-    private fun showError() {
+    private fun showError(detail: String = "") {
+        errorDetail.text = detail
         errorPanel.visibility = View.VISIBLE
         errorPanel.requestFocus()
     }
 
+    private fun startWatchdog() {
+        Log.i(TAG, "watchdog armed")
+        mainHandler.removeCallbacks(loadWatchdog)
+        mainHandler.postDelayed(loadWatchdog, LOAD_TIMEOUT_MS)
+    }
+
     private fun reload() {
         errorPanel.visibility = View.GONE
+        pageLoaded = false
         webView.requestFocus()
+        startWatchdog()
+        Log.i(TAG, "loadUrl ${BuildConfig.TVHUB_URL}")
         webView.loadUrl(BuildConfig.TVHUB_URL)
     }
 
@@ -240,6 +301,8 @@ class MainActivity : Activity() {
 
     private companion object {
         val BG: Int = Color.parseColor("#0b0f16")
+        const val TAG = "TvHubWeb"
+        const val LOAD_TIMEOUT_MS = 15000L
         const val BACK_SCRIPT =
             "(function(){try{return !!(window.__tvhubBack&&window.__tvhubBack())}catch(e){return false}})()"
     }
