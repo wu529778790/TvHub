@@ -4,37 +4,92 @@ import { esc, escAttr } from '../lib/text.js'
 import { shortSourceName, isInsecureLine, lineTag, lineQualityLabel, lineTestState, lineTestRank } from '../lib/media.js'
 import { errorReasonLabel } from './search.js'
 
-export { renderAltSources, refreshLineViews, updateOverlayLabel, playbackStarted, updatePlayerStage }
+export { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHint, playbackStarted, updatePlayerStage }
+
+let settleTimer = null
+let preparingShown = false
+
+function resetOverlayHint() {
+  clearTimeout(settleTimer)
+  settleTimer = null
+  preparingShown = false
+}
+
+// 只要还在取线路或试播，遮罩就保持「准备中」。
+// 批次之间、等待下一轮试播的空隙不算结束，否则文案会在「开始播放」和「正在试播」之间反复闪。
+function wantsPreparing() {
+  if (state.player.playing) return false
+  if (state.playIntent || state.autoPlayOnTest) return true
+  if (state.lineTesting || state.testing.size || state.linePending.size) return true
+  if (!state.lines.length && !state.detailSearchDone) return true
+  return false
+}
 
 function updateOverlayLabel() {
+  if (wantsPreparing()) {
+    clearTimeout(settleTimer)
+    settleTimer = null
+    preparingShown = true
+    paintOverlay(true)
+    return
+  }
+  if (!preparingShown) {
+    paintOverlay(false)
+    return
+  }
+  // 已经显示过「准备中」：再等 900ms 确认没有后续动作，才切回「开始播放」
+  if (settleTimer) return
+  settleTimer = setTimeout(() => {
+    settleTimer = null
+    if (wantsPreparing()) {
+      preparingShown = true
+      paintOverlay(true)
+      return
+    }
+    preparingShown = false
+    paintOverlay(false)
+  }, 900)
+}
+
+function paintOverlay(preparing) {
   const record = findWatch(state.group)
   const label = document.getElementById('overlayLabel')
   const note = document.getElementById('overlayNote')
-  // 试播期间遮罩要如实说「在测」，否则用户会以为要自己点，点了反而播到没测过的死链
-  const testing = state.lineTesting && !state.player.playing
 
-  document.getElementById('playerOverlay')?.classList.toggle('is-testing', testing)
+  document.getElementById('playerOverlay')?.classList.toggle('is-testing', preparing)
 
-  if (label) {
-    if (testing) label.textContent = '正在试播线路…'
-    else label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
+  if (!preparing) {
+    if (label) label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
+    if (!note) return
+    if (state.playIntent) note.textContent = '线路到了自动播放，请稍候'
+    else if (record) note.textContent = '从上次看到的位置继续'
+    else if (state.lines.length) {
+      const line = state.lines[state.lineIndex] || state.lines[0]
+      note.textContent = `${state.lines.length} 条线路 · 默认 ${shortSourceName(line.sourceName)}`
+    }
+    else note.textContent = '从多个片源取线路，试播后自动选最快'
+    return
   }
+
+  const seeking = !state.lines.length
+  if (label) label.textContent = seeking ? '正在寻找片源…' : '正在试播线路…'
   if (!note) return
-  if (testing) {
-    const remain = state.testing.size
-    const tail = state.playIntent
-      ? '，测完马上开始播放'
-      : record
-        ? '，测完从上次的位置继续'
-        : state.autoPlayOnTest ? '，测完自动播放最快的一条' : '，测完点一下就能播'
-    note.textContent = (remain ? `还剩 ${remain} 条` : '正在汇总结果') + tail
-  } else if (state.playIntent) note.textContent = '线路到了自动播放，请稍候'
-  else if (record) note.textContent = '从上次看到的位置继续'
-  else if (state.lines.length) {
-    const line = state.lines[state.lineIndex] || state.lines[0]
-    note.textContent = `${state.lines.length} 条线路 · 默认 ${shortSourceName(line.sourceName)}`
+
+  const requested = state.requestedSources.size
+  const replied = Math.max(0, requested - state.linePending.size)
+  let progress = ''
+  if (seeking) {
+    if (requested) progress = `已回 ${replied}/${requested} · `
+  } else if (state.testedCount) {
+    progress = `已试 ${state.testedCount} 条 · `
   }
-  else note.textContent = '从多个片源取线路，试播后自动选最快'
+
+  const tail = state.playIntent
+    ? '马上开始播放'
+    : record
+      ? '找到能播的线路就从上次的位置继续'
+      : state.autoPlayOnTest ? '找到能播的线路就自动播放' : '测完点一下就能播'
+  note.textContent = progress + tail
 }
 
 function refreshLineViews() {
@@ -181,13 +236,17 @@ function updatePlayerStage() {
       : { tone: 'busy', text: `正在加载画面 · ${source}` }
   } else if (state.player.playing) {
     stage = { tone: 'ok', text: `网页播放 · ${source}` }
-  } else if (state.playIntent && !state.lines.length) {
+  } else if (!state.lines.length) {
     const requested = state.requestedSources.size
-    const replied = Math.max(0, requested - state.linePending.size)
-    stage = { tone: 'busy', text: requested ? `正在寻找片源 · 已回 ${replied}/${requested}` : '正在寻找片源…' }
-  } else if (state.testing.size) {
-    stage = { tone: 'busy', text: `正在试播线路 · 还剩 ${state.testing.size} 条` }
-  } else if (state.playIntent && state.lines.length) {
+    if (requested) {
+      const replied = Math.max(0, requested - state.linePending.size)
+      stage = { tone: 'busy', text: `正在寻找片源 · 已回 ${replied}/${requested}` }
+    } else if (!state.detailSearchDone) {
+      stage = { tone: 'busy', text: '正在寻找片源…' }
+    }
+  } else if (state.lineTesting || state.testing.size || state.linePending.size) {
+    stage = { tone: 'busy', text: `正在试播线路 · 已试 ${state.testedCount} 条` }
+  } else if (state.playIntent || state.autoPlayOnTest) {
     stage = { tone: '', text: `找到 ${state.lines.length} 条线路 · 准备播放` }
   }
 

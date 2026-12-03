@@ -8,7 +8,7 @@ import { collectItemsProgressive, enabledSources, imageUrl, posterSrc } from '..
 import { isFavorite, toggleFavorite } from '../lib/favorites.js'
 import { preloadHls } from '../lib/hls.js'
 import { goSearch } from './search.js'
-import { renderAltSources, refreshLineViews, updatePlayerStage } from './line-panel.js'
+import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHint, updatePlayerStage } from './line-panel.js'
 import { stopMediaTests } from './media-test.js'
 import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting } from './lines.js'
 import {
@@ -315,6 +315,7 @@ function renderNotFound(title, detail) {
 
 function showDetail(group, meta, options = {}) {
   setTitle(group.title)
+  resetOverlayHint()
   state.group = group
   state.detailMeta = meta || state.detailMeta || null
   state.lines = []
@@ -502,5 +503,6 @@ function showDetail(group, meta, options = {}) {
   })
   renderSkipPanel()
 
+  updateOverlayLabel()
   loadLines(group)
 }

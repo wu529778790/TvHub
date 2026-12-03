@@ -245,9 +245,23 @@ async function testLines() {
       if (token !== state.testToken) return
       const target = queue.shift()
       await runLineTest(target, token)
+      if (token !== state.testToken) return
       state.testing.delete(target.url)
-      // 先完成的不一定最快，等这一批都试完再统一决定自动播放哪条
-      if (token === state.testToken) refreshLineViews()
+      state.testedCount += 1
+      refreshLineViews()
+      // 试出第一条能播的就先起播，别让用户对着 8 条线路的 10 秒试播干等
+      if ((state.autoPlayOnTest || state.playIntent) && !state.player.playing) {
+        const first = state.lines.findIndex(line => {
+          const test = lineTest(line)
+          return !!test && test.ok
+        })
+        if (first >= 0) {
+          state.autoPlayOnTest = false
+          state.playIntent = false
+          playEpisode(first, mappedEpisodeIndex(first), { auto: true, scroll: true })
+          return
+        }
+      }
     }
   }))
   if (token !== state.testToken) {
@@ -381,4 +395,5 @@ function resetLineTesting() {
   clearTimeout(testTimer)
   testTimer = null
   state.lineTesting = false
+  state.testedCount = 0
 }
