@@ -1,5 +1,5 @@
 // 片源管理：启停、排序、测速、自定义片源与 TVBox 导入。
-import { state, STORAGE } from '../lib/store.js'
+import { state, STORAGE, persistSkip } from '../lib/store.js'
 import { app, setTitle, showToast } from '../lib/ui.js'
 import { cssEscape, esc, escAttr, normalizeUrl, tvboxKey } from '../lib/text.js'
 import { enabledSources, getJSON } from '../lib/api.js'
@@ -10,14 +10,20 @@ export { renderSources }
 /* ---------------- sources ---------------- */
 
 function renderSources() {
-  setTitle('片源管理')
+  setTitle('设置')
   const enabled = enabledSources()
   const sorted = state.sources.slice().sort((a, b) => (a.priority || 99) - (b.priority || 99))
+  const skipCount = Object.keys(state.skip.points).length
 
   app.innerHTML = `
     <section class="sources-page">
       <div class="page-head">
-        <h1>片源管理</h1>
+        <h1>设置</h1>
+        <p>片源与播放偏好都只保存在当前浏览器，换设备后需要重新设置。</p>
+      </div>
+
+      <div class="settings-section-head">
+        <h2>片源管理</h2>
         <p>TvHub 通过苹果 CMS V10 采集接口取数据。排序靠前的片源会优先展示，也可以随时关掉不稳定的源。</p>
       </div>
 
@@ -60,6 +66,24 @@ function renderSources() {
         <div class="tvbox-presets" id="tvboxPresets" hidden></div>
         <div class="tvbox-result" id="tvboxResult" hidden></div>
       </form>
+
+      <section class="preference-panel" aria-labelledby="playPreferenceTitle">
+        <h2 id="playPreferenceTitle">播放偏好</h2>
+        <p>片头片尾时间点由播放器里的「片头设为此处」「片尾设为此处」记录。</p>
+        <div class="source-row preference-row">
+          <label class="switch" aria-label="自动跳过片头片尾">
+            <input type="checkbox" id="settingsSkipAuto"${state.skip.auto !== false ? ' checked' : ''}>
+            <span></span>
+          </label>
+          <div class="source-main">
+            <strong>自动跳过片头片尾</strong>
+            <p id="skipPointCount">已记录 ${skipCount} 部影片的片头或片尾</p>
+          </div>
+          <div class="source-actions">
+            <button type="button" id="clearSkipPoints"${skipCount ? '' : ' disabled'}>清除标记</button>
+          </div>
+        </div>
+      </section>
     </section>
   `
 
@@ -75,6 +99,24 @@ function renderSources() {
     await loadSources()
     renderSources()
     showToast(state.sourcesError || '已重新加载')
+  })
+
+  document.getElementById('settingsSkipAuto')?.addEventListener('change', event => {
+    state.skip.auto = !!event.target.checked
+    persistSkip()
+    showToast(state.skip.auto ? '已开启自动跳过' : '已关闭自动跳过')
+  })
+
+  document.getElementById('clearSkipPoints')?.addEventListener('click', event => {
+    const count = Object.keys(state.skip.points).length
+    if (!count) return
+    if (!confirm(`清除全部 ${count} 部影片的片头片尾标记？收藏和观看记录不会受影响。`)) return
+    state.skip.points = {}
+    persistSkip()
+    const countText = document.getElementById('skipPointCount')
+    if (countText) countText.textContent = '已记录 0 部影片的片头或片尾'
+    event.currentTarget.disabled = true
+    showToast('已清除片头片尾标记')
   })
 
   const list = document.querySelector('.source-list')

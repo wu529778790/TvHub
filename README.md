@@ -26,9 +26,9 @@
 
 ## 截图
 
-| 搜索：26 个源并发，逐个点亮 | 详情：线路按试播结果排序 | 片源管理：启停、排序、测速 |
+| 搜索：26 个源并发，逐个点亮 | 详情：线路按试播结果排序 | 设置：片源管理（向下还有播放偏好） |
 | --- | --- | --- |
-| <img src="docs/screenshots/search.jpg" alt="搜索结果与片源状态"> | <img src="docs/screenshots/detail.jpg" alt="详情页与线路面板"> | <img src="docs/screenshots/sources.jpg" alt="片源管理"> |
+| <img src="docs/screenshots/search.jpg" alt="搜索结果与片源状态"> | <img src="docs/screenshots/detail.jpg" alt="详情页与线路面板"> | <img src="docs/screenshots/sources.jpg" alt="设置页：片源管理与播放偏好"> |
 
 ## 和同类实现的区别
 
@@ -67,7 +67,7 @@
 - 观看进度：记录看到第几集、播放到哪一秒；有记录时首页顶部直接显示「继续观看」，点卡片回到详情续播。
 - 片头片尾跳过：按片名+年份记住时间点，下一集自动跳过片头、片尾自动切下一集。
 - 收藏：本地收藏片单，不需要账号。
-- 片源管理：启停、排序、测速、添加自定义采集接口、从 TVBox 配置导入 CMS 站点、恢复默认。
+- 设置页（第三个导航入口，仍是 `#/sources`）：片源启停、排序、测速、添加自定义采集接口、从 TVBox 配置导入 CMS 站点、恢复默认；播放偏好可开关自动跳过片头片尾、清除已记录的时间点。
 - 移动端体验：底部标签栏、筛选条件横滑、选集正序/倒序、从详情返回保留搜索结果位置，从榜单返回保留已加载的页与滚动位置。
 - 图片代理：统一走 `/api/img`，带边缘缓存和大小限制；只放行位图，SVG 等类型直接 415。
 - 轻量部署：一条命令，使用 Workers Static Assets；页面响应带 CSP、nosniff、Referrer-Policy 等安全头。
@@ -249,7 +249,7 @@ public/views/line-panel.js 线路面板与播放状态条
 public/views/media-test.js  浏览器内真实试播（hls.js / 原生 video）
 public/views/player.js  播放器：起播、换源、选集、进度、片头片尾
 public/views/library.js 我的片匣
-public/views/sources.js 片源管理
+public/views/sources.js 设置页：片源管理与播放偏好
 public/styles.css       样式
 public/favicon.svg      站标
 public/vendor/          本地托管的 hls.js light

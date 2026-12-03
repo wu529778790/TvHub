@@ -2600,6 +2600,40 @@ svg {
   font-size: 10px;
 }
 
+.settings-section-head {
+  margin: 24px 0 14px;
+}
+
+.settings-section-head h2,
+.preference-panel h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.settings-section-head p,
+.preference-panel > p {
+  margin: 6px 0 0;
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.preference-panel {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.preference-panel .source-row {
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 /* ---------- toast ---------- */
 
 .toast {

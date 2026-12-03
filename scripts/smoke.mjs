@@ -211,9 +211,25 @@ try {
     await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('收藏片单'), null, { timeout: 10000 })
   })
 
-  await step(page, '片源管理', async () => {
+  await step(page, '设置页', async () => {
     await hashTo(page, '#/sources')
     await page.waitForFunction(() => document.querySelectorAll('[data-row]').length > 0, null, { timeout: 15000 })
+    await page.waitForFunction(() => {
+      const nav = document.querySelector('[data-nav="sources"]')
+      const tab = document.querySelector('[data-tab="sources"]')
+      return nav?.textContent.trim() === '设置' && tab?.textContent.trim() === '设置' && !!document.getElementById('settingsSkipAuto')
+    }, null, { timeout: 5000 })
+
+    const skipInput = page.locator('#settingsSkipAuto')
+    const skipSwitch = page.locator('.preference-panel label.switch')
+    const originalSkipAuto = await skipInput.isChecked()
+    const changedSkipAuto = !originalSkipAuto
+    await skipSwitch.click()
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('#settingsSkipAuto', { timeout: 10000 })
+    const persistedSkipAuto = await skipInput.isChecked()
+    if (persistedSkipAuto !== changedSkipAuto) throw new Error('自动跳过片头片尾开关没有持久化')
+    if (persistedSkipAuto !== originalSkipAuto) await skipSwitch.click()
   })
 
   await step(page, '榜单页', async () => {
