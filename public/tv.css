@@ -377,6 +377,11 @@ html.tv .resume-card:focus .shelf-name {
   color: #fff;
 }
 
+html.tv .resume-card:focus .play-hint {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
 /* ---------- 搜索 / 榜单网格 ---------- */
 
 html.tv .search-view {
@@ -509,6 +514,11 @@ html.tv .home-shelf {
   padding: 0.9rem 0;
 }
 
+/* 首页分类网格：标题用和续播卡一致的 rem 字号，网格列数继承 board-grid 的 6 列 */
+html.tv .home-shelf .shelf-head h2 {
+  font-size: 1.25rem;
+}
+
 html.tv .page-head h1 {
   font-size: 1.75rem;
   font-weight: 600;
@@ -521,9 +531,19 @@ html.tv .page-head p {
   color: var(--tv-faint);
 }
 
+/* play-hint 带文字（搜索页「播放」/首页「继续观看」），TV 上改成自适应胶囊，
+   固定 3rem 圆形会把文字竖着挤成一条 */
 html.tv .play-hint {
-  width: 3rem;
-  height: 3rem;
+  width: auto;
+  height: auto;
+  padding: 0.3rem 0.7rem;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+}
+
+html.tv .play-hint svg {
+  width: 0.7rem;
+  height: 0.7rem;
 }
 
 html.tv .source-dots .dot {

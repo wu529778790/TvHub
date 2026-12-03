@@ -1,7 +1,7 @@
 // 热榜：公开榜单的货架页（首页已改成片库分类网格）与榜单详情页。
 import { state } from '../lib/store.js'
 import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
-import { esc, escAttr, firstChar, timeAgo } from '../lib/text.js'
+import { esc, escAttr, firstChar, timeAgo, baseTitle } from '../lib/text.js'
 import { getJSON, imageUrl } from '../lib/api.js'
 import { CATEGORIES, fetchBrowseItems, browseCard, openBrowseCard } from './browse.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
@@ -74,7 +74,7 @@ function renderHome() {
   })
   renderResumeShelf()
   loadHomeFeatured(myToken)
-  loadHomeCategories(myToken)
+  setupHomeCategories(myToken)
 }
 
 // 继续观看：本地观看记录直接铺一排横版卡，单击从上次集数和秒数续播。
@@ -110,13 +110,14 @@ function resumeCard(record, index) {
   const meta = [ep, percent ? `看到 ${percent}%` : '未开始', timeAgo(record.updatedAt)].filter(Boolean).join(' · ')
   const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
   return `
-    <button type="button" class="resume-card" data-resume-index="${index}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="继续观看《${escAttr(record.title)}》${ep}">
+    <button type="button" class="resume-card" data-resume-index="${index}" data-resume-title="${escAttr(record.title)}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="继续观看《${escAttr(record.title)}》${ep}">
       <span class="resume-thumb">
         <span class="resume-fallback">${esc(firstChar(record.title))}</span>
         ${image ? `<img src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         <span class="resume-shade"></span>
         <span class="resume-label">${esc(ep)}</span>
         <span class="resume-progress"><span style="width:${percent}%"></span></span>
+        <span class="play-hint">${ICONS.play}继续观看</span>
       </span>
       <span class="shelf-name">${esc(record.title)}</span>
       <span class="shelf-meta">${esc(meta)}</span>
@@ -124,10 +125,126 @@ function resumeCard(record, index) {
   `
 }
 
+// TMDB 横版剧照按片名建索引：续播卡的竖版海报裁 16:9 只剩半张脸，
+// discover 数据里现成有横版 backdrop，回来自动把续播卡底图换成剧照。
+const homeBackdrops = new Map()
+
+function rememberHomeBackdrops(data) {
+  const add = (key, url) => {
+    if (key && url && !homeBackdrops.has(key)) homeBackdrops.set(key, url)
+  }
+  for (const section of data.sections || []) {
+    for (const item of section.items || []) {
+      if (!item || !item.title || !item.backdrop) continue
+      add(item.title, item.backdrop)
+      add(baseTitle(item.title), item.backdrop)
+    }
+  }
+  if (homeBackdrops.size > 400) homeBackdrops.clear()
+  upgradeResumeBackdrops()
+}
+
+function backdropFor(title) {
+  return homeBackdrops.get(title) || homeBackdrops.get(baseTitle(title)) || ''
+}
+
+function upgradeResumeBackdrops() {
+  const box = document.getElementById('homeResume')
+  if (!box || !box.isConnected || !homeBackdrops.size) return
+  box.querySelectorAll('.resume-card').forEach(card => {
+    const backdrop = backdropFor(card.dataset.resumeTitle)
+    if (!backdrop) return
+    const thumb = card.querySelector('.resume-thumb')
+    if (!thumb) return
+    const url = imageUrl(backdrop)
+    const img = thumb.querySelector('img')
+    if (img) {
+      if (img.dataset.backdrop) return
+      img.dataset.backdrop = '1'
+      img.src = url
+      return
+    }
+    thumb.insertAdjacentHTML('afterbegin', `<img src="${escAttr(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-backdrop="1">`)
+  })
+}
+
+// 分类区改成纵向网格：分区标题 + 平铺海报网格（同片库规格），
+// 滚到哪个分区才取哪个分区的数据，没滚到的先铺骨架屏。
+const SHELF_OBSERVER_MARGIN = '500px 0px'
+let homeCategoryObserver = null
+
+function setupHomeCategories(myToken) {
+  if (homeCategoryObserver) {
+    homeCategoryObserver.disconnect()
+    homeCategoryObserver = null
+  }
+  const loaded = new Set()
+
+  const loadCategory = async category => {
+    if (loaded.has(category.id) || myToken !== homeToken) return
+    loaded.add(category.id)
+    let items = []
+    try {
+      items = (await fetchBrowseItems(category.id)).slice(0, SHELF_LIMIT)
+    } catch {}
+    if (myToken !== homeToken) return
+    const box = document.getElementById('shelf-' + category.id)
+    if (!box || !box.isConnected) return
+    box.innerHTML = categoryShelf(category, items)
+  }
+
+  loadCategory(CATEGORIES[0])
+
+  if (typeof IntersectionObserver === 'undefined') {
+    for (const category of CATEGORIES.slice(1)) loadCategory(category)
+    return
+  }
+
+  homeCategoryObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const category = CATEGORIES.find(item => 'shelf-' + item.id === entry.target.id)
+      if (category) loadCategory(category)
+      homeCategoryObserver?.unobserve(entry.target)
+    }
+  }, { rootMargin: SHELF_OBSERVER_MARGIN })
+  for (const category of CATEGORIES.slice(1)) {
+    const section = document.getElementById('shelf-' + category.id)
+    if (section) homeCategoryObserver.observe(section)
+  }
+}
+
+function categorySkeleton(category) {
+  return `
+    <section class="shelf home-shelf" id="shelf-${category.id}">
+      <div class="shelf-head">
+        <h2>${esc(category.title)}</h2>
+        <a class="shelf-more" href="#/browse/${category.id}">全部</a>
+      </div>
+      <div class="board-grid home-grid">
+        ${Array.from({ length: 12 }, (_, index) => `<span class="skeleton-poster" style="animation-delay:${index * 40}ms"></span>`).join('')}
+      </div>
+    </section>
+  `
+}
+
+function categoryShelf(category, items) {
+  return `
+    <div class="shelf-head">
+      <h2>${esc(category.title)}</h2>
+      <a class="shelf-more" href="#/browse/${category.id}">全部</a>
+    </div>
+    <div class="board-grid home-grid">
+      ${items.length ? items.map(browseCard).join('') : '<div class="empty board-empty"><p>暂时没有内容。</p></div>'}
+    </div>
+  `
+}
+
 async function loadHomeFeatured(myToken) {
   try {
     const data = await getJSON('/api/discover')
     if (myToken !== homeToken || data.provider !== 'tmdb') return
+    rememberHomeBackdrops(data)
 
     const picked = []
     for (const section of data.sections || []) {
@@ -291,50 +408,6 @@ function selectFeatured(items, activeIndex, myToken = homeToken, animate = true)
       - (track.clientWidth - activeCard.clientWidth) / 2
     track.scrollTo({ left, behavior: animate ? 'smooth' : 'auto' })
   }
-}
-
-async function loadHomeCategories(myToken) {
-  await Promise.all(CATEGORIES.map(async category => {
-    let items = []
-    try {
-      items = (await fetchBrowseItems(category.id)).slice(0, SHELF_LIMIT)
-    } catch {}
-    if (myToken !== homeToken) return
-    const box = document.getElementById('shelf-' + category.id)
-    if (!box || !box.isConnected) return
-    box.innerHTML = categoryShelf(category, items)
-  }))
-}
-
-function categorySkeleton(category) {
-  return `
-    <section class="shelf home-shelf" id="shelf-${category.id}">
-      <div class="shelf-head">
-        <h2>${esc(category.title)}</h2>
-        <a class="shelf-more" href="#/browse/${category.id}">全部</a>
-      </div>
-      <div class="shelf-track">
-        ${Array.from({ length: 8 }, (_, index) => `
-          <span class="skeleton-item">
-            <span class="skeleton-poster" style="animation-delay:${index * 40}ms"></span>
-            <span class="skeleton-caption"><span class="skeleton-bar skeleton-name"></span></span>
-          </span>
-        `).join('')}
-      </div>
-    </section>
-  `
-}
-
-function categoryShelf(category, items) {
-  return `
-    <div class="shelf-head">
-      <h2>${esc(category.title)}</h2>
-      <a class="shelf-more" href="#/browse/${category.id}">全部</a>
-    </div>
-    <div class="shelf-track">
-      ${items.length ? items.map(browseCard).join('') : '<span class="shelf-empty">暂时没有内容</span>'}
-    </div>
-  `
 }
 
 function renderDiscover() {

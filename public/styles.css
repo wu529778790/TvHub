@@ -1141,6 +1141,24 @@ body.is-home .site-header {
   box-shadow: 0 0 0 2px rgba(244, 193, 93, 0.35);
 }
 
+.resume-card:hover .play-hint,
+.resume-card:focus-visible .play-hint {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
+/* 首页分类网格：复用片库的 board-grid 规格，只收一下上边距 */
+.home-grid {
+  margin-top: 10px;
+}
+
+@media (max-width: 900px) {
+  .home-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 10px;
+  }
+}
+
 /* ---------- browse（首页：按分类逛片源） ---------- */
 
 .browse-page {
