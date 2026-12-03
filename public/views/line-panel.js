@@ -61,13 +61,13 @@ function paintOverlay(preparing) {
   if (!preparing) {
     if (label) label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
     if (!note) return
-    if (state.playIntent) note.textContent = '线路到了自动播放，请稍候'
+    if (state.playIntent) note.textContent = '正在取线路…'
     else if (record) note.textContent = '从上次看到的位置继续'
     else if (state.lines.length) {
       const line = state.lines[state.lineIndex] || state.lines[0]
       note.textContent = `${state.lines.length} 条线路 · 默认 ${shortSourceName(line.sourceName)}`
     }
-    else note.textContent = '从多个片源取线路，试播后自动选最快'
+    else note.textContent = '正在取线路…'
     return
   }
 
@@ -85,10 +85,10 @@ function paintOverlay(preparing) {
   }
 
   const tail = state.playIntent
-    ? '马上开始播放'
+    ? '马上播放'
     : record
-      ? '找到能播的线路就从上次的位置继续'
-      : state.autoPlayOnTest ? '找到能播的线路就自动播放' : '测完点一下就能播'
+      ? '继续上次进度'
+      : state.autoPlayOnTest ? '自动播放' : '待播放'
   note.textContent = progress + tail
 }
 

@@ -90,7 +90,7 @@ function finishLines(group, target) {
     return
   }
 
-  setMessage('没有取到播放地址，返回换一部或稍后再试')
+  setMessage('没有取到播放地址')
   state.playIntent = false
   updateOverlayLabel()
   renderAltSources(group)
@@ -384,7 +384,7 @@ function settleBestLine() {
     state.autoPlayOnTest = false
     state.playIntent = false
     updateOverlayLabel()
-    setMessage('线路都没通过试播，换一条线路或换个片源试试')
+    setMessage('线路都没通过试播')
     return
   }
 

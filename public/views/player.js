@@ -113,7 +113,7 @@ function playInitial(options = {}) {
   if (!options.auto && !state.playIntent && state.lineTesting) {
     state.playIntent = true
     updateOverlayLabel()
-    showToast('正在试播线路，测完自动播放最快的一条')
+    showToast('正在试播线路')
     return
   }
   // 用户亲自点的播放就别再自动换线路了；播放意图触发的自动起播还可以被测速结果优化
@@ -386,7 +386,7 @@ function startVideo(video) {
     }
     video.muted = true
     video.play().catch(onPlayBlocked)
-    showToast('浏览器拦截了带声音的自动播放，先静音播放；点一下页面即可恢复声音')
+    showToast('已静音播放，点页面恢复声音')
     unmuteOnFirstGesture(video)
   })
 }
@@ -412,14 +412,14 @@ function onPlayBlocked() {
   updatePlayerStage()
   const overlay = document.getElementById('playerOverlay')
   if (!overlay) {
-    setMessage('点击播放按钮开始')
+    setMessage('点击播放')
     return
   }
   overlay.classList.remove('is-hidden')
   const label = document.getElementById('overlayLabel')
   const note = document.getElementById('overlayNote')
   if (label) label.textContent = '点击播放'
-  if (note) note.textContent = '浏览器拦截了自动播放，点一下开始'
+  if (note) note.textContent = ''
 }
 
 function armPlaybackTimeout(token) {
@@ -481,7 +481,7 @@ function failover(reason) {
 
   state.player.playing = false
   hideLoading()
-  setMessage(reason + '，所有线路都试过了。可以稍后刷新再试。')
+  setMessage(reason + '，所有线路都试过了')
   updatePlayerStage()
 }
 

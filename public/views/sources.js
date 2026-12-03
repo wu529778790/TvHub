@@ -19,12 +19,10 @@ function renderSources() {
     <section class="sources-page">
       <div class="page-head">
         <h1>设置</h1>
-        <p>片源与播放偏好都只保存在当前浏览器，换设备后需要重新设置。</p>
       </div>
 
       <div class="settings-section-head">
         <h2>片源管理</h2>
-        <p>TvHub 通过苹果 CMS V10 采集接口取数据。排序靠前的片源会优先展示，也可以随时关掉不稳定的源。</p>
       </div>
 
       <div class="source-toolbar">
@@ -57,7 +55,6 @@ function renderSources() {
       <form class="tvbox-import" id="tvboxImportForm">
         <div class="tvbox-head">
           <strong>从 TVBox 配置导入</strong>
-          <p>粘贴 TVBox 配置地址，会挑出里面的 CMS 采集站点（type=1），勾选后加为自定义片源。默认片源不受影响。</p>
         </div>
         <div class="tvbox-input">
           <input id="tvboxConfigUrl" type="url" placeholder="配置地址，例如 https://example.com/tvbox.json" required>
@@ -69,7 +66,6 @@ function renderSources() {
 
       <section class="preference-panel" aria-labelledby="playPreferenceTitle">
         <h2 id="playPreferenceTitle">播放偏好</h2>
-        <p>片头片尾时间点由播放器里的「片头设为此处」「片尾设为此处」记录。</p>
         <div class="source-row preference-row">
           <label class="switch" aria-label="自动跳过片头片尾">
             <input type="checkbox" id="settingsSkipAuto"${state.skip.auto !== false ? ' checked' : ''}>

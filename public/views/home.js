@@ -34,9 +34,8 @@ function renderDiscover() {
   app.innerHTML = `
     <section class="board-page">
       <div class="page-head board-head">
-        <p class="kicker">热榜</p>
-        <h1>这周大家在看什么</h1>
-        <p id="discoverNote">片单来自公开榜单，点一张直接找片源</p>
+        <h1>榜单</h1>
+        <p id="discoverNote"></p>
       </div>
       <div class="discover-body" id="discoverBody">${skeletonShelves()}</div>
     </section>
@@ -98,7 +97,7 @@ async function loadDiscover(container) {
     if (!container.isConnected) return
     container.innerHTML = `<div class="curated-grid">${CURATED.map(curatedCard).join('')}</div>`
     const note = document.getElementById('discoverNote')
-    if (note) note.textContent = '榜单暂时取不到，先看编辑片单'
+    if (note) note.textContent = '榜单暂时取不到'
     container.querySelectorAll('[data-q]').forEach(button => {
       button.addEventListener('click', () => goSearch(button.dataset.q))
     })
@@ -109,7 +108,7 @@ function applyDiscoverNote() {
   const note = document.getElementById('discoverNote')
   if (!note) return
   const provider = state.discoverProvider === 'tmdb' ? 'TMDB' : state.discoverProvider === 'douban' ? '豆瓣' : '公开'
-  note.textContent = `片单来自${provider}榜单，点一张直接找片源`
+  note.textContent = provider
 }
 
 function shelfMarkup(section) {
@@ -134,7 +133,6 @@ function shelfMarkup(section) {
             <small>${total ? total + ' 部' : '完整榜单'}</small>
           </span>
           <span class="shelf-name">${moreLabel}</span>
-          <span class="shelf-meta">在完整榜单里挑</span>
         </a>
       </div>
     </div>
@@ -200,10 +198,10 @@ function renderBoard(boardId) {
 
   app.innerHTML = `
     <section class="board-page">
-      <a class="back-btn" href="#/discover">← 返回热榜</a>
+      <a class="back-btn" href="#/discover">← 榜单</a>
       <div class="page-head board-head">
         <h1 id="boardTitle">${esc((cached && cached.title) || '榜单')}</h1>
-        <p id="boardNote">${cached ? esc(boardNoteText(cached)) : '正在加载完整榜单…'}</p>
+        <p id="boardNote">${cached ? esc(boardNoteText(cached)) : '加载中…'}</p>
       </div>
       <div class="board-grid" id="boardGrid">${cached ? cached.items.map((item, index) => boardCard(item, index)).join('') : boardSkeleton(12)}</div>
       <div class="board-foot" id="boardFoot"></div>
@@ -267,7 +265,7 @@ function renderBoard(boardId) {
   function renderFoot() {
     if (!foot) return
     if (hasMore) {
-      foot.innerHTML = `<button type="button" class="btn btn-small" id="boardMore">加载更多${total ? `（已显示 ${loaded} / ${total}）` : ''}</button>`
+      foot.innerHTML = `<button type="button" class="btn btn-small" id="boardMore">加载更多${total ? `（${loaded} / ${total}）` : ''}</button>`
       document.getElementById('boardMore')?.addEventListener('click', loadNext)
       observeMore()
       return
@@ -304,7 +302,7 @@ function renderBoard(boardId) {
       itemsSoFar = itemsSoFar.concat(items)
 
       if (!loaded) {
-        grid.innerHTML = '<div class="empty board-empty"><p>这个榜单暂时没有内容。</p></div>'
+        grid.innerHTML = '<div class="empty board-empty"><p>暂时没有内容。</p></div>'
         foot.innerHTML = ''
         return
       }

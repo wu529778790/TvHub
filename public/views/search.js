@@ -42,7 +42,6 @@ function renderSearch(keyword, options = {}) {
   app.innerHTML = `
     <section class="search-view">
       <div class="search-head">
-        <p class="kicker">搜索结果</p>
         <h1>${esc(query)}</h1>
       </div>
 
@@ -376,8 +375,7 @@ function renderResults() {
         <div class="empty" style="grid-column:1/-1">
           <span class="big">源</span>
           <h2>还没有启用片源</h2>
-          <p>先打开片源管理，启用几个采集接口，再回来搜索。</p>
-          <a class="btn btn-small" href="#/sources">去设置片源</a>
+          <a class="btn btn-small" href="#/sources">片源管理</a>
         </div>
       `
       return
@@ -388,7 +386,6 @@ function renderResults() {
         <div class="empty" style="grid-column:1/-1">
           <span class="big">无</span>
           <h2>没有搜到《${esc(state.search.keyword)}》</h2>
-          <p>换一个更短的关键词，或去「片源」页多开几个源再试。</p>
           <a class="btn btn-small" href="#/sources">管理片源</a>
         </div>
       `
@@ -399,7 +396,6 @@ function renderResults() {
       <div class="empty" style="grid-column:1/-1">
         <span class="big">空</span>
         <h2>没有符合筛选的片子</h2>
-        <p>换个类型或年份，也可以清空筛选重新看。</p>
         <button type="button" class="btn btn-small" id="resetFilters">清空筛选</button>
       </div>
     `
@@ -415,7 +411,7 @@ function renderResults() {
   }
 
   const fuzzyNote = state.search.fuzzy
-    ? '<div class="fuzzy-note"><b>没有精确匹配</b><span>下面是片名接近的结果，换个更短的关键词可能更准。</span></div>'
+    ? '<div class="fuzzy-note"><b>没有精确匹配</b></div>'
     : ''
   grid.innerHTML = fuzzyNote + groups.map((group, index) => posterCard(group, index)).join('')
 }

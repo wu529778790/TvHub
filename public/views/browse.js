@@ -32,9 +32,8 @@ function renderBrowse(categoryId) {
   app.innerHTML = `
     <section class="browse-page">
       <div class="browse-head">
-        <p class="kicker">TvHub 片库</p>
-        <h1>按分类看片</h1>
-        <p class="browse-note" id="browseNote">${category.title} · ${all.length ? `从 ${Math.min(all.length, PAGE_SOURCES)} 个片源取最新入库，点一张直接找线路` : '先启用片源，再来逛分类'}</p>
+        <h1 class="sr-only">TvHub 影视片源</h1>
+        <p class="browse-note" id="browseNote">${all.length ? '正在取片…' : '还没有启用片源'}</p>
       </div>
 
       <div class="browse-tabs" role="tablist" aria-label="片库分类">
@@ -51,8 +50,8 @@ function renderBrowse(categoryId) {
   const note = document.getElementById('browseNote')
 
   if (!sources.length) {
-    grid.innerHTML = '<div class="empty board-empty"><p>先在设置里启用至少一个片源。</p></div>'
-    foot.innerHTML = '<a class="btn btn-small" href="#/sources">去设置片源</a>'
+    grid.innerHTML = '<div class="empty board-empty"><p>还没有启用片源。</p></div>'
+    foot.innerHTML = '<a class="btn btn-small" href="#/sources">片源管理</a>'
     return
   }
 
@@ -60,7 +59,6 @@ function renderBrowse(categoryId) {
   let loading = false
   let hasMore = true
   let shown = 0
-  let lastOk = 0
   let observer = null
   const seen = new Set()
 
@@ -105,20 +103,20 @@ function renderBrowse(categoryId) {
   function renderFoot() {
     if (!foot) return
     if (hasMore) {
-      foot.innerHTML = `<button type="button" class="btn btn-small" id="browseMore">加载更多（已显示 ${shown} 部）</button>`
+      foot.innerHTML = `<button type="button" class="btn btn-small" id="browseMore">加载更多（${shown} 部）</button>`
       document.getElementById('browseMore')?.addEventListener('click', loadNext)
       observeMore()
       return
     }
     stopObserve()
-    foot.innerHTML = shown ? `<span class="board-done">已显示全部 ${shown} 部 · 来自 ${lastOk || sources.length} 个片源</span>` : ''
+    foot.innerHTML = shown ? `<span class="board-done">已显示全部 ${shown} 部</span>` : ''
   }
 
   async function loadNext() {
     if (loading || !hasMore) return
     loading = true
     const nextPage = page + 1
-    foot.innerHTML = `<span class="board-loading"><span class="spinner"></span>正在从 ${sources.length} 个片源取片…</span>`
+    foot.innerHTML = `<span class="board-loading"><span class="spinner"></span>正在取片…</span>`
 
     let done = 0
     let failed = 0
@@ -140,7 +138,7 @@ function renderBrowse(categoryId) {
       } finally {
         done += 1
         if (myToken === token && foot && loading) {
-          foot.innerHTML = `<span class="board-loading"><span class="spinner"></span>已取 ${done}/${sources.length} 个片源…</span>`
+          foot.innerHTML = `<span class="board-loading"><span class="spinner"></span>已取 ${done}/${sources.length}</span>`
         }
       }
     })
@@ -149,7 +147,6 @@ function renderBrowse(categoryId) {
 
     page = nextPage
     hasMore = anyMore
-    lastOk = ok
     const fresh = mergeItems(collected, seen)
     const cards = fresh.slice(0, PAGE_CARDS)
     if (cards.length) {
@@ -159,9 +156,9 @@ function renderBrowse(categoryId) {
     }
 
     if (shown) {
-      note.textContent = `${category.title} · ${ok} 个片源取到 ${shown} 部${failed ? `（${failed} 个源未响应）` : ''}，继续下滑换一批`
+      note.textContent = `${shown} 部${failed ? `（${failed} 个源未响应）` : ''}`
     } else if (failed === sources.length) {
-      grid.innerHTML = '<div class="empty board-empty"><p>这个分类暂时取不到内容，换一个分类试试。</p></div>'
+      grid.innerHTML = '<div class="empty board-empty"><p>暂时没有内容。</p></div>'
       hasMore = false
     }
 

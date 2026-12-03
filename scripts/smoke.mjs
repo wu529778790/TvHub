@@ -270,13 +270,16 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.board-card').length > 0, null, { timeout: 20000 })
     const home = await page.evaluate(() => ({
       h1: document.querySelector('.browse-head h1')?.textContent || '',
+      kicker: !!document.querySelector('.browse-head .kicker'),
+      note: document.getElementById('browseNote')?.textContent || '',
       tabs: document.querySelectorAll('.browse-tab').length,
       activeTab: (document.querySelector('.browse-tab.is-active')?.textContent || '').trim(),
       nav: [...document.querySelectorAll('.nav a')].filter(a => getComputedStyle(a).display !== 'none').map(item => item.textContent.trim()),
       tabbar: [...document.querySelectorAll('.tabbar [data-tab]')].map(item => item.textContent.trim()).filter(Boolean)
     }))
     if (home.tabs !== 5) errors.push('首页分类 tabs 不是 5 个')
-    if (home.h1 !== '按分类看片') errors.push('首页 h1 不是站点级文案')
+    if (home.h1 !== 'TvHub 影视片源' || home.kicker) errors.push('首页还有多余的可见标题文案')
+    if (!/部|正在取片/.test(home.note)) errors.push('首页状态行没有片数')
     if (home.activeTab !== '电影') errors.push('首页默认分类不是电影')
     if (!home.nav.includes('榜单')) errors.push('导航里没有榜单入口')
     if (home.tabbar.join('/') !== '首页/榜单/搜索/我的') errors.push('底部导航不是 首页/榜单/搜索/我的')

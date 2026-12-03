@@ -166,7 +166,7 @@ function renderDetailShell(title, year, meta) {
             ${poster ? `<img class="loading-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
             <div class="loading-player-overlay">
               <span class="spinner"></span>
-              <p id="detailLoadingText">正在 ${total} 个片源里找《${esc(title)}》…</p>
+              <p id="detailLoadingText">正在查找《${esc(title)}》…</p>
             </div>
           </div>
 
@@ -201,8 +201,8 @@ function updateDetailLoading(done, total, matched) {
   const text = document.getElementById('detailLoadingText')
   if (!text) return
   text.textContent = matched
-    ? `已检查 ${done}/${total} 个片源 · 找到 ${matched} 个相关结果`
-    : `正在 ${total} 个片源里找《${state.detailQuery ? state.detailQuery.title : ''}》… ${done}/${total}`
+    ? `${done}/${total} · 找到 ${matched} 部`
+    : `正在查找《${state.detailQuery ? state.detailQuery.title : ''}》… ${done}/${total}`
 }
 
 function detailMetaBits(group, meta) {
@@ -213,7 +213,7 @@ function detailMetaBits(group, meta) {
   if (year) parts.push(`<span>${esc(year)}</span>`)
   if (type) parts.push(`<span>${esc(type)}</span>`)
   if (area) parts.push(`<span>${esc(area)}</span>`)
-  if (group && Array.isArray(group.sources)) parts.push(`<span>${group.sources.length} 个片源</span>`)
+  if (group && Array.isArray(group.sources)) parts.push(`<span>${group.sources.length} 源</span>`)
   const rate = Number(meta && meta.rate)
   if (rate > 0) parts.push(`<span class="detail-rate">★ ${rate.toFixed(1)}</span>`)
   return parts.join('')
@@ -333,7 +333,7 @@ function renderNotFound(title, detail) {
       <div class="empty">
         <span class="big">无</span>
         <h2>没找到《${esc(title)}》</h2>
-        <p>${esc(detail || '可能片源里暂时没有这部，换个关键词或启用更多片源再试。')}</p>
+        ${detail ? `<p>${esc(detail)}</p>` : ''}
         <div style="display:flex;gap:8px">
           <button type="button" class="btn btn-small" id="notFoundSearch">搜索《${esc(title)}》</button>
           <button type="button" class="btn btn-small" id="notFoundBack">返回搜索</button>

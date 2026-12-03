@@ -16,7 +16,6 @@ function renderLibrary() {
     <section class="library">
       <div class="page-head">
         <h1>我的片匣</h1>
-        <p>收藏和进度只存在这台设备，换个浏览器就看不到了。</p>
         <a class="lib-settings-link" href="#/sources">片源管理和播放偏好 <span aria-hidden="true">→</span></a>
       </div>
 
@@ -24,7 +23,7 @@ function renderLibrary() {
         <h2>继续观看</h2>
         ${watch.length ? `<div class="lib-list">${watch.map((record, index) => watchRow(record, index)).join('')}</div>` : `
           <div class="empty">
-            <p>还没有观看记录，去搜一部试试。</p>
+            <p>还没有观看记录。</p>
           </div>
         `}
       </div>
@@ -33,7 +32,7 @@ function renderLibrary() {
         <h2>收藏片单</h2>
         ${favorites.length ? `<div class="poster-grid" id="favoriteGrid">${favorites.map((record, index) => favoriteCard(record, index)).join('')}</div>` : `
           <div class="empty">
-            <p>还没有收藏。搜索结果卡片左上角的星标就是收藏按钮。</p>
+            <p>还没有收藏。</p>
           </div>
         `}
       </div>
