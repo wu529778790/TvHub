@@ -8,6 +8,7 @@ export {
   lineScore,
   lineTest,
   lineTestRank,
+  resumeStubIndex,
   lineTag,
   lineQualityLabel,
   lineCaption,
@@ -28,6 +29,14 @@ function mediaKind(url) {
   if (/\.m3u8$/i.test(path) || /[?&](?:type|format)=m3u8/i.test(value)) return 'm3u8'
   if (/\.(?:mp4|webm|m4v|ogv|mov)$/i.test(path)) return 'mp4'
   return 'frame'
+}
+
+// 续播先插的单集线路只是占位：真实线路回来后按地址优先、线路名兜底找到它并原位替换。
+function resumeStubIndex(lines, incoming) {
+  const urls = new Set((incoming.episodes || []).map(item => item && item.url).filter(Boolean))
+  const byUrl = lines.findIndex(line => line.stub && (line.episodes || []).some(item => item && urls.has(item.url)))
+  if (byUrl >= 0) return byUrl
+  return lines.findIndex(line => line.stub && line.sourceId === incoming.sourceId && line.lineName === incoming.lineName)
 }
 
 // 清单走同源代理补 Referer/跨域，分片地址会被改写成源站绝对地址后直连

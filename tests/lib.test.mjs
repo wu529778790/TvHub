@@ -10,7 +10,7 @@ import {
 } from '../public/lib/text.js'
 import { buildGroups, groupTypes } from '../public/lib/group.js'
 import { resumeMeta } from '../public/lib/nav.js'
-import { mediaKind, formatClock } from '../public/lib/media.js'
+import { mediaKind, formatClock, resumeStubIndex } from '../public/lib/media.js'
 import { fallbackQueryOf } from '../src/search-title.js'
 import { rewriteManifest } from '../src/lib/manifest.js'
 import { assertPublicUrl } from '../src/lib/url.js'
@@ -118,6 +118,22 @@ test('线路类型判断：清单、直链与网页线路', () => {
   assert.equal(mediaKind('https://api.example.com/play?type=m3u8&id=1'), 'm3u8')
   assert.equal(mediaKind('https://v.qq.com/x/cover/abc.html'), 'frame')
   assert.equal(mediaKind(''), 'frame')
+})
+
+test('续播占位线路可以被完整线路按地址或名称替换', () => {
+  const stub = { stub: true, sourceId: 's1', lineName: '上次线路', episodes: [{ name: '第2集', url: 'https://cdn.example.com/02.m3u8' }] }
+  const byUrl = {
+    sourceId: 's2',
+    lineName: '完整线路',
+    episodes: [
+      { name: '第1集', url: 'https://cdn.example.com/01.m3u8' },
+      { name: '第2集', url: 'https://cdn.example.com/02.m3u8' }
+    ]
+  }
+  const byName = { sourceId: 's1', lineName: '上次线路', episodes: [{ name: '第1集', url: 'https://other.example.com/01.m3u8' }] }
+  assert.equal(resumeStubIndex([stub], byUrl), 0)
+  assert.equal(resumeStubIndex([stub], byName), 0)
+  assert.equal(resumeStubIndex([{ ...stub, stub: false }], byName), -1)
 })
 
 test('时间格式：一小时以内不显示小时位', () => {

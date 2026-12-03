@@ -3,7 +3,7 @@ import { state, findWatch } from '../lib/store.js'
 import { showToast } from '../lib/ui.js'
 import { episodeNumber } from '../lib/text.js'
 import { getJSON, detailPath } from '../lib/api.js'
-import { mediaKind, lineScore, lineTest, lineTestRank, shortSourceName } from '../lib/media.js'
+import { mediaKind, lineScore, lineTest, lineTestRank, resumeStubIndex, shortSourceName } from '../lib/media.js'
 import { warmHls } from '../lib/hls.js'
 import { renderAltSources, refreshLineViews, updateOverlayLabel, playbackStarted } from './line-panel.js'
 import { renderEpisodes, mappedEpisodeIndex, selectLine, playInitial, playEpisode, setMessage } from './player.js'
@@ -120,22 +120,42 @@ function currentLineKey() {
 }
 
 function mergeLines(fresh) {
-  const keepKey = currentLineKey()
+  let keepLine = state.lines[state.lineIndex]
   const firstLoad = state.lines.length === 0
   const seen = new Set(state.lines.map(lineDedupeKey))
   const added = []
+  let changed = false
+  let replacedActive = false
+
   for (const line of fresh) {
+    const stubIndex = resumeStubIndex(state.lines, line)
+    if (stubIndex >= 0) {
+      const stub = state.lines[stubIndex]
+      const full = { ...line, priority: line.priority ?? stub.priority }
+      state.lines[stubIndex] = full
+      seen.delete(lineDedupeKey(stub))
+      seen.add(lineDedupeKey(full))
+      if (stubIndex === state.lineIndex) {
+        keepLine = full
+        replacedActive = true
+      }
+      changed = true
+      continue
+    }
     const key = lineDedupeKey(line)
     if (seen.has(key)) continue
     seen.add(key)
     added.push(line)
   }
-  if (!added.length) return
+  if (!changed && !added.length) return
 
   state.lines = state.lines.concat(added).sort((a, b) => lineScore(b) - lineScore(a))
 
+  const kept = keepLine ? state.lines.indexOf(keepLine) : -1
+  if (kept >= 0) state.lineIndex = kept
+  else if (state.lineIndex >= state.lines.length) state.lineIndex = 0
+
   if (firstLoad) {
-    state.lineIndex = 0
     state.episodeIndex = 0
     if (!state.resumeApplied) {
       state.resumeApplied = true
@@ -143,10 +163,10 @@ function mergeLines(fresh) {
     }
     const episodeSection = document.getElementById('episodeSection')
     if (episodeSection) episodeSection.hidden = false
-  } else {
-    const kept = keepKey ? state.lines.findIndex(line => lineKey(line) === keepKey) : -1
-    if (kept >= 0) state.lineIndex = kept
-    else if (state.lineIndex >= state.lines.length) state.lineIndex = 0
+  } else if (replacedActive && state.resumeRecord && !state.lineManual) {
+    // 单集占位被完整线路替换后，按记录里的集数重新定位，别停在原来的第 1 格。
+    state.resumeApplied = true
+    applyResumePoint()
   }
 
   // 继续观看的那条线路可能比首个响应晚到，用户还没点播放时补一次定位
@@ -205,7 +225,8 @@ function seedResumeLine(meta) {
     sourceName,
     lineName,
     episodes: [{ name: episodeName, url }],
-    priority: 0
+    priority: 0,
+    stub: true
   }])
 
   const index = state.lines.findIndex(line => line.sourceId === sourceId && line.lineName === lineName)
