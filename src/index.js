@@ -8,6 +8,7 @@ import { fetchWithTimeout, readTextLimited, readBytesLimited, corsHeaders, json 
 import { collectSearchItems, normalizeListItem, parsePlayGroups } from './lib/maccms.js'
 import { rewriteManifest } from './lib/manifest.js'
 import { CACHE_SCHEMA, cachedJson, cacheKeyOf, getCache } from './lib/cache.js'
+import { hashText, resolveConfig } from './lib/config.js'
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
 // 搜索要尽快出结果，等太久不如让这一源先失败；详情和图片可以多等一会儿。
@@ -104,6 +105,8 @@ async function handleApi(request, env, ctx, url) {
   switch (url.pathname) {
     case '/api/sources':
       return handleSources(request, env)
+    case '/api/config':
+      return handleConfig(request, env)
     case '/api/tvbox/config':
       return handleTvboxConfig(request, env, url)
     case '/api/tvbox/import':
@@ -137,6 +140,27 @@ function handleSources(request, env) {
     ...corsHeaders(request, env)
   }
   return json({ ok: true, version: SOURCES_VERSION, sources: publicSources() }, 200, request, env, headers)
+}
+
+// 公开配置：空壳与 TV 网页模式共用的一份 JSON。站点只给 id，真实地址不出 Worker。
+// 支持 KV 覆盖（TVHUB_CONFIG 绑定的 config 键），改完一分钟内全网生效；KV 不可用就回退默认。
+async function handleConfig(request, env) {
+  const { config, errors } = await resolveConfig(env)
+  const body = JSON.stringify(config)
+  const etag = '"cfg-' + hashText(body) + '"'
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=60',
+    'ETag': etag,
+    'Vary': 'Origin',
+    'X-Content-Type-Options': 'nosniff',
+    ...(errors.length ? { 'X-Config-Degraded': '1' } : {}),
+    ...corsHeaders(request, env)
+  }
+  if (request.headers.get('If-None-Match') === etag) {
+    return new Response(null, { status: 304, headers })
+  }
+  return new Response(body, { status: 200, headers })
 }
 
 // TVBox 订阅：把内置片源导出成 TVBox 能直接吃的 CMS 站点列表。

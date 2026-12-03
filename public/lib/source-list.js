@@ -28,9 +28,12 @@ function mergeSources(stored, defaults) {
   }
 
   const byId = new Map(storedList.map(source => [source.id, source]))
-  const byUrl = new Map(storedList.map(source => [normalizeUrl(source.url), source]))
+  const byUrl = new Map(
+    storedList.filter(source => source.url).map(source => [normalizeUrl(source.url), source])
+  )
   const merged = defaults.map(defaultSource => {
-    const old = byId.get(defaultSource.id) || byUrl.get(normalizeUrl(defaultSource.url))
+    const old = byId.get(defaultSource.id) ||
+      (defaultSource.url ? byUrl.get(normalizeUrl(defaultSource.url)) : null)
     return {
       ...defaultSource,
       builtin: true,
@@ -41,7 +44,7 @@ function mergeSources(stored, defaults) {
 
   for (const old of storedList) {
     if (!old.custom) continue
-    if (merged.some(item => normalizeUrl(item.url) === normalizeUrl(old.url))) continue
+    if (old.url && merged.some(item => item.url && normalizeUrl(item.url) === normalizeUrl(old.url))) continue
     merged.push({ ...old, custom: true })
   }
   return merged
@@ -53,7 +56,8 @@ function persistSources() {
     list: state.sources.map(source => ({
       id: source.id,
       name: source.name,
-      url: source.url,
+      ...(source.url ? { url: source.url } : {}),
+      host: source.host || '',
       priority: source.priority,
       enabled: source.enabled !== false,
       note: source.note || '',

@@ -94,6 +94,8 @@ npx wrangler deploy
 | `ALLOWED_SOURCE_HOSTS` | 可选。限制自定义片源允许的域名，逗号分隔，子域名自动放行。不填则不限制。内置片源不受影响。 |
 | `ALLOWED_ORIGIN` | 可选。允许跨域读取 API 的站点源，逗号分隔。默认只允许同源。 |
 | `TVBOX_PASSWORD` | 可选。设置后才开启 `/api/tvbox/config`，值作为 TVBox 订阅口令。不设置时接口返回 403。 |
+| `TVHUB_CONFIG` | 可选。KV 命名空间绑定，键 `config` 存配置补丁 JSON；改完一分钟内生效，不用发版。 |
+| `TVHUB_CONFIG_JSON` | 可选。直接填一份补丁 JSON，适合临时调试；优先级低于 KV。 |
 | `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
 在 Cloudflare 控制台 Worker 的 **Settings → Variables and Secrets** 填，或者本地复制 `.dev.vars.example` 为 `.dev.vars`。
@@ -181,6 +183,39 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 
 配置框上方还有一排「常用接口」预设，来自 [tvbox.shenzjd.com](https://tvbox.shenzjd.com/) 的接口清单（`/api/tvbox/presets`，服务端取回并缓存 30 分钟），点一下直接读取，不用手打地址。导航站最近一次检测没通过的接口会淡化显示，仍然可以点开试；清单拉取失败时只保留手工粘贴。
 
+## 配置中心
+
+`GET /api/config` 返回一份可以公开的配置，TV 壳、TV 网页模式和社区订阅共用同一份：
+
+- `sites[]` 只给 `id`（内建源）或 `api`（社区源）。内建源的上游地址留在 Worker，不会出现在响应里。
+- `home.boards` 是首页榜单定义，`rules` 是搜索并发、线路数、测速超时等默认值，`shell` 给壳保留最低版本和下载地址。
+- `lives` / `pars` 先留空，占位给后面的直播和网页解析。
+
+改配置不用发版：在 Cloudflare 控制台建一个 KV 命名空间，绑定为 `TVHUB_CONFIG`，键 `config` 放一份补丁 JSON：
+
+```json
+{
+  "version": 12,
+  "updatedAt": "2026-12-03T12:00:00Z",
+  "rules": { "concurrency": 4 },
+  "sites": [{ "key": "bfzy", "enabled": false }],
+  "disableSources": ["360zy"]
+}
+```
+
+补丁是增量合并：`sites` 按 `key` 覆盖字段或追加社区源，`disableSources` 一键下线；`home`、`rules`、`shell` 做浅合并，其余内建源保持不变。KV 读失败或 JSON 坏了会退回代码里的默认配置并打日志，接口不会因此 500。响应带 ETag 和 60 秒缓存，内容变了下一个请求就能拿到。
+
+多订阅沿用 TVBox 的多仓包装格式，壳按顺序拉取后合并，先出现的优先（官方站点不会被社区配置顶掉）：
+
+```json
+{ "urls": [
+  { "name": "官方", "url": "https://你的域名/api/config" },
+  { "name": "社区", "url": "https://example.com/tvhub.json" }
+] }
+```
+
+临时调试也可以不建 KV，直接在 Worker 变量里填 `TVHUB_CONFIG_JSON`（同一份补丁 JSON，优先级低于 KV）。
+
 ## 首页片单从哪来
 
 首页的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
@@ -197,7 +232,8 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 
 | 路径 | 说明 |
 | --- | --- |
-| `GET /api/sources` | 默认片源列表和版本号 |
+| `GET /api/sources` | 默认片源列表和版本号（只返回 id、名称、域名和开关，不含上游地址） |
+| `GET /api/config` | 公开配置（站点只给 `id`，供 TV 壳和社区订阅使用；带 ETag，KV 覆盖后一分钟内生效） |
 | `GET /api/search?source=bfzy&wd=庆余年&page=1` | 单源搜索，返回归一化后的条目 |
 | `GET /api/search?url=https://.../api.php/provide/vod/&wd=庆余年` | 自定义源搜索 |
 | `GET /api/detail?source=bfzy&id=139284` | 单源详情，返回线路和分集 |

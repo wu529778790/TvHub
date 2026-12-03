@@ -35,6 +35,23 @@ export const SOURCES = [
   { id: 'ikunm3u8', name: 'iKun m3u8 版', url: 'https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/', priority: 25, enabled: false, note: 'MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭' }
 ]
 
+// 公开给浏览器的只保留展示所需字段：上游地址留在 Worker，配置和接口都不外泄。
 export function publicSources() {
-  return SOURCES.map(({ id, name, url, priority, enabled, note }) => ({ id, name, url, priority, enabled, note }))
+  return SOURCES.map(({ id, name, url, priority, enabled, note }) => ({
+    id,
+    name,
+    host: sourceHost(url),
+    priority,
+    enabled,
+    note
+  }))
+}
+
+function sourceHost(value) {
+  try {
+    const url = new URL(value)
+    return url.hostname + url.pathname
+  } catch {
+    return ''
+  }
 }

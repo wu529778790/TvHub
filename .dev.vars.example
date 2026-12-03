@@ -11,6 +11,9 @@ ALLOWED_ORIGIN=
 # 设置后才开启 /api/tvbox/config 订阅接口，值作为订阅口令
 TVBOX_PASSWORD=
 
+# 临时覆盖 /api/config 的补丁 JSON（KV 绑定只能在 wrangler.toml 配）
+TVHUB_CONFIG_JSON=
+
 # 首页片单改用 TMDB（v3 key 或 v4 Read Access Token，填一个即可）
 TMDB_API_KEY=
 TMDB_TOKEN=

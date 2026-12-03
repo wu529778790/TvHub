@@ -298,7 +298,7 @@ function renderTvboxResult(box, data) {
   }
 
   const rows = tvboxSites.map((site, index) => {
-    const exists = state.sources.some(item => tvboxKey(item.url) === tvboxKey(site.api))
+    const exists = isKnownSite(site)
     return `
       <label class="tvbox-row${exists ? ' is-exists' : ''}">
         <input type="checkbox" data-tvbox-index="${index}"${exists ? ' disabled' : ''}>
@@ -347,7 +347,7 @@ function importTvboxSites() {
 
   let added = 0
   for (const site of picks) {
-    if (state.sources.some(item => tvboxKey(item.url) === tvboxKey(site.api))) continue
+    if (isKnownSite(site)) continue
     state.sources.push({
       id: 'custom-' + Date.now() + '-' + added,
       name: (site.name || 'TVBox 片源').slice(0, 24),
@@ -369,16 +369,34 @@ function importTvboxSites() {
   showToast(`已导入 ${added} 个片源`)
 }
 
-function sourceRow(source, index, total) {
-  let host = ''
-  let pathName = ''
-  try {
-    const parsed = new URL(source.url)
-    host = parsed.hostname
-    pathName = parsed.pathname
-  } catch {
-    host = source.url
+// 内建源公开时只带 host（不带协议和上游地址），自定义源才带 url。
+function sourceAddress(source) {
+  if (source.url) {
+    try {
+      const parsed = new URL(source.url)
+      return { host: parsed.hostname, pathName: parsed.pathname }
+    } catch {}
   }
+  const value = String(source.host || '')
+  const cut = value.indexOf('/')
+  return cut >= 0
+    ? { host: value.slice(0, cut), pathName: value.slice(cut) }
+    : { host: value, pathName: '' }
+}
+
+// 导入 TVBox 配置时认重：完整接口地址 → 域名 → 站点 key，任一对上就算已存在。
+function isKnownSite(site) {
+  const apiKey = tvboxKey(site.api)
+  const host = String(site.host || '').toLowerCase()
+  return state.sources.some(item => {
+    if (site.key && item.id === site.key) return true
+    if (item.url && apiKey && tvboxKey(item.url) === apiKey) return true
+    return !!(host && item.host && String(item.host).split('/')[0].toLowerCase() === host)
+  })
+}
+
+function sourceRow(source, index, total) {
+  const { host, pathName } = sourceAddress(source)
   const enabled = source.enabled !== false
   return `
     <div class="source-row${enabled ? '' : ' is-off'}" data-row="${escAttr(source.id)}">
