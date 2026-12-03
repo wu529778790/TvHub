@@ -178,9 +178,20 @@ src/sources.js          默认片源
 src/search-title.js     零结果时把带年份/季数的片名降级成主标题
 src/discover.js         首页片单与完整榜单（豆瓣公开榜单 / TMDB）
 public/index.html       页面骨架
-public/app.js           前端：路由、搜索、详情、播放器、片源管理
+public/app.js           入口：初始化、路由分发、全局事件
 public/lib/text.js      前端纯文本/URL 工具（不碰 DOM，可在 Node 里测）
 public/lib/group.js     片名分组与相关性排序（不碰 DOM，可在 Node 里测）
+public/lib/store.js     全局 state + localStorage 读写
+public/lib/ui.js        #app 容器、图标、标题、toast
+public/lib/api.js       搜索/详情请求、并发池、图片地址
+public/lib/nav.js       路由跳转（openTitle / openGroup）
+public/lib/favorites.js 收藏动作
+public/lib/source-list.js 片源列表加载与持久化
+public/views/home.js    首页与榜单
+public/views/search.js  搜索结果、筛选、排序
+public/views/detail.js  详情、线路试播、播放器、进度、片头片尾
+public/views/library.js 我的片匣
+public/views/sources.js 片源管理
 public/styles.css       样式
 public/favicon.svg      站标
 public/vendor/          本地托管的 hls.js light
@@ -219,7 +230,7 @@ npm run check   # 语法检查
 按优先级排的想法，不是待办承诺：
 
 1. 公开部署时给 `/api/*` 配一条 Cloudflare 速率限制规则。Worker 内部不适合做全局限流：多个 isolate 内存不共享，统计不准。
-2. 把 `public/app.js` 继续拆成播放器、详情、片源页三个模块。目前纯函数已经拆到 `public/lib/`，剩下的主要是 DOM 状态机。
+2. `public/app.js` 已按视图拆成 `public/views/*`；下一步是把 `views/detail.js` 里的线路测试、播放器、页面渲染再拆三层，动手前先补 UI 冒烟测试。
 3. 搜索由浏览器并发打 26 个源，换来的是渐进渲染和按源缓存命中。如果要降低移动端请求数，可以加一个服务端聚合接口，代价是首屏要等最慢的源。
 4. 片源健康度：把连续超时/失败的源在客户端自动降权或折叠，减少每轮无效请求。
 
