@@ -9,6 +9,7 @@ import {
   tvboxKey
 } from '../public/lib/text.js'
 import { buildGroups, groupTypes } from '../public/lib/group.js'
+import { resumeMeta } from '../public/lib/nav.js'
 import { mediaKind, formatClock } from '../public/lib/media.js'
 import { fallbackQueryOf } from '../src/search-title.js'
 import { rewriteManifest } from '../src/lib/manifest.js'
@@ -61,6 +62,28 @@ test('前端分组：没有精确结果时用关键词片段过滤', () => {
   const groups = buildGroups(entries, '流浪地球')
   assert.equal(groups.length, 1)
   assert.equal(groups[0].title, '流浪地球2')
+})
+
+test('继续观看元信息保留上次线路与进度', () => {
+  const meta = resumeMeta({
+    title: '庆余年 第二季',
+    year: '2024',
+    sourceId: 'source-1',
+    sourceName: '片源一',
+    sourceUrl: 'https://example.com/api.php/provide/vod/',
+    itemId: 42,
+    lineName: '线路一',
+    episodeName: '第5集',
+    episodeUrl: 'https://example.com/05.m3u8',
+    time: 318
+  })
+  assert.equal(meta.resume, true)
+  assert.equal(meta.sourceId, 'source-1')
+  assert.equal(meta.itemId, 42)
+  assert.equal(meta.lineName, '线路一')
+  assert.equal(meta.episodeName, '第5集')
+  assert.equal(meta.episodeUrl, 'https://example.com/05.m3u8')
+  assert.equal(meta.time, 318)
 })
 
 test('片名降级搜索', () => {

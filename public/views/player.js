@@ -399,6 +399,7 @@ function failover(reason) {
     .filter(Boolean)
     .sort((a, b) => a.cost - b.cost)
 
+  const resumeRecord = findWatch(state.group)
   for (const candidate of order) {
     const nextLine = state.lines[candidate.index]
     let nextEpisodeIndex = number != null
@@ -408,8 +409,9 @@ function failover(reason) {
     if (nextEpisodeIndex < 0) continue
     if (state.player.tried.has(candidate.index + ':' + nextEpisodeIndex)) continue
 
+    const resumeTime = resumeRecord && nextEpisodeIndex === state.episodeIndex ? resumeRecord.time || 0 : 0
     showToast(`${reason}，已切到：${shortSourceName(nextLine.sourceName)}`)
-    playEpisode(candidate.index, nextEpisodeIndex, { keepTried: true })
+    playEpisode(candidate.index, nextEpisodeIndex, { keepTried: true, resumeTime })
     return
   }
 
@@ -484,6 +486,8 @@ function saveWatch(episode) {
 
   const key = groupKey(group)
   const existing = state.watch.find(record => record.key === key)
+  const entry = group.sources.find(item => item.source.id === line.sourceId)
+  const source = state.sources.find(item => item.id === line.sourceId) || (entry && entry.source)
   const record = {
     key,
     title: group.title,
@@ -492,10 +496,13 @@ function saveWatch(episode) {
     type: group.type,
     remarks: group.remarks,
     sourceId: line.sourceId,
-    sourceName: line.sourceName,
+    sourceName: line.sourceName || (source && source.name) || '',
+    sourceUrl: source && source.url ? source.url : '',
+    itemId: entry && entry.item && entry.item.id ? entry.item.id : '',
     lineName: line.lineName,
     episodeIndex: state.episodeIndex,
     episodeName: episode.name,
+    episodeUrl: episode.url,
     time: existing && existing.episodeName === episode.name && existing.lineName === line.lineName ? existing.time || 0 : 0,
     duration: existing && existing.episodeName === episode.name ? existing.duration || 0 : 0,
     progress: existing && existing.episodeName === episode.name ? existing.progress || 0 : 0,

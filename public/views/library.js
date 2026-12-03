@@ -3,7 +3,7 @@ import { state, persistWatch, persistFavorites } from '../lib/store.js'
 import { app, setTitle } from '../lib/ui.js'
 import { esc, escAttr, firstChar, timeAgo } from '../lib/text.js'
 import { imageUrl } from '../lib/api.js'
-import { openTitle } from '../lib/nav.js'
+import { openTitle, resumeMeta } from '../lib/nav.js'
 
 export { renderLibrary }
 
@@ -43,14 +43,7 @@ function renderLibrary() {
     row.addEventListener('click', event => {
       if (event.target.closest('[data-remove-watch]')) return
       const record = state.watch[Number(row.dataset.index)]
-      if (record) openTitle(record.title, record.year, {
-        title: record.title,
-        year: record.year,
-        poster: record.poster,
-        sourceId: record.sourceId,
-        type: record.type,
-        remarks: record.remarks
-      })
+      if (record) openTitle(record.title, record.year, resumeMeta(record))
     })
   })
 

@@ -10,7 +10,7 @@ import { preloadHls } from '../lib/hls.js'
 import { goSearch } from './search.js'
 import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHint, updatePlayerStage } from './line-panel.js'
 import { stopMediaTests } from './media-test.js'
-import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting } from './lines.js'
+import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine } from './lines.js'
 import {
   renderEpisodes,
   playInitial,
@@ -57,6 +57,9 @@ async function renderDetailRoute(title, year) {
     showDetail(pending, meta, { keepIntent: true })
     return
   }
+
+  // 继续观看：先用保存的播放地址直接续播，全源搜索留给失败回退
+  if (meta && meta.resume && await resumeFromMeta(title, year, meta)) return
 
   if (state.detailAbort) state.detailAbort.abort()
   const abort = new AbortController()
@@ -108,6 +111,44 @@ async function renderDetailRoute(title, year) {
   } catch (error) {
     if (routeToken === state.routeToken) renderNotFound(title, error.message)
   }
+}
+
+// 用观看记录里的单条线路先进播放器：命中时用户看到的是续播，不是重新找源。
+async function resumeFromMeta(title, year, meta) {
+  if (!meta.episodeUrl || !meta.itemId || !meta.sourceId) return false
+  if (state.detailAbort) state.detailAbort.abort()
+  const source = state.sources.find(item => item.id === meta.sourceId) || (meta.sourceUrl ? {
+    id: meta.sourceId,
+    name: meta.sourceName || '上次片源',
+    url: meta.sourceUrl,
+    custom: true,
+    priority: 99
+  } : null)
+  if (!source) return false
+
+  state.detailSearchDone = false
+  renderDetailShell(title, year, meta)
+  const item = {
+    id: meta.itemId,
+    name: title,
+    year: year || meta.year || '',
+    pic: meta.poster || '',
+    type: meta.type || '',
+    remarks: meta.remarks || '',
+    episodes: 1
+  }
+  const group = buildGroups([{ source, item }], title)[0]
+  if (!group) return false
+
+  showDetail(group, meta, { keepIntent: true, skipLoad: true })
+  if (seedResumeLine(meta) < 0) {
+    loadLines(group)
+    return true
+  }
+  playInitial({ auto: true })
+  // 补齐同一片源的完整选集和线路；直连失败时能立即切到别的线路。
+  loadLines(group, [{ source, item }])
+  return true
 }
 
 function renderDetailShell(title, year, meta) {
@@ -504,5 +545,5 @@ function showDetail(group, meta, options = {}) {
   renderSkipPanel()
 
   updateOverlayLabel()
-  loadLines(group)
+  if (!options.skipLoad) loadLines(group)
 }

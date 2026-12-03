@@ -3,7 +3,7 @@ import { state } from '../lib/store.js'
 import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
 import { esc, escAttr, firstChar } from '../lib/text.js'
 import { enabledSources, getJSON, imageUrl } from '../lib/api.js'
-import { openTitle } from '../lib/nav.js'
+import { openTitle, resumeMeta } from '../lib/nav.js'
 import { goSearch } from './search.js'
 
 export { renderHome, renderBoard }
@@ -87,14 +87,7 @@ function renderHome() {
     card.addEventListener('click', () => {
       const record = resume[Number(card.dataset.resume)]
       if (!record) return
-      openTitle(record.title, record.year, {
-        title: record.title,
-        year: record.year,
-        poster: record.poster,
-        sourceId: record.sourceId,
-        type: record.type,
-        remarks: record.remarks
-      })
+      openTitle(record.title, record.year, resumeMeta(record))
     })
   })
 

@@ -11,7 +11,7 @@ import { stopMediaTests, probeMedia } from './media-test.js'
 
 const DETAIL_CONCURRENCY = 8
 
-export { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting }
+export { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine }
 
 function loadLines(group, subset) {
   const session = state.lineToken
@@ -190,6 +190,29 @@ function applyResumePoint() {
   state.episodeIndex = Math.max(0, episodeIndex)
 }
 
+// 继续观看先用上次那条线路占住位置，避免去等全源结果；失败时再让后续线路接管。
+function seedResumeLine(meta) {
+  const record = state.resumeRecord || findWatch(state.group)
+  const sourceId = meta.sourceId || (record && record.sourceId)
+  const url = meta.episodeUrl || (record && record.episodeUrl)
+  if (!state.group || !sourceId || !url) return -1
+
+  const lineName = meta.lineName || (record && record.lineName) || '上次线路'
+  const episodeName = meta.episodeName || (record && record.episodeName) || '正片'
+  const sourceName = meta.sourceName || (record && record.sourceName) || '上次片源'
+  mergeLines([{
+    sourceId,
+    sourceName,
+    lineName,
+    episodes: [{ name: episodeName, url }],
+    priority: 0
+  }])
+
+  const index = state.lines.findIndex(line => line.sourceId === sourceId && line.lineName === lineName)
+  if (index >= 0) state.lineIndex = index
+  return index
+}
+
 let testTimer = null
 
 // 线路陆续回来时先让详情请求和 hls.js 下载占住连接，试播晚半秒再统一排队
@@ -251,6 +274,12 @@ async function testLines() {
       refreshLineViews()
       // 试出第一条能播的就先起播，别让用户对着 8 条线路的 10 秒试播干等
       if ((state.autoPlayOnTest || state.playIntent) && !state.player.playing) {
+        // 有观看记录时先等记录里的线路到位，不能让别的源抢播后丢掉集数和进度
+        if (state.resumePending) return
+        if (state.resumeRecord) {
+          playInitial({ auto: true })
+          return
+        }
         const first = state.lines.findIndex(line => {
           const test = lineTest(line)
           return !!test && test.ok
