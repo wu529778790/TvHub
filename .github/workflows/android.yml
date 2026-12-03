@@ -32,10 +32,13 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - uses: android-actions/setup-android@v3
-
+      # GitHub 的 ubuntu runner 自带 Android SDK；不再用 setup-android@v3
+      # （它还会去装已被移除的 legacy tools 包，直接失败）
       - name: 安装 SDK 组件
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+        run: |
+          SDKMANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
       - name: 还原签名
         id: signing
