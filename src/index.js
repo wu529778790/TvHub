@@ -9,6 +9,7 @@ import { collectSearchItems, normalizeListItem, parsePlayGroups } from './lib/ma
 import { rewriteManifest } from './lib/manifest.js'
 import { CACHE_SCHEMA, cachedJson, cacheKeyOf, getCache } from './lib/cache.js'
 import { hashText, resolveConfig } from './lib/config.js'
+import { compareVersions, normalizeRelease, normalizeVersion } from './lib/release.js'
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
 // 搜索要尽快出结果，等太久不如让这一源先失败；详情和图片可以多等一会儿。
@@ -113,6 +114,8 @@ async function handleApi(request, env, ctx, url) {
       return handleTvboxImport(request, env, url)
     case '/api/tvbox/presets':
       return handleTvboxPresets(request, env, ctx)
+    case '/api/tv/latest':
+      return handleTvLatest(request, env, ctx, url)
     case '/api/search':
       return handleSearch(request, env, ctx, url)
     case '/api/detail':
@@ -310,6 +313,52 @@ async function handleTvboxPresets(request, env, ctx) {
   }, ctx, result => (Array.isArray(result.presets) && result.presets.length > 0 ? CACHE_TVBOX_PRESETS_TTL : 0))
 
   return json({ ok: true, ...value }, 200, request, env, { 'Cache-Control': 'public, max-age=600' })
+}
+
+// 电视壳更新检查：代理 GitHub Release，只暴露版本号、更新说明和 apk 直链。
+// 仓库还没有发布过时返回空结果，客户端按「已是最新」处理，不当成错误。
+const GITHUB_RELEASE_URL = 'https://api.github.com/repos/wu529778790/TvHub/releases/latest'
+const CACHE_RELEASE_TTL = 600
+const TIMEOUT_RELEASE_MS = 8000
+
+async function handleTvLatest(request, env, ctx, url) {
+  const current = normalizeVersion(url.searchParams.get('current') || '')
+  const { value, cached } = await cachedJson('tv/latest', CACHE_RELEASE_TTL, async () => {
+    let response
+    try {
+      response = await fetchWithTimeout(GITHUB_RELEASE_URL, {
+        // GitHub API 强制要求 UA
+        headers: { 'User-Agent': UA, 'Accept': 'application/vnd.github+json' },
+        redirect: 'follow'
+      }, TIMEOUT_RELEASE_MS)
+    } catch (error) {
+      if (error && error.name === 'AbortError') throw new HttpError(504, '更新检查超时', 'timeout')
+      throw new HttpError(502, '更新检查失败', 'network')
+    }
+    if (response.status === 404) {
+      return { version: '', tag: '', name: '', publishedAt: '', notes: '', prerelease: false, htmlUrl: '', apk: null, source: 'none' }
+    }
+    if (!response.ok) throw new HttpError(502, '更新检查返回 ' + response.status, 'upstream_' + response.status)
+
+    const text = await readTextLimited(response, 256 * 1024)
+    let payload
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      throw new HttpError(502, '发布信息格式异常', 'bad_payload')
+    }
+    return { ...normalizeRelease(payload), source: 'github' }
+  }, ctx)
+
+  const latest = normalizeVersion(value.version)
+  return json({
+    ok: true,
+    ...value,
+    current,
+    // 客户端可以不传 current：拿到版本号自己比。传了就顺手算好
+    updateAvailable: !!(current && latest && compareVersions(latest, current) > 0),
+    cached
+  }, 200, request, env, { 'Cache-Control': 'public, max-age=300' })
 }
 
 async function handleSearch(request, env, ctx, url) {

@@ -302,6 +302,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 | `GET /api/tvbox/config?pwd=xxx` | TVBox 订阅配置（需先设置 `TVBOX_PASSWORD`，返回内置片源的 `sites` 列表） |
 | `GET /api/tvbox/import?url=<encodeURIComponent(配置地址)>` | 代取 TVBox 配置并解析出可导入的 CMS 站点（只返回 `type=1`，按域名+路径去重，最多 80 条） |
 | `GET /api/tvbox/presets` | TVBox 导航站的接口清单（过滤 `category=api`，带上最近一次检测状态；上游固定、无参数，边缘缓存 30 分钟） |
+| `GET /api/tv/latest?current=1.0.0` | 电视壳更新检查：代理 GitHub Release，返回版本号、更新说明和 apk 直链；仓库还没发布过时返回空结果而不是报错；边缘缓存 10 分钟 |
 
 所有接口都做了上游超时（搜索 5 秒、详情 10 秒、清单 8 秒、图片 10 秒、线路探测 5 秒）、响应大小上限（JSON 3MB、清单 1MB、海报 8MB）、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果只缓存 2 分钟，避免冷门词每次都把 26 个上游打一遍）、详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。同一 isolate 内对同一个缓存键的并发请求只回源一次（浏览器一次搜索会同时打 26 个源）。搜索/详情响应另外带 60 秒 / 5 分钟的浏览器缓存，重复搜索不再回到边缘节点。
 
