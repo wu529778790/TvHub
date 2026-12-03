@@ -38,6 +38,7 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
       - name: 还原签名
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -46,8 +47,14 @@ jobs:
         working-directory: android
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::缺少 ANDROID_KEYSTORE_BASE64，正式包必须用固定签名，否则老用户无法覆盖安装"
-            exit 1
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              echo "::error::缺少 ANDROID_KEYSTORE_BASE64，正式包必须用固定签名，否则老用户无法覆盖安装"
+              exit 1
+            fi
+            # 手动触发先验流程：没配密钥就出 debug 包，不碰 Release
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::没有签名密钥，本次只构建 debug 包用于验证流程"
+            exit 0
           fi
           mkdir -p keys
           echo "$KEYSTORE_BASE64" | base64 -d > keys/release.jks
@@ -57,6 +64,7 @@ jobs:
             printf 'keyAlias=%s\n' "$KEY_ALIAS"
             printf 'keyPassword=%s\n' "$KEY_PASSWORD"
           } > keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: 解析版本号
         id: version
@@ -78,14 +86,21 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "打包版本：$VERSION（versionCode=$CODE）"
 
-      - name: 构建 release APK
+      - name: 构建 APK
         working-directory: android
         run: |
-          ./gradlew assembleRelease --no-daemon --stacktrace \
-            -PversionName="${{ steps.version.outputs.version }}" \
-            -PversionCode="${{ steps.version.outputs.code }}"
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace \
+              -PversionName="${{ steps.version.outputs.version }}" \
+              -PversionCode="${{ steps.version.outputs.code }}"
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace \
+              -PversionName="${{ steps.version.outputs.version }}" \
+              -PversionCode="${{ steps.version.outputs.code }}"
+          fi
 
       - name: 校验签名
+        if: steps.signing.outputs.signed == 'true'
         working-directory: android
         run: |
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
@@ -99,11 +114,18 @@ jobs:
       - name: 整理产物
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk "dist/tvhub-${VERSION}-universal.apk"
+          if [ "$SIGNED" = "true" ]; then
+            NAME="tvhub-${VERSION}-universal.apk"
+            cp android/app/build/outputs/apk/release/app-release.apk "dist/$NAME"
+          else
+            NAME="tvhub-${VERSION}-debug.apk"
+            cp android/app/build/outputs/apk/debug/app-debug.apk "dist/$NAME"
+          fi
           cd dist
-          sha256sum "tvhub-${VERSION}-universal.apk" > "tvhub-${VERSION}-universal.apk.sha256"
+          sha256sum "$NAME" > "$NAME.sha256"
           ls -lh
 
       - uses: actions/upload-artifact@v4

@@ -177,7 +177,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradl
 
 ### 发布新版本
 
-正式包由 `.github/workflows/android.yml` 出：推 `v1.2.0` 这样的标签会自动用 Secrets 里的签名打包，校验证书不是 `CN=Android Debug` 后，把 `tvhub-1.2.0-universal.apk` 和 `.sha256` 挂到同名 Release；在 Actions 里手动触发（填版本号）只留工作流产物，方便先验构建。
+正式包由 `.github/workflows/android.yml` 出：推 `v1.2.0` 这样的标签会自动用 Secrets 里的签名打包，校验证书不是 `CN=Android Debug` 后，把 `tvhub-1.2.0-universal.apk` 和 `.sha256` 挂到同名 Release；在 Actions 里手动触发（填版本号）只留工作流产物，方便先验构建——没配签名 Secrets 时自动降级成 debug 包，不会建 Release。
 
 需要四个仓库 Secrets：
 
