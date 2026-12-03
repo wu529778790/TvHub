@@ -5,6 +5,9 @@ node_modules/
 *.log
 .playwright-mcp/
 
+# 本地临时资料（别人家的构建包、离线片源清单等）
+data/
+
 # Android 电视壳
 android/.gradle/
 android/build/

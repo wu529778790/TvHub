@@ -2,7 +2,7 @@
 // 只要接口支持 ?ac=detail&wd=关键词 与 ?ac=detail&ids=ID，就能加进来。
 // priority 越小越先请求，数字相同按数组顺序。
 
-export const SOURCES_VERSION = 7
+export const SOURCES_VERSION = 8
 
 export const SOURCES = [
   { id: 'bfzy', name: '暴风资源', url: 'https://bfzyapi.com/api.php/provide/vod/', priority: 1, enabled: true, note: 'm3u8 直连，速度稳定' },
@@ -34,7 +34,17 @@ export const SOURCES = [
   { id: 'jingyu', name: '鲸鱼资源', url: 'https://jyzyapi.com/provide/vod', priority: 22, enabled: true, note: '与金鹰同库，kuktxu 线路，接口挂了可顶上' },
   { id: 'yzzy2', name: '优质备用', url: 'https://api.yyzy-tv.vip/inc/apijson.php', priority: 23, enabled: true, note: '与优质资源同库，备用接口' },
   { id: 'lziapi', name: '量子（镜像）', url: 'https://cj.lziapi.com/api.php/provide/vod', priority: 24, enabled: false, note: 'MoonTV 默认源，与量子资源同内容，默认关闭' },
-  { id: 'ikunm3u8', name: 'iKun m3u8 版', url: 'https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/', priority: 25, enabled: false, note: 'MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭' }
+  { id: 'ikunm3u8', name: 'iKun m3u8 版', url: 'https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/', priority: 25, enabled: false, note: 'MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭' },
+  // 以下接口来自同类聚合站的配置，当前各有硬伤，先留作备选，默认关闭。
+  { id: 'fuying4k', name: '4K路线', url: 'https://kuyingju.cc/api/fuyingapi.php?fy=4k', priority: 26, enabled: false, note: '只返回平台播放页，需要服务端解析器，暂未接入' },
+  { id: 'maoyan', name: '猫眼资源', url: 'https://api.maoyanapi.top/api.php/provide/vod/', priority: 27, enabled: false, note: '可搜索，播放域名在边缘超时' },
+  { id: 'subo', name: '速播资源', url: 'https://subocaiji.com/api.php/provide/vod/', priority: 28, enabled: false, note: '可搜索，清单在边缘被拦（444）' },
+  { id: 'zuida', name: '最大资源', url: 'https://api.zuidapi.com/api.php/provide/vod/', priority: 29, enabled: false, note: '接口忽略关键词，只能取最新' },
+  { id: 'wsyzy', name: '无水印资源', url: 'https://api.wsyzy.net/api.php/provide/vod/', priority: 30, enabled: false, note: '接口不支持关键词搜索' },
+  { id: 'suoni', name: '索妮资源', url: 'https://suoniapi.com/api.php/provide/vod/', priority: 31, enabled: false, note: '接口不支持关键词搜索' },
+  { id: 'niuniu', name: '牛牛资源', url: 'https://api.niuniuzy.me/api.php/provide/vod/', priority: 32, enabled: false, note: '接口不支持关键词搜索' },
+  { id: 'maotai', name: '茅台资源', url: 'https://caiji.maotaizy.cc/api.php/provide/vod/', priority: 33, enabled: false, note: '接口禁止关键词搜索' },
+  { id: 'dbzy', name: '豆瓣资源', url: 'https://caiji.dbzy5.com/api.php/provide/vod/', priority: 34, enabled: false, note: '采集域名连接超时' }
 ]
 
 // 公开给浏览器的只保留展示所需字段：上游地址留在 Worker，配置和接口都不外泄。
