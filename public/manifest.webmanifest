@@ -1,7 +1,7 @@
 {
   "name": "TvHub · 全网影视聚合搜索",
   "short_name": "TvHub",
-  "description": "一次搜索，翻遍多个片源，挑能播的那条。",
+  "description": "一次搜索，比对全网影视片源线路；浏览器内真实试播、自动换源，点开就能接着上次看。",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",
