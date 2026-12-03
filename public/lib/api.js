@@ -2,7 +2,6 @@
 import { state } from './store.js'
 
 export const SEARCH_CONCURRENCY = 6
-
 export { collectItemsProgressive, searchPath, detailPath, getJSON, runPool, enabledSources, posterSrc, imageUrl }
 
 async function collectItemsProgressive(keyword, options = {}) {
@@ -11,7 +10,7 @@ async function collectItemsProgressive(keyword, options = {}) {
   const errors = []
   let done = 0
 
-  await runPool(sources, SEARCH_CONCURRENCY, async source => {
+  await runPool(sources, state.searchConcurrency || SEARCH_CONCURRENCY, async source => {
     const fresh = []
     try {
       const data = await getJSON(searchPath(source, keyword), { signal: options.signal })

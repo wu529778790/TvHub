@@ -28,7 +28,7 @@ function renderSources() {
       </div>
 
       <div class="source-toolbar">
-        <span>已启用 <b>${enabled.length}</b> / ${state.sources.length} 个片源 · 搜索时并发请求 6 个</span>
+        <span>已启用 <b>${enabled.length}</b> / ${state.sources.length} 个片源 · 搜索时并发请求 ${state.searchConcurrency || 6} 个</span>
         <div style="display:flex;gap:8px">
           <button type="button" class="btn btn-small" id="resetSources">恢复默认</button>
           <a class="btn btn-small" href="#/">去搜索</a>
@@ -157,7 +157,7 @@ function renderSources() {
       input.closest('.source-row')?.classList.toggle('is-off', !input.checked)
       const enabled = enabledSources().length
       const text = document.querySelector('.source-toolbar span')
-      if (text) text.innerHTML = `已启用 <b>${enabled}</b> / ${state.sources.length} 个片源 · 搜索时并发请求 6 个`
+      if (text) text.innerHTML = `已启用 <b>${enabled}</b> / ${state.sources.length} 个片源 · 搜索时并发请求 ${state.searchConcurrency || 6} 个`
     })
   }
 

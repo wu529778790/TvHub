@@ -108,7 +108,7 @@ function startSearch(keyword) {
 
   if (!sources.length) return
 
-  runPool(sources, SEARCH_CONCURRENCY, async source => {
+  runPool(sources, state.searchConcurrency || SEARCH_CONCURRENCY, async source => {
     if (token !== state.searchToken) return
     try {
       const data = await getJSON(searchPath(source, keyword), { signal: abort.signal })

@@ -8,8 +8,10 @@ import { renderSearch } from './views/search.js'
 import { renderDetailRoute, stopPlayer, flushProgress } from './views/detail.js'
 import { renderLibrary } from './views/library.js'
 import { renderSources } from './views/sources.js'
+import { initTv } from './lib/tv.js'
 
 async function init() {
+  initTv()
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
   state.favorites = readList(STORAGE.favorites, isRecord)
   state.watch = readList(STORAGE.watch, isRecord)

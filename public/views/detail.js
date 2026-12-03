@@ -387,9 +387,9 @@ function showDetail(group, meta, options = {}) {
       <div class="watch-layout">
         <div class="watch-main">
           <div class="player-shell" id="playerShell">
-            <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" hidden></video>
+            <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" tabindex="0" hidden></video>
             <iframe id="mediaFrame" class="player-media player-frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer" title="视频播放器" hidden></iframe>
-            <div class="player-overlay" id="playerOverlay">
+            <div class="player-overlay" id="playerOverlay" tabindex="0" role="button" aria-label="播放">
               <div class="overlay-inner">
                 <span class="play-big">${ICONS.play}</span>
                 <b id="overlayLabel">${esc(overlayLabel)}</b>

@@ -21,6 +21,8 @@ const state = {
   sources: [],
   sourcesVersion: 0,
   sourcesError: '',
+  config: null,
+  searchConcurrency: 6,
   search: null,
   searchToken: 0,
   searchAbort: null,

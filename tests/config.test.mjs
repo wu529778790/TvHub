@@ -32,6 +32,8 @@ test('配置：默认配置不包含上游地址', () => {
     assert.equal(site.api, undefined)
     assert.equal(site.type, 'cms')
     assert.equal(typeof site.weight, 'number')
+    assert.equal(typeof site.host, 'string')
+    assert.ok(site.host.includes('.'))
   }
   assert.deepEqual(validateConfig(config), [])
 })
@@ -44,6 +46,7 @@ test('配置：KV 补丁按 key 合并，禁用生效，注入的 api 不会被�
     rules: { concurrency: 3 },
     sites: [
       { key: 'bfzy', name: '暴风改名', api: 'https://secret.example.com/api.php/provide/vod/' },
+      { key: 'bdzy', enabled: false },
       { key: 'community', name: '社区源', api: 'https://community.example.com/api.php/provide/vod/' }
     ],
     disableSources: ['360zy']
@@ -63,6 +66,12 @@ test('配置：KV 补丁按 key 合并，禁用生效，注入的 api 不会被�
 
   const community = body.sites.find(site => site.key === 'community')
   assert.equal(community.api, 'https://community.example.com/api.php/provide/vod/')
+
+  // 只写 key 的补丁也能关掉内建源，且不会把 host 弄丢
+  const onlyKey = body.sites.find(site => site.key === 'bdzy')
+  assert.equal(onlyKey.enabled, false)
+  assert.equal(onlyKey.tv, false)
+  assert.ok(onlyKey.host.includes('.'))
 
   const disabled = body.sites.find(site => site.key === '360zy')
   assert.equal(disabled.enabled, false)

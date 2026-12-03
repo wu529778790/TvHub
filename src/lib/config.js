@@ -62,11 +62,15 @@ function mergeSites(baseSites, patchSites, disableSources) {
   const byKey = new Map(list.map(site => [site.key, site]))
 
   for (const raw of Array.isArray(patchSites) ? patchSites : []) {
-    const site = sanitizeSite(raw)
+    if (!raw || typeof raw !== 'object') continue
+    // 补丁允许只写 key：先和已有站点合并，再校验，才能「只关掉某个源」而不必把 id/api 抄一遍。
+    const key = normalizeKey(raw.key || raw.id)
+    if (!key) continue
+    const existing = byKey.get(key)
+    const site = sanitizeSite(existing ? { ...existing, ...raw, key } : { ...raw, key })
     if (!site) continue
-    const existing = byKey.get(site.key)
     if (existing) {
-      Object.assign(existing, sanitizeSite({ ...existing, ...site, key: site.key }))
+      Object.assign(existing, site)
     } else if (list.length < MAX_SITES) {
       list.push(site)
       byKey.set(site.key, site)
@@ -96,12 +100,14 @@ function sanitizeSite(raw) {
   const enabled = raw.enabled !== false
   const tv = enabled && (raw.tv === undefined ? true : raw.tv !== false)
   const weight = Number.isFinite(Number(raw.weight)) ? Number(raw.weight) : 100
+  const host = String(raw.host || '').trim().slice(0, 120) || hostOf(api)
 
   return {
     key,
     name: String(raw.name || key).trim().slice(0, 40),
     type: SITE_TYPE[raw.type] || 'cms',
     ...(id ? { id } : { api }),
+    ...(host ? { host } : {}),
     enabled,
     tv,
     weight,
@@ -129,6 +135,16 @@ function normalizeApi(value) {
   }
 }
 
+function hostOf(value) {
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    return url.hostname + url.pathname
+  } catch {
+    return ''
+  }
+}
+
 function toConfigSite(source) {
   const enabled = source.enabled !== false
   return {
@@ -136,6 +152,7 @@ function toConfigSite(source) {
     name: source.name,
     type: 'cms',
     id: source.id,
+    host: hostOf(source.url),
     enabled,
     tv: enabled,
     weight: Number.isFinite(Number(source.priority)) ? Number(source.priority) : 100,
