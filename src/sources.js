@@ -2,7 +2,7 @@
 // 只要接口支持 ?ac=detail&wd=关键词 与 ?ac=detail&ids=ID，就能加进来。
 // priority 越小越先请求，数字相同按数组顺序。
 
-export const SOURCES_VERSION = 5
+export const SOURCES_VERSION = 6
 
 export const SOURCES = [
   { id: 'bfzy', name: '暴风资源', url: 'https://bfzyapi.com/api.php/provide/vod/', priority: 1, enabled: true, note: 'm3u8 直连，速度稳定' },
