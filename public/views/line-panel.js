@@ -10,20 +10,36 @@ function updateOverlayLabel() {
   const record = findWatch(state.group)
   const label = document.getElementById('overlayLabel')
   const note = document.getElementById('overlayNote')
-  if (label) label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
-  if (note) {
-    if (state.playIntent) note.textContent = '线路到了自动播放，请稍候'
-    else if (record) note.textContent = '从上次看到的位置继续'
-    else if (state.lines.length) {
-      const line = state.lines[state.lineIndex] || state.lines[0]
-      note.textContent = `${state.lines.length} 条线路 · 默认 ${shortSourceName(line.sourceName)}`
-    }
-    else note.textContent = '从多个片源取线路，试播后自动选最快'
+  // 试播期间遮罩要如实说「在测」，否则用户会以为要自己点，点了反而播到没测过的死链
+  const testing = state.lineTesting && !state.player.playing
+
+  document.getElementById('playerOverlay')?.classList.toggle('is-testing', testing)
+
+  if (label) {
+    if (testing) label.textContent = '正在试播线路…'
+    else label.textContent = record ? `继续观看 · ${record.episodeName || '正片'}` : '开始播放'
   }
+  if (!note) return
+  if (testing) {
+    const remain = state.testing.size
+    const tail = state.playIntent
+      ? '，测完马上开始播放'
+      : record
+        ? '，测完从上次的位置继续'
+        : state.autoPlayOnTest ? '，测完自动播放最快的一条' : '，测完点一下就能播'
+    note.textContent = (remain ? `还剩 ${remain} 条` : '正在汇总结果') + tail
+  } else if (state.playIntent) note.textContent = '线路到了自动播放，请稍候'
+  else if (record) note.textContent = '从上次看到的位置继续'
+  else if (state.lines.length) {
+    const line = state.lines[state.lineIndex] || state.lines[0]
+    note.textContent = `${state.lines.length} 条线路 · 默认 ${shortSourceName(line.sourceName)}`
+  }
+  else note.textContent = '从多个片源取线路，试播后自动选最快'
 }
 
 function refreshLineViews() {
   renderAltSources(state.group)
+  updateOverlayLabel()
 }
 
 let sourceLoadObserver = null

@@ -109,6 +109,13 @@ function playInitial(options = {}) {
     }
     return
   }
+  // 线路还在试播：别急着播没测过的线路（很可能就是死链），等这批结果出来自动播能用的那条
+  if (!options.auto && !state.playIntent && state.lineTesting) {
+    state.playIntent = true
+    updateOverlayLabel()
+    showToast('正在试播线路，测完自动播放最快的一条')
+    return
+  }
   // 用户亲自点的播放就别再自动换线路了；播放意图触发的自动起播还可以被测速结果优化
   if (!options.auto) state.linePicked = true
   const record = findWatch(state.group)

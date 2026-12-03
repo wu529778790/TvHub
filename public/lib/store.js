@@ -50,6 +50,7 @@ const state = {
   episodeIndex: 0,
   tests: {},
   testing: new Set(),
+  lineTesting: false,
   testToken: 0,
   lineManual: false,
   lineToken: 0,

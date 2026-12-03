@@ -1582,6 +1582,12 @@ svg {
   pointer-events: none;
 }
 
+/* 试播期间的遮罩：按钮压暗，避免看起来「现在就该点」 */
+.player-overlay.is-testing .play-big {
+  opacity: 0.55;
+  transform: scale(0.94);
+}
+
 .overlay-inner {
   position: relative;
   display: flex;

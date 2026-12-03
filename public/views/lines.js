@@ -160,7 +160,7 @@ function mergeLines(fresh) {
   // 线路已经确定是 m3u8 后，趁用户看图的时间把 hls.js 预热好，别让它挤进点击播放的关键路径
   if (added.some(line => mediaKind((line.episodes[0] && line.episodes[0].url) || '') === 'm3u8')) warmHls()
 
-  if (state.playIntent && !state.player.playing && state.lines.length) {
+  if (state.playIntent && !state.player.playing && state.lines.length && !state.lineTesting) {
     playInitial({ auto: true })
   }
 }
@@ -227,12 +227,14 @@ async function testLines() {
     if (targets.length >= DETAIL_CONCURRENCY) break
   }
   if (!targets.length) {
+    state.lineTesting = false
     sortLinesByTest()
     refreshLineViews()
     settleBestLine()
     return
   }
 
+  state.lineTesting = true
   for (const target of targets) state.testing.add(target.url)
   refreshLineViews()
 
@@ -248,8 +250,12 @@ async function testLines() {
       if (token === state.testToken) refreshLineViews()
     }
   }))
-  if (token !== state.testToken) return
+  if (token !== state.testToken) {
+    state.lineTesting = false
+    return
+  }
 
+  state.lineTesting = false
   sortLinesByTest()
   refreshLineViews()
   settleBestLine()
@@ -301,18 +307,36 @@ function sortLinesByTest() {
 function settleBestLine() {
   if (state.lineManual || state.resumePending) return
 
-  // 从列表进来的：这一批试播结束后直接起播最快的那条，不用再点遮罩
-  if (state.autoPlayOnTest && !state.player.playing) {
+  // 从列表点进来的，或者用户已经点了播放但还在等试播：这一批结束后直接起播最快的那条
+  if ((state.autoPlayOnTest || state.playIntent) && !state.player.playing) {
     const best = state.lines.findIndex(line => {
       const test = lineTest(line)
       return !!test && test.ok
     })
     if (best >= 0) {
       state.autoPlayOnTest = false
+      state.playIntent = false
       if (state.resumeRecord) playInitial({ auto: true })
       else playEpisode(best, mappedEpisodeIndex(best), { auto: true, scroll: true })
       return
     }
+
+    // 全是网页线路、没有可试播的直链：直接播第一条
+    const frameIndex = state.lines.findIndex(line => mediaKind((line.episodes[0] && line.episodes[0].url) || '') === 'frame')
+    if (frameIndex >= 0) {
+      state.autoPlayOnTest = false
+      state.playIntent = false
+      if (state.resumeRecord) playInitial({ auto: true })
+      else playEpisode(frameIndex, mappedEpisodeIndex(frameIndex), { auto: true, scroll: true })
+      return
+    }
+
+    // 一条都没通过试播：不要自动播死线路，把决定权交回用户
+    state.autoPlayOnTest = false
+    state.playIntent = false
+    updateOverlayLabel()
+    setMessage('线路都没通过试播，换一条线路或换个片源试试')
+    return
   }
 
   // 打开时就有观看记录的，尊重上次看的那条线路，不要自作主张换掉
@@ -356,4 +380,5 @@ function resetLineTesting() {
   stopMediaTests()
   clearTimeout(testTimer)
   testTimer = null
+  state.lineTesting = false
 }

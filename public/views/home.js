@@ -313,13 +313,43 @@ function renderBoard(boardId) {
     })
   })
 
+  let moreObserver = null
+
+  function stopObserveMore() {
+    if (moreObserver) {
+      moreObserver.disconnect()
+      moreObserver = null
+    }
+  }
+
+  // 滚到底自动加载；按钮保留给键盘操作和没有 IntersectionObserver 的环境
+  function observeMore() {
+    if (typeof IntersectionObserver === 'undefined') return
+    const button = document.getElementById('boardMore')
+    if (!button) return
+    if (!moreObserver) {
+      moreObserver = new IntersectionObserver(entries => {
+        if (!grid.isConnected) {
+          stopObserveMore()
+          return
+        }
+        if (!entries.some(entry => entry.isIntersecting)) return
+        loadNext()
+      }, { rootMargin: '400px 0px' })
+    }
+    moreObserver.disconnect()
+    moreObserver.observe(button)
+  }
+
   function renderFoot() {
     if (!foot) return
     if (hasMore) {
       foot.innerHTML = `<button type="button" class="btn btn-small" id="boardMore">加载更多${total ? `（已显示 ${loaded} / ${total}）` : ''}</button>`
       document.getElementById('boardMore')?.addEventListener('click', loadNext)
+      observeMore()
       return
     }
+    stopObserveMore()
     foot.innerHTML = loaded ? `<span class="board-done">已显示全部 ${loaded} 部</span>` : ''
   }
 
