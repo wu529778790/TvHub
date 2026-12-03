@@ -4,6 +4,7 @@ import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
 import { esc, escAttr, firstChar } from '../lib/text.js'
 import { enabledSources, getJSON, imageUrl } from '../lib/api.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
+import { tvMode } from '../lib/tv.js'
 import { goSearch } from './search.js'
 
 export { renderHome, renderBoard }
@@ -36,6 +37,8 @@ function renderHome() {
   const resume = state.watch.slice(0, 12)
 
   app.innerHTML = `
+    ${tvMode ? heroMarkup() : ''}
+
     ${resume.length ? `
       <section class="section home-resume">
         <div class="section-head">
@@ -98,6 +101,95 @@ function renderHome() {
   loadDiscover(document.getElementById('discoverBody'))
 }
 
+/* ---------------- TV 首屏：影院式大图 ---------------- */
+
+// 竖版海报铺底 + 大标题，模仿 Apple TV 的「正在热播」：模糊底图给出氛围，
+// 清晰的竖版海报负责识别，标题和按钮压在左下角。
+function heroMarkup() {
+  return `
+    <section class="tv-hero" id="tvHero">
+      <div class="tv-hero-art" id="tvHeroArt" aria-hidden="true"></div>
+      <div class="tv-hero-scrim" aria-hidden="true"></div>
+      <div class="tv-hero-inner">
+        <div class="tv-hero-poster" id="tvHeroPoster" aria-hidden="true">
+          <span class="tv-hero-initial" id="tvHeroInitial"></span>
+        </div>
+        <div class="tv-hero-copy">
+          <p class="tv-hero-kicker" id="tvHeroKicker">排行榜</p>
+          <h1 class="tv-hero-title" id="tvHeroTitle">正在取榜单…</h1>
+          <p class="tv-hero-meta" id="tvHeroMeta"></p>
+          <div class="tv-hero-actions">
+            <button type="button" class="tv-btn tv-btn-primary" id="tvHeroAction">查看片源</button>
+            <a class="tv-btn tv-btn-ghost" id="tvHeroMore" href="#/board/tvhot">完整榜单</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  `
+}
+
+// 首屏内容来自刚渲染出来的第一张海报卡，不用额外再取一次数据
+function hydrateHero(container) {
+  if (!tvMode) return
+  const hero = document.getElementById('tvHero')
+  const card = container && container.querySelector('.shelf-card:not(.shelf-more-card)')
+  if (!hero || !card) return
+
+  const shelf = card.closest('.shelf')
+  const kicker = shelf && shelf.querySelector('.shelf-head-side > span')
+  const title = card.dataset.title || ''
+  const art = document.getElementById('tvHeroArt')
+  const poster = document.getElementById('tvHeroPoster')
+  const initial = document.getElementById('tvHeroInitial')
+  const image = card.querySelector('img')
+  const src = image ? image.getAttribute('src') : ''
+
+  if (art) art.style.backgroundImage = src ? `url("${src}")` : ''
+  if (poster) poster.classList.toggle('has-poster', Boolean(src))
+  if (src && poster) {
+    let node = poster.querySelector('img')
+    if (!node) {
+      node = document.createElement('img')
+      node.alt = ''
+      node.referrerPolicy = 'no-referrer'
+      poster.insertBefore(node, initial)
+    }
+    node.src = src
+  }
+  if (initial) initial.textContent = title ? title.slice(0, 1) : ''
+
+  const titleNode = document.getElementById('tvHeroTitle')
+  if (titleNode) titleNode.textContent = title
+
+  const kickerNode = document.getElementById('tvHeroKicker')
+  if (kickerNode) kickerNode.textContent = (kicker && kicker.textContent) || '本周热播'
+
+  const metaNode = document.getElementById('tvHeroMeta')
+  if (metaNode) {
+    const bits = [card.dataset.year, card.dataset.type || card.dataset.area]
+    const rate = Number(card.dataset.rate) || 0
+    if (rate > 0) bits.push(`★ ${rate.toFixed(1)}`)
+    metaNode.textContent = bits.filter(Boolean).join(' · ')
+  }
+
+  const action = document.getElementById('tvHeroAction')
+  if (action) {
+    action.onclick = () => openTitle(title, card.dataset.year, {
+      title,
+      year: card.dataset.year,
+      poster: card.dataset.poster,
+      rate: Number(card.dataset.rate) || 0,
+      type: card.dataset.type,
+      area: card.dataset.area,
+      remarks: card.dataset.remarks
+    })
+  }
+
+  const more = document.getElementById('tvHeroMore')
+  const link = shelf && shelf.querySelector('.shelf-more')
+  if (more && link) more.setAttribute('href', link.getAttribute('href'))
+}
+
 function resumeCard(record, index) {
   const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
   const cover = record.poster ? imageUrl(record.poster, record.sourceId) : ''
@@ -148,6 +240,7 @@ async function loadDiscover(container) {
     container.innerHTML = state.discoverHtml
     bindShelf(container)
     applyDiscoverNote()
+    hydrateHero(container)
     return
   }
 
@@ -164,6 +257,7 @@ async function loadDiscover(container) {
     container.innerHTML = state.discoverHtml
     bindShelf(container)
     applyDiscoverNote()
+    hydrateHero(container)
   } catch {
     if (!container.isConnected) return
     container.innerHTML = `<div class="curated-grid">${CURATED.map(curatedCard).join('')}</div>`
@@ -172,7 +266,25 @@ async function loadDiscover(container) {
     container.querySelectorAll('[data-q]').forEach(button => {
       button.addEventListener('click', () => goSearch(button.dataset.q))
     })
+    hydrateHeroFallback()
   }
+}
+
+// 榜单取不到时首屏也别空着，直接用编辑片单的第一部
+function hydrateHeroFallback() {
+  if (!tvMode) return
+  const seed = CURATED[0]
+  const kicker = document.getElementById('tvHeroKicker')
+  const title = document.getElementById('tvHeroTitle')
+  const meta = document.getElementById('tvHeroMeta')
+  const initial = document.getElementById('tvHeroInitial')
+  const action = document.getElementById('tvHeroAction')
+  if (kicker) kicker.textContent = '编辑片单'
+  if (title) title.textContent = seed.title
+  if (meta) meta.textContent = seed.meta
+  if (initial) initial.textContent = seed.title.slice(0, 1)
+  if (action) action.textContent = '搜索这部'
+  if (action) action.onclick = () => goSearch(seed.q)
 }
 
 function applyDiscoverNote() {

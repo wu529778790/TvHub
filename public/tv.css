@@ -1,8 +1,8 @@
 /* TV 模式：只在 html.tv 下生效，普通网页不受影响。
  *
+ * 视觉参考 Apple TV：纯黑底、模糊海报铺出的大幅首屏、白色焦点光晕、克制的灰色小字。
  * 基准是电视壳真实的 CSS 视口 960×540（dpr 2，物理 1920×1080）。
- * 1rem = 16 设计像素 = 1.6667vw，所以在 1280/1920 宽的盒子上也会等比放大，
- * 不会出现「1080p 上刚好、4K 上小一半」。
+ * 1rem = 16 设计像素 = 1.6667vw，1280/1920 宽的盒子会等比放大。
  *
  * 老电视 WebView 是 Chromium 83：没有 flex gap、aspect-ratio、inset，
  * 这里一律用 grid gap / 显式高度 / 长写属性，不依赖新特性。
@@ -11,7 +11,20 @@
 html.tv {
   font-size: 1.6667vw;
   scrollbar-width: none;
-  background: var(--bg);
+  background: #000;
+
+  --tv-black: #000;
+  --tv-text: #f5f5f7;
+  --tv-dim: rgba(235, 235, 245, 0.62);
+  --tv-faint: rgba(235, 235, 245, 0.4);
+  --tv-panel: rgba(255, 255, 255, 0.08);
+  --tv-radius: 0.5rem;
+  --tv-header: 3.25rem;
+  --tv-gutter: 2.5rem;
+  --tv-row-gap: 1.1rem;
+
+  /* Apple TV 的界面是纯黑 + 白色焦点；金色仍留给品牌和高亮，别在电视上丢掉识别度 */
+  --serif: var(--sans);
 }
 
 html.tv::-webkit-scrollbar,
@@ -22,112 +35,305 @@ html.tv body::-webkit-scrollbar {
 
 html.tv body {
   font-size: 0.9375rem;
+  background: #000;
+  color: var(--tv-text);
 }
 
 /* 四周留 overscan：55 寸电视边缘常被裁掉一点 */
 html.tv .wrap {
   width: 100%;
   max-width: none;
-  padding: 0 2.25rem;
+  padding: 0 var(--tv-gutter);
+}
+
+/* 顶栏浮在首屏大图上，内容整体下移一个顶栏高度 */
+html.tv #app {
+  padding-top: var(--tv-header);
 }
 
 html.tv .page-glow {
-  opacity: 0.5;
+  display: none;
 }
 
 /* ---------- 顶栏 ---------- */
 
 html.tv .site-header {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 40;
-  border-bottom: 1px solid var(--line);
-  background: rgba(7, 8, 11, 0.94);
+  right: 0;
+  left: 0;
+  z-index: 60;
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+html.tv .site-header.is-scrolled {
+  background: rgba(0, 0, 0, 0.86);
+  -webkit-backdrop-filter: blur(1.2rem);
+  backdrop-filter: blur(1.2rem);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 html.tv .header-inner {
-  height: 3.75rem;
-  gap: 1.25rem;
+  height: var(--tv-header);
+  gap: 1.75rem;
   flex-wrap: nowrap;
 }
 
 html.tv .brand {
-  gap: 0.55rem;
+  gap: 0.65rem;
 }
 
 html.tv .brand-mark {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--tv-text);
 }
 
 html.tv .brand-text strong {
-  font-size: 1.0625rem;
-  letter-spacing: 0.01em;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
+/* 电视上「影视聚合」这种副标只会显得拥挤 */
 html.tv .brand-text small {
-  font-size: 0.625rem;
-  letter-spacing: 0.16em;
+  display: none;
 }
 
 html.tv .nav {
   flex: 0 0 auto;
-  gap: 0.35rem;
+  gap: 0.15rem;
 }
 
 html.tv .nav a {
-  padding: 0.3rem 0.7rem;
-  border-radius: 0.4rem;
-  font-size: 0.875rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 0.45rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--tv-dim);
   white-space: nowrap;
+}
+
+html.tv .nav a.active {
+  color: var(--tv-text);
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 html.tv .header-search-form {
   flex: 0 0 auto;
-  width: 16.5rem;
-  max-width: 16.5rem;
-  height: 2.125rem;
+  width: 15rem;
+  max-width: 15rem;
+  height: 2rem;
+  border-radius: 999px;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 html.tv .header-search-form input {
-  padding-left: 1.9rem;
+  padding-left: 1.75rem;
   font-size: 0.8125rem;
 }
 
 html.tv .header-search-form .search-icon {
   left: 0.6rem;
-  width: 0.9rem;
-  height: 0.9rem;
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--tv-faint);
 }
 
 html.tv .header-search-form button {
+  height: 1.6rem;
   padding: 0 0.85rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--tv-text);
   font-size: 0.75rem;
 }
 
 html.tv .avatar-btn {
-  width: 2rem;
-  height: 2rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 html.tv .avatar-btn svg {
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 1rem;
+  height: 1rem;
+}
+
+/* ---------- 首屏大图 ---------- */
+
+html.tv .tv-hero {
+  position: relative;
+  height: 15.5rem;
+  margin: -3.25rem calc(var(--tv-gutter) * -1) 0;
+  overflow: hidden;
+  background: #000;
+}
+
+html.tv .tv-hero-art {
+  position: absolute;
+  top: -8%;
+  right: -4%;
+  bottom: -8%;
+  left: -4%;
+  background-position: center 18%;
+  background-size: cover;
+  transform: scale(1.06);
+  filter: blur(1.4rem) saturate(1.15) brightness(0.56);
+  opacity: 0.95;
+}
+
+html.tv .tv-hero-scrim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.94) 0%, rgba(0, 0, 0, 0.6) 38%, rgba(0, 0, 0, 0.12) 62%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.35) 68%, #000 100%);
+}
+
+html.tv .tv-hero-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5rem;
+  height: 100%;
+  padding: 0 var(--tv-gutter) 1.45rem;
+}
+
+html.tv .tv-hero-poster {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 6.4rem;
+  height: 9.6rem;
+  overflow: hidden;
+  border-radius: var(--tv-radius);
+  background: #14161c;
+  box-shadow: 0 1rem 2.2rem rgba(0, 0, 0, 0.66);
+}
+
+html.tv .tv-hero-poster img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+html.tv .tv-hero-initial {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  font-size: 2.6rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.24);
+}
+
+html.tv .tv-hero-poster.has-poster .tv-hero-initial {
+  display: none;
+}
+
+html.tv .tv-hero-copy {
+  min-width: 0;
+  padding-bottom: 0.1rem;
+}
+
+html.tv .tv-hero-kicker {
+  margin: 0 0 0.45rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(245, 245, 247, 0.55);
+}
+
+html.tv .tv-hero-title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  color: #fff;
+  text-shadow: 0 0.2rem 1.5rem rgba(0, 0, 0, 0.55);
+}
+
+html.tv .tv-hero-meta {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--tv-dim);
+}
+
+html.tv .tv-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.95rem;
+}
+
+html.tv .tv-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 2.1rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+html.tv .tv-btn-primary {
+  background: #f5f5f7;
+  color: #000;
+}
+
+html.tv .tv-btn-ghost {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+html.tv .tv-btn:focus {
+  outline: 0.13rem solid #fff;
+  outline-offset: 0.12rem;
 }
 
 /* ---------- 区块标题 ---------- */
 
 html.tv .section {
-  padding: 1rem 0 0.35rem;
+  padding: 1.4rem 0 0.3rem;
+}
+
+html.tv .tv-hero + .section {
+  padding-top: 0.55rem;
+}
+
+/* 首屏已经有大图在说话，这一层的「这周大家在看什么」只会把第一行挤下去 */
+html.tv #discoverSection > .section-head {
+  display: none;
 }
 
 /* 电视上 nav 已经告诉你当前在哪，kicker 这种装饰性小字只会占竖向空间 */
 html.tv .kicker {
   display: none;
-}
-
-html.tv #app > .section:first-child {
-  padding-top: 0.9rem;
 }
 
 html.tv .section-head {
@@ -136,73 +342,81 @@ html.tv .section-head {
   align-items: flex-end;
 }
 
-html.tv .kicker {
-  margin-bottom: 0.15rem;
-  font-size: 0.625rem;
-  letter-spacing: 0.22em;
-}
-
 html.tv .section-head h2 {
-  font-size: 1.375rem;
+  font-size: 1.25rem;
+  font-weight: 600;
   line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 html.tv .section-note {
   font-size: 0.75rem;
+  color: var(--tv-faint);
 }
 
 html.tv .discover-body {
-  gap: 1.35rem;
+  gap: 1.5rem;
 }
 
 /* ---------- 首页横向片单 ---------- */
 
 html.tv .shelf {
-  gap: 0.4rem;
+  gap: 0.5rem;
 }
 
 html.tv .shelf-head h3 {
-  font-size: 0.9375rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
-html.tv .shelf-head span {
-  font-size: 0.6875rem;
+/* 备注和「全部 N 部」在电视上属于次要信息，留标题和「查看全部」就够 */
+html.tv .shelf-head-side > span {
+  display: none;
 }
 
 html.tv .shelf-more {
   gap: 0.2rem;
   font-size: 0.75rem;
+  color: var(--tv-faint);
 }
 
 html.tv .shelf-more svg {
-  width: 0.65rem;
-  height: 0.65rem;
+  width: 0.6rem;
+  height: 0.6rem;
 }
 
 /* 一屏正好 6 张：宽度按容器算，换分辨率不会变成 4 张或 8 张 */
+/* 负 margin 抵掉左右内边距，让海报左缘和标题对齐，同时给焦点光晕留出溢出的空间 */
 html.tv .shelf-track {
-  grid-auto-columns: calc((100% - 5 * 1rem) / 6);
-  gap: 1rem;
-  padding: 0.15rem 0.2rem 0.5rem;
+  grid-auto-columns: calc((100% - 5 * var(--tv-row-gap)) / 6);
+  gap: var(--tv-row-gap);
+  margin: 0 -0.4rem;
+  padding: 0.15rem 0.4rem 0.9rem;
 }
 
 html.tv .shelf-card {
-  gap: 0.3rem;
+  gap: 0.4rem;
 }
 
 html.tv .shelf-poster {
-  height: 12.4rem;
-  border-radius: 0.6rem;
+  height: 11.2rem;
+  border-color: transparent;
+  border-radius: var(--tv-radius);
+  background: #111318;
 }
 
 html.tv .shelf-name {
   margin-top: 0.1rem;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
   line-height: 1.3;
+  color: rgba(245, 245, 247, 0.86);
 }
 
 html.tv .shelf-meta {
   font-size: 0.6875rem;
+  color: var(--tv-faint);
 }
 
 html.tv .shelf-rate {
@@ -210,6 +424,8 @@ html.tv .shelf-rate {
   left: 0.35rem;
   padding: 0.05rem 0.4rem;
   border-radius: 0.3rem;
+  background: rgba(0, 0, 0, 0.6);
+  color: #f4c15d;
   font-size: 0.625rem;
 }
 
@@ -242,16 +458,18 @@ html.tv .shelf-more-arrow svg {
 
 /* ---------- 继续观看 ---------- */
 
-/* 电视上的「继续观看」用 16:9 横版缩略图，一行 4 个：只有 1 条记录时也不会占掉一整屏 */
+/* 16:9 横版缩略图，一行 5 个：只有 1 条记录时也不会占掉一整屏 */
 html.tv .home-resume-track {
-  grid-auto-columns: calc((100% - 3 * 1rem) / 4);
-  gap: 1rem;
+  grid-auto-columns: calc((100% - 4 * var(--tv-row-gap)) / 5);
+  gap: var(--tv-row-gap);
+  margin: 0 -0.4rem;
 }
 
 html.tv .resume-poster {
   height: 0;
   padding-top: 56.25%;
-  border-radius: 0.6rem;
+  border-color: transparent;
+  border-radius: var(--tv-radius);
 }
 
 html.tv .resume-poster img {
@@ -264,16 +482,16 @@ html.tv .resume-poster img {
 }
 
 html.tv .resume-title {
-  margin-top: 0.35rem;
-  font-size: 0.875rem;
+  margin-top: 0.3rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: rgba(245, 245, 247, 0.86);
 }
 
-html.tv .resume-meta {
-  font-size: 0.6875rem;
-}
-
+html.tv .resume-meta,
 html.tv .resume-ep {
   font-size: 0.6875rem;
+  color: var(--tv-faint);
 }
 
 /* ---------- 搜索 / 榜单网格 ---------- */
@@ -287,7 +505,9 @@ html.tv .search-head {
 }
 
 html.tv .search-head h1 {
-  font-size: 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 html.tv .search-meta,
@@ -297,11 +517,15 @@ html.tv .search-status {
 
 html.tv .filter-label {
   font-size: 0.6875rem;
+  color: var(--tv-faint);
 }
 
 html.tv .filter-chip {
   padding: 0.3rem 0.65rem;
+  border-color: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
   font-size: 0.75rem;
+  color: var(--tv-dim);
 }
 
 /* 遥控器操作不了原生 select，TV 端固定按相关度排序 */
@@ -312,16 +536,37 @@ html.tv .sort-wrap {
 html.tv .poster-grid,
 html.tv .board-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 1.5rem 1rem;
+  gap: 1.5rem var(--tv-row-gap);
+}
+
+html.tv .poster-frame {
+  border-color: transparent;
+  border-radius: var(--tv-radius);
+  background: #111318;
 }
 
 html.tv .poster-title {
   font-size: 0.8125rem;
+  font-weight: 500;
+  color: rgba(245, 245, 247, 0.86);
 }
 
 html.tv .poster-sub,
 html.tv .poster-remarks {
   font-size: 0.6875rem;
+  color: var(--tv-faint);
+}
+
+html.tv .page-head h1 {
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+html.tv .page-head p {
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--tv-faint);
 }
 
 html.tv .play-hint {
@@ -337,15 +582,15 @@ html.tv .source-dots .dot {
 /* ---------- 详情 ---------- */
 
 html.tv .watch-layout {
-  grid-template-columns: minmax(0, 1fr) 19rem;
+  grid-template-columns: minmax(0, 1fr) 18rem;
   gap: 1rem;
 }
 
 html.tv .source-panel {
-  top: 4.25rem;
-  max-height: calc(100vh - 5rem);
+  top: 4rem;
+  max-height: calc(100vh - 4.75rem);
   padding: 0.75rem;
-  border-radius: 0.75rem;
+  border-radius: var(--tv-radius);
 }
 
 html.tv .detail-title {
@@ -354,7 +599,9 @@ html.tv .detail-title {
 }
 
 html.tv .detail-title h1 {
-  font-size: 1.375rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 html.tv .detail-meta,
@@ -404,19 +651,6 @@ html.tv .watch-main .player-actions {
 
 /* ---------- 片库 / 设置 ---------- */
 
-html.tv .page-head {
-  margin-bottom: 1rem;
-}
-
-html.tv .page-head h1 {
-  font-size: 1.5rem;
-}
-
-html.tv .page-head p {
-  margin-top: 0.35rem;
-  font-size: 0.75rem;
-}
-
 html.tv .lib-block {
   margin-top: 1.2rem;
 }
@@ -438,7 +672,23 @@ html.tv .source-row {
 
 html.tv .btn {
   padding: 0.45rem 0.9rem;
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--tv-text);
   font-size: 0.75rem;
+  font-weight: 500;
+}
+
+html.tv .btn-primary {
+  border-color: transparent;
+  background: #f5f5f7;
+  color: #000;
+  font-weight: 600;
+}
+
+html.tv .btn-ghost {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /* 电视上不显示滚动条，但保留滚动能力 */
@@ -453,12 +703,22 @@ html.tv .filter-scroll::-webkit-scrollbar {
 
 /* ---------- 焦点态：遥控器没有 hover，焦点就是唯一反馈 ---------- */
 
-html.tv a:focus,
-html.tv button:focus,
-html.tv input:focus,
-html.tv [tabindex]:focus {
-  outline: 0.125rem solid var(--accent);
-  outline-offset: 0.125rem;
+/* Apple TV 的做法是白色光晕 + 轻微放大，比金色描边更干净；电视上要够厚才看得出来 */
+html.tv .shelf-card:focus .shelf-poster,
+html.tv .resume-card:focus .resume-poster,
+html.tv .poster-card:focus .poster-frame {
+  transform: scale(1.06);
+  border-color: transparent;
+  box-shadow:
+    0 0 0 0.16rem rgba(255, 255, 255, 0.96),
+    0 0 1.4rem rgba(255, 255, 255, 0.24),
+    0 1.4rem 2.8rem rgba(0, 0, 0, 0.8);
+}
+
+html.tv .shelf-card:focus .shelf-name,
+html.tv .resume-card:focus .resume-title,
+html.tv .poster-card:focus .poster-title {
+  color: #fff;
 }
 
 html.tv .shelf-card:focus,
@@ -468,17 +728,25 @@ html.tv .shelf-more-card:focus {
   outline: none;
 }
 
-html.tv .shelf-card:focus .shelf-poster,
-html.tv .poster-card:focus .poster-frame,
-html.tv .resume-card:focus .resume-poster {
-  border-color: var(--accent);
-  transform: scale(1.035);
-  box-shadow: 0 0 0 0.18rem rgba(244, 193, 93, 0.45), 0 0.9rem 1.8rem rgba(0, 0, 0, 0.62);
-}
-
 html.tv .poster-card:focus .play-hint {
   opacity: 1;
   transform: translate(-50%, -50%);
+}
+
+html.tv a:focus,
+html.tv button:focus,
+html.tv input:focus,
+html.tv [tabindex]:focus {
+  outline: 0.13rem solid rgba(255, 255, 255, 0.92);
+  outline-offset: 0.12rem;
+}
+
+html.tv .nav a:focus,
+html.tv .avatar-btn:focus,
+html.tv .header-search-form button:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
 }
 
 html.tv .ep-btn:focus,
@@ -486,19 +754,19 @@ html.tv .filter-chip:focus,
 html.tv .sp-row:focus,
 html.tv .btn:focus,
 html.tv .source-row:focus {
-  outline: 0.125rem solid var(--accent);
+  outline: 0.13rem solid rgba(255, 255, 255, 0.92);
   outline-offset: 0.1rem;
-  color: var(--accent);
+  color: #fff;
 }
 
 html.tv .ep-btn:focus,
 html.tv .filter-chip:focus {
-  border-color: var(--accent);
-  background: rgba(244, 193, 93, 0.16);
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.16);
 }
 
 html.tv .player-overlay:focus {
-  outline: 0.15rem solid var(--accent);
+  outline: 0.15rem solid rgba(255, 255, 255, 0.92);
   outline-offset: -0.35rem;
 }
 
@@ -520,8 +788,16 @@ html.tv .sp-row > * + * {
   margin-left: 0.45rem;
 }
 
+html.tv .tv-hero-actions > * + * {
+  margin-left: 0.7rem;
+}
+
+html.tv .tv-hero-inner > * + * {
+  margin-left: 1.5rem;
+}
+
 html.tv .nav a + a {
-  margin-left: 0.3rem;
+  margin-left: 0.15rem;
 }
 
 html.tv .btn > * + * {
