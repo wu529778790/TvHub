@@ -10,7 +10,7 @@
 [![CI](https://github.com/wu529778790/TvHub/actions/workflows/ci.yml/badge.svg)](https://github.com/wu529778790/TvHub/actions/workflows/ci.yml)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 
-[在线演示](https://tvhub.shenzjd.workers.dev/) · [一键部署](#一键部署) · [功能](#功能) · [常见问题](#已知限制)
+[在线演示](https://tvhub.shenzjd.workers.dev/) · [一键部署](#一键部署) · [功能](#功能) · [已知限制](#已知限制)
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/wu529778790/TvHub)
 
@@ -26,11 +26,9 @@
 
 ## 截图
 
-| 搜索：26 个源并发，逐个点亮 | 详情：线路按试播结果排序 |
-| --- | --- |
-| <img src="docs/screenshots/search.jpg" alt="搜索结果与片源状态"> | <img src="docs/screenshots/detail.jpg" alt="详情页与线路面板"> |
-| **片源管理：启停、排序、测速** | **首页：豆瓣榜单，点卡片去搜片** |
-| <img src="docs/screenshots/sources.jpg" alt="片源管理"> | <img src="docs/screenshots/home.jpg" alt="首页榜单"> |
+| 搜索：26 个源并发，逐个点亮 | 详情：线路按试播结果排序 | 片源管理：启停、排序、测速 |
+| --- | --- | --- |
+| <img src="docs/screenshots/search.jpg" alt="搜索结果与片源状态"> | <img src="docs/screenshots/detail.jpg" alt="详情页与线路面板"> | <img src="docs/screenshots/sources.jpg" alt="片源管理"> |
 
 ## 和同类实现的区别
 
