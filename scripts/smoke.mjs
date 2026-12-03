@@ -155,6 +155,9 @@ try {
     for (const [key, value] of Object.entries(shape)) {
       if (!value) errors.push(`详情页缺少 ${key}`)
     }
+    if (!(await page.locator('.sp-head #retestBtn').count())) errors.push('测速按钮没有放到线路面板标题处')
+    if (await page.locator('.player-actions #retestBtn').count()) errors.push('播放器操作栏仍保留测速按钮')
+    if (await page.locator('.sp-manage').count()) errors.push('线路面板仍保留管理入口')
     await soft('hls.js 预加载标签没出现', () =>
       page.waitForFunction(() => !!document.querySelector('link[rel="preload"][href="/vendor/hls.light.min.js"]'), null, { timeout: 5000 })
     )
@@ -194,6 +197,17 @@ try {
         await page.locator('[data-ep="1"]').click()
         await soft('选集后高亮没有更新', () =>
           page.waitForFunction(() => document.querySelector('.ep-btn.active')?.textContent === '02', null, { timeout: 5000 })
+        )
+      }
+
+      const retest = page.locator('#retestBtn')
+      if (await retest.count() && await retest.isEnabled()) {
+        await retest.click()
+        await soft('测速中没有变为不可点击提示', () =>
+          page.waitForFunction(() => {
+            const button = document.getElementById('retestBtn')
+            return button && button.disabled && /测速中/.test(button.textContent || '')
+          }, null, { timeout: 5000 })
         )
       }
     }

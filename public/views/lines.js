@@ -295,6 +295,7 @@ async function testLines() {
   }))
   if (token !== state.testToken) {
     state.lineTesting = false
+    refreshLineViews()
     return
   }
 

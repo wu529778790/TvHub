@@ -153,7 +153,7 @@ function renderAltSources(group) {
         <p class="kicker">片源</p>
         <h2>${target.sources.length} 个采集接口</h2>
       </div>
-      <a class="sp-manage" href="#/sources">管理</a>
+      <button type="button" class="sp-retest" id="retestBtn"${state.lineTesting || state.testing.size ? ' disabled' : ''}>${state.lineTesting || state.testing.size ? '测速中…' : '测速'}</button>
     </div>
     <p class="sp-note" id="spNote">${esc(note)}</p>
     <div class="sp-list">

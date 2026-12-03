@@ -414,7 +414,6 @@ function showDetail(group, meta, options = {}) {
               <button type="button" class="btn btn-small" id="prevEp">上一集</button>
               <button type="button" class="btn btn-small" id="nextEp">下一集</button>
               <button type="button" class="btn btn-small btn-ghost" id="skipBtn" aria-expanded="false" aria-controls="skipPanel">片头片尾</button>
-              <button type="button" class="btn btn-small btn-ghost" id="retestBtn">测速</button>
               <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
             </div>
           </div>
@@ -492,6 +491,16 @@ function showDetail(group, meta, options = {}) {
   })
 
   document.getElementById('altSources').addEventListener('click', event => {
+    const retestBtn = event.target.closest('#retestBtn')
+    if (retestBtn) {
+      if (retestBtn.disabled) return
+      state.tests = {}
+      resetLineTesting()
+      refreshLineViews()
+      testLines()
+      showToast('重新测速中')
+      return
+    }
     const loadBtn = event.target.closest('[data-load-source]')
     if (loadBtn) {
       const entry = (state.group ? state.group.sources : []).find(item => item.source.id === loadBtn.dataset.loadSource)
@@ -502,13 +511,6 @@ function showDetail(group, meta, options = {}) {
     }
     const lineBtn = event.target.closest('[data-line]')
     if (lineBtn) pickAndPlayLine(Number(lineBtn.dataset.line))
-  })
-  document.getElementById('retestBtn').addEventListener('click', () => {
-    state.tests = {}
-    resetLineTesting()
-    refreshLineViews()
-    testLines()
-    showToast('重新试播中')
   })
   document.getElementById('epOrder').addEventListener('click', () => {
     state.episodeOrder = state.episodeOrder === 'asc' ? 'desc' : 'asc'
