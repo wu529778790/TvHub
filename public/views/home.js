@@ -1,12 +1,13 @@
 // 热榜：公开榜单的货架页（首页已改成片库分类网格）与榜单详情页。
 import { state } from '../lib/store.js'
 import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
-import { esc, escAttr, firstChar } from '../lib/text.js'
+import { esc, escAttr, firstChar, timeAgo } from '../lib/text.js'
 import { getJSON, imageUrl } from '../lib/api.js'
-import { openTitle } from '../lib/nav.js'
+import { CATEGORIES, fetchBrowseItems, browseCard, openBrowseCard } from './browse.js'
+import { openTitle, resumeMeta } from '../lib/nav.js'
 import { goSearch } from './search.js'
 
-export { renderDiscover, renderBoard }
+export { renderHome, renderDiscover, renderBoard }
 
 const CURATED = [
   { q: '星际穿越', title: '星际穿越', meta: '2014 · 科幻', hue: 32 },
@@ -28,6 +29,313 @@ const CURATED = [
   { q: '请回答1988', title: '请回答 1988', meta: '2015 · 剧集', hue: 92 },
   { q: '老友记', title: '老友记', meta: '1994 · 剧集', hue: 334 }
 ]
+
+// 首页：TMDB 横版剧照 banner + 精选横排 + 五个分类货架。
+const FEATURED_LIMIT = 6
+const SHELF_LIMIT = 12
+const FEATURED_INTERVAL_MS = 6500
+let homeToken = 0
+let homeAutoplay = null
+let homeActiveIndex = 0
+let homeCopyTimer = 0
+let heroArtFront = 'heroArt'
+
+function renderHome() {
+  stopHomeAutoplay()
+  clearTimeout(homeCopyTimer)
+  homeActiveIndex = 0
+  heroArtFront = 'heroArt'
+  const myToken = ++homeToken
+  setTitle('')
+  app.innerHTML = `
+    <section class="home-page" id="homePage">
+      <div class="home-featured" id="homeFeatured" hidden>
+        <div class="home-hero" id="homeHero">
+          <div class="home-hero-art is-visible" id="heroArt" aria-hidden="true"></div>
+          <div class="home-hero-art" id="heroArtAlt" aria-hidden="true"></div>
+          <div class="home-hero-scrim" id="heroScrim" role="button" tabindex="0" aria-label="查看当前精选片源"></div>
+          <div class="home-hero-copy">
+            <h1 class="home-hero-title" id="heroTitle"></h1>
+            <p class="home-hero-meta" id="heroMeta"></p>
+            <button type="button" class="home-hero-btn" id="heroAction">查看片源</button>
+          </div>
+          <div class="home-featured-track" id="featuredTrack" role="tablist" aria-label="精选"></div>
+        </div>
+      </div>
+      <div class="home-resume" id="homeResume" hidden></div>
+      <div class="home-categories" id="homeCategories">
+        ${CATEGORIES.map(categorySkeleton).join('')}
+      </div>
+    </section>
+  `
+
+  document.getElementById('homeCategories').addEventListener('click', event => {
+    openBrowseCard(event.target.closest('[data-browse-title]'))
+  })
+  renderResumeShelf()
+  loadHomeFeatured(myToken)
+  loadHomeCategories(myToken)
+}
+
+// 继续观看：本地观看记录直接铺一排横版卡，单击从上次集数和秒数续播。
+// 数据都在本机，同步渲染，不依赖任何接口。
+function renderResumeShelf() {
+  const box = document.getElementById('homeResume')
+  if (!box || !box.isConnected) return
+  const watch = (state.watch || []).filter(record => record && record.title).slice(0, 12)
+  if (!watch.length) return
+  box.hidden = false
+  box.innerHTML = `
+    <section class="shelf resume-shelf">
+      <div class="shelf-head">
+        <h2>继续观看</h2>
+        <a class="shelf-more" href="#/library">我的片匣</a>
+      </div>
+      <div class="shelf-track resume-track">
+        ${watch.map(resumeCard).join('')}
+      </div>
+    </section>
+  `
+  box.addEventListener('click', event => {
+    const card = event.target.closest('[data-resume-index]')
+    if (!card) return
+    const record = state.watch[Number(card.dataset.resumeIndex)]
+    if (record) openTitle(record.title, record.year, resumeMeta(record))
+  })
+}
+
+function resumeCard(record, index) {
+  const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
+  const ep = record.episodeName || (record.episodeIndex > 0 ? `第 ${record.episodeIndex + 1} 集` : '正片')
+  const meta = [ep, percent ? `看到 ${percent}%` : '未开始', timeAgo(record.updatedAt)].filter(Boolean).join(' · ')
+  const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
+  return `
+    <button type="button" class="resume-card" data-resume-index="${index}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="继续观看《${escAttr(record.title)}》${ep}">
+      <span class="resume-thumb">
+        <span class="resume-fallback">${esc(firstChar(record.title))}</span>
+        ${image ? `<img src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        <span class="resume-shade"></span>
+        <span class="resume-label">${esc(ep)}</span>
+        <span class="resume-progress"><span style="width:${percent}%"></span></span>
+      </span>
+      <span class="shelf-name">${esc(record.title)}</span>
+      <span class="shelf-meta">${esc(meta)}</span>
+    </button>
+  `
+}
+
+async function loadHomeFeatured(myToken) {
+  try {
+    const data = await getJSON('/api/discover')
+    if (myToken !== homeToken || data.provider !== 'tmdb') return
+
+    const picked = []
+    for (const section of data.sections || []) {
+      for (const item of section.items || []) {
+        if (!item || !item.backdrop || !item.title) continue
+        if (picked.some(row => row.title === item.title)) continue
+        picked.push(item)
+        if (picked.length >= FEATURED_LIMIT) break
+      }
+      if (picked.length >= FEATURED_LIMIT) break
+    }
+    if (!picked.length) return
+
+    const featured = document.getElementById('homeFeatured')
+    const track = document.getElementById('featuredTrack')
+    if (!featured || !track || !track.isConnected) return
+    featured.hidden = false
+    track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
+    track.addEventListener('click', event => {
+      const card = event.target.closest('[data-featured]')
+      if (!card) return
+      const index = Number(card.dataset.featured)
+      const item = picked[index]
+      if (!item) return
+      if (index === homeActiveIndex) {
+        stopHomeAutoplay()
+        openFeatured(item)
+        return
+      }
+      selectFeatured(picked, index, myToken)
+      startHomeAutoplay(picked, myToken)
+    })
+    const scrim = document.getElementById('heroScrim')
+    scrim?.addEventListener('click', () => document.getElementById('heroAction')?.click())
+    scrim?.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      document.getElementById('heroAction')?.click()
+    })
+    selectFeatured(picked, 0, myToken, false)
+    startHomeAutoplay(picked, myToken)
+  } catch {}
+}
+
+function openFeatured(item) {
+  openTitle(item.title, item.year, {
+    title: item.title,
+    year: item.year,
+    poster: item.cover,
+    rate: item.rate,
+    type: item.genres,
+    area: item.area
+  })
+}
+
+function featuredCard(item, index) {
+  const art = item.backdrop || item.cover
+  return `
+    <button type="button" class="featured-card${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-featured="${index}" aria-label="${escAttr(item.title)}">
+      <span class="featured-banner">
+        ${art ? `<img src="${escAttr(imageUrl(art))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span>${esc(firstChar(item.title))}</span>`}
+        <span class="featured-progress" aria-hidden="true"></span>
+      </span>
+    </button>
+  `
+}
+
+function stopHomeAutoplay() {
+  if (homeAutoplay) clearInterval(homeAutoplay)
+  homeAutoplay = null
+  document.getElementById('featuredTrack')?.classList.remove('is-autoplaying')
+}
+
+function startHomeAutoplay(items, myToken) {
+  stopHomeAutoplay()
+  const track = document.getElementById('featuredTrack')
+  if (!track || items.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  track.style.setProperty('--featured-interval', `${FEATURED_INTERVAL_MS}ms`)
+  track.classList.add('is-autoplaying')
+  homeAutoplay = setInterval(() => {
+    if (myToken !== homeToken || !document.getElementById('homeFeatured')) {
+      stopHomeAutoplay()
+      return
+    }
+    if (document.hidden) return
+    selectFeatured(items, (homeActiveIndex + 1) % items.length, myToken)
+  }, FEATURED_INTERVAL_MS)
+}
+
+function setHeroArt(url, animate) {
+  const front = document.getElementById(heroArtFront)
+  const backId = heroArtFront === 'heroArt' ? 'heroArtAlt' : 'heroArt'
+  const back = document.getElementById(backId)
+  if (!front || !back) return
+
+  const image = url ? `url(${JSON.stringify(url)})` : ''
+  if (!animate) {
+    front.style.backgroundImage = image
+    front.classList.add('is-visible')
+    back.style.backgroundImage = ''
+    back.classList.remove('is-visible')
+    return
+  }
+
+  back.style.backgroundImage = image
+  back.classList.add('is-visible')
+  front.classList.remove('is-visible')
+  heroArtFront = backId
+}
+
+function setHeroCopy(item, animate, myToken) {
+  const copy = document.querySelector('.home-hero-copy')
+  const title = document.getElementById('heroTitle')
+  const meta = document.getElementById('heroMeta')
+  const action = document.getElementById('heroAction')
+  if (!copy || !title || !meta || !action) return
+
+  const update = () => {
+    if (myToken !== homeToken || !copy.isConnected) return
+    title.textContent = item.title
+    meta.textContent = [item.year, item.rate ? `★ ${item.rate.toFixed(1)}` : '', item.kind === 'tv' ? '剧集' : '电影']
+      .filter(Boolean).join(' · ')
+    action.onclick = () => openTitle(item.title, item.year, {
+      title: item.title,
+      year: item.year,
+      poster: item.cover,
+      rate: item.rate,
+      type: item.genres,
+      area: item.area
+    })
+    copy.classList.remove('is-changing')
+  }
+
+  clearTimeout(homeCopyTimer)
+  if (!animate) {
+    update()
+    return
+  }
+  copy.classList.add('is-changing')
+  homeCopyTimer = setTimeout(update, 220)
+}
+
+function selectFeatured(items, activeIndex, myToken = homeToken, animate = true) {
+  const item = items[activeIndex]
+  if (!item) return
+  if (activeIndex === homeActiveIndex && animate) return
+  homeActiveIndex = activeIndex
+
+  setHeroArt(item.backdrop ? imageUrl(item.backdrop) : '', animate)
+  setHeroCopy(item, animate, myToken)
+
+  const track = document.getElementById('featuredTrack')
+  track?.querySelectorAll('.featured-card').forEach(card => {
+    const active = card.dataset.featured === String(activeIndex)
+    card.classList.toggle('is-active', active)
+    card.setAttribute('aria-selected', String(active))
+  })
+  const activeCard = track?.querySelector(`[data-featured="${activeIndex}"]`)
+  if (track && activeCard && track.scrollWidth > track.clientWidth) {
+    const left = track.scrollLeft + activeCard.getBoundingClientRect().left - track.getBoundingClientRect().left
+      - (track.clientWidth - activeCard.clientWidth) / 2
+    track.scrollTo({ left, behavior: animate ? 'smooth' : 'auto' })
+  }
+}
+
+async function loadHomeCategories(myToken) {
+  await Promise.all(CATEGORIES.map(async category => {
+    let items = []
+    try {
+      items = (await fetchBrowseItems(category.id)).slice(0, SHELF_LIMIT)
+    } catch {}
+    if (myToken !== homeToken) return
+    const box = document.getElementById('shelf-' + category.id)
+    if (!box || !box.isConnected) return
+    box.innerHTML = categoryShelf(category, items)
+  }))
+}
+
+function categorySkeleton(category) {
+  return `
+    <section class="shelf home-shelf" id="shelf-${category.id}">
+      <div class="shelf-head">
+        <h2>${esc(category.title)}</h2>
+        <a class="shelf-more" href="#/browse/${category.id}">全部</a>
+      </div>
+      <div class="shelf-track">
+        ${Array.from({ length: 8 }, (_, index) => `
+          <span class="skeleton-item">
+            <span class="skeleton-poster" style="animation-delay:${index * 40}ms"></span>
+            <span class="skeleton-caption"><span class="skeleton-bar skeleton-name"></span></span>
+          </span>
+        `).join('')}
+      </div>
+    </section>
+  `
+}
+
+function categoryShelf(category, items) {
+  return `
+    <div class="shelf-head">
+      <h2>${esc(category.title)}</h2>
+      <a class="shelf-more" href="#/browse/${category.id}">全部</a>
+    </div>
+    <div class="shelf-track">
+      ${items.length ? items.map(browseCard).join('') : '<span class="shelf-empty">暂时没有内容</span>'}
+    </div>
+  `
+}
 
 function renderDiscover() {
   setTitle('热榜')
@@ -140,7 +448,7 @@ function shelfMarkup(section) {
 }
 
 function shelfCard(item, index) {
-  const cover = item.cover ? `/api/img?u=${encodeURIComponent(item.cover)}&r=douban` : ''
+  const cover = item.cover ? imageUrl(item.cover, /^https:\/\/img\d*\.doubanio\.com\//i.test(item.cover) ? 'douban' : '') : ''
   const meta = [item.year, item.area || item.genres].filter(Boolean).join(' · ')
   const tag = item.episodes || (item.kind === 'tv' ? '剧集' : '电影')
   return `

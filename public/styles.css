@@ -820,6 +820,327 @@ svg {
   border: 0;
 }
 
+/* ---------- 首页：banner + 精选 + 分类货架 ---------- */
+
+.home-page {
+  padding-top: 0;
+}
+
+/* 首页不显示顶栏，整屏只留剧照、标题和底部 banner 行 */
+html:has(body.is-home),
+body.is-home {
+  overflow-x: hidden;
+}
+
+body.is-home #app {
+  margin-top: 0;
+}
+
+body.is-home .site-header {
+  display: none;
+}
+
+.home-featured {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+}
+
+.home-hero {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  border-radius: 0;
+  background: #0b0d12;
+}
+
+.home-hero-art {
+  position: absolute;
+  inset: 0;
+  background-position: center 28%;
+  background-size: cover;
+  opacity: 0;
+  transform: scale(1.02);
+  transition: opacity 0.75s ease;
+}
+
+.home-hero-art.is-visible {
+  opacity: 1;
+}
+
+.home-hero-scrim {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background:
+    linear-gradient(90deg, rgba(6, 7, 10, 0.9) 0%, rgba(6, 7, 10, 0.5) 45%, rgba(6, 7, 10, 0.05) 100%),
+    linear-gradient(0deg, rgba(6, 7, 10, 0.85) 0%, transparent 55%);
+}
+
+.home-hero-scrim:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -5px;
+}
+
+.home-hero-copy {
+  position: absolute;
+  left: max(24px, calc((100vw - 1240px) / 2 + 24px));
+  bottom: clamp(190px, 28vh, 300px);
+  max-width: min(72%, 760px);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.home-hero-copy.is-changing {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.home-hero-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(34px, 4.4vw, 64px);
+  line-height: 1.1;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.45);
+}
+
+.home-hero-meta,
+.home-hero-btn {
+  display: none;
+}
+
+.home-hero-btn {
+  margin-top: 18px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #111;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.home-hero-btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.home-featured-track {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: clamp(16px, 3vw, 36px);
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  width: min(1240px, calc(100% - 48px));
+  margin: 0;
+}
+
+.home-featured-track::-webkit-scrollbar {
+  display: none;
+}
+
+.featured-card {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.featured-card.is-active {
+  opacity: 1;
+  transform: translateY(-3px);
+}
+
+.featured-banner {
+  display: block;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: #14161c;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.featured-card.is-active .featured-banner {
+  border-color: var(--accent);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.featured-progress {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 3px;
+  background: var(--accent);
+  opacity: 0;
+}
+
+.home-featured-track.is-autoplaying .featured-card.is-active .featured-progress {
+  opacity: 1;
+  animation: featured-progress var(--featured-interval, 6500ms) linear forwards;
+}
+
+@keyframes featured-progress {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+.featured-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.home-categories {
+  margin-top: 26px;
+}
+
+.home-shelf {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.home-shelf .shelf-head h2 {
+  font-size: 18px;
+}
+
+.shelf-empty {
+  color: var(--dim);
+  font-size: 12px;
+}
+
+/* ---------- 继续观看（首页横版货架） ---------- */
+
+.home-resume {
+  margin-top: 26px;
+}
+
+.resume-shelf {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.resume-shelf .shelf-head h2 {
+  font-size: 18px;
+}
+
+.resume-track {
+  grid-auto-columns: 236px;
+}
+
+.resume-card {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  scroll-snap-align: start;
+  animation: fade-up 0.4s ease both;
+}
+
+.resume-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.resume-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.resume-fallback {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.22);
+  font-family: var(--serif);
+  font-size: 30px;
+}
+
+/* 底部压暗，让集数标签和进度条在任何海报上都读得清 */
+.resume-shade {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 9, 12, 0) 40%, rgba(8, 9, 12, 0.78));
+}
+
+.resume-label {
+  position: absolute;
+  right: 8px;
+  bottom: 14px;
+  max-width: calc(100% - 16px);
+  padding: 1px 7px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(8, 9, 12, 0.66);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.resume-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.resume-card:hover .resume-thumb {
+  transform: translateY(-3px);
+  border-color: rgba(244, 193, 93, 0.45);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+}
+
+.resume-card:focus-visible {
+  outline: none;
+}
+
+.resume-card:focus-visible .resume-thumb {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(244, 193, 93, 0.35);
+}
+
 /* ---------- browse（首页：按分类逛片源） ---------- */
 
 .browse-page {
@@ -3300,5 +3621,23 @@ svg {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .home-hero {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+  .home-featured-track {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 150px;
+    gap: 10px;
+    width: calc(100% - 36px);
+    bottom: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
 }
