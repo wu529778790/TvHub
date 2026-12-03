@@ -23,7 +23,8 @@ html.tv .page-glow {
 
 html.tv .header-inner {
   height: 96px;
-  gap: 36px;
+  gap: 24px;
+  flex-wrap: nowrap;
 }
 
 html.tv .brand-mark {
@@ -40,12 +41,21 @@ html.tv .brand-text small {
   letter-spacing: 0.2em;
 }
 
+html.tv .nav {
+  flex: 0 0 auto;
+}
+
 html.tv .nav a {
-  padding: 10px 20px;
+  padding: 10px 16px;
   font-size: 18px;
+  /* 电视盒子的 WebView 常见 960px 左右 CSS 宽度，导航文字不能被挤成竖排 */
+  white-space: nowrap;
 }
 
 html.tv .header-search-form {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 160px;
   max-width: 460px;
   height: 52px;
 }
