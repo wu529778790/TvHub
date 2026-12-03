@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "TVHub · 全网影视聚合搜索：多源并发搜索、渐进渲染、自动试播换源",
+  "description": "TvHub · 全网影视聚合搜索：多源并发搜索、渐进渲染、自动试播换源",
   "license": "MIT",
   "homepage": "https://github.com/wu529778790/TvHub",
   "repository": {

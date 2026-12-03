@@ -18,7 +18,7 @@ function renderSources() {
     <section class="sources-page">
       <div class="page-head">
         <h1>片源管理</h1>
-        <p>TVHub 通过苹果 CMS V10 采集接口取数据。排序靠前的片源会优先展示，也可以随时关掉不稳定的源。</p>
+        <p>TvHub 通过苹果 CMS V10 采集接口取数据。排序靠前的片源会优先展示，也可以随时关掉不稳定的源。</p>
       </div>
 
       <div class="source-toolbar">

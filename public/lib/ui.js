@@ -11,7 +11,7 @@ const ICONS = {
 const app = document.getElementById('app')
 
 function setTitle(text) {
-  document.title = text ? `${text} · TVHub` : 'TVHub · 全网影视聚合搜索'
+  document.title = text ? `${text} · TvHub` : 'TvHub · 全网影视聚合搜索'
 }
 
 let toastTimer = null

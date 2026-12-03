@@ -110,5 +110,5 @@ const server = http.createServer(async (req, res) => {
 })
 
 server.listen(port, () => {
-  console.log(`TVHub 本地开发：http://127.0.0.1:${port}`)
+  console.log(`TvHub 本地开发：http://127.0.0.1:${port}`)
 })
