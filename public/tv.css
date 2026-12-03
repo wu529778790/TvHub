@@ -310,7 +310,7 @@ html.tv .shelf-more-arrow svg {
   height: 0.8rem;
 }
 
-/* ---------- 继续观看：横版卡一行 4 张 ---------- */
+/* ---------- 继续观看：竖版卡继承 shelf-card 样式与焦点光晕，只调进度条 ---------- */
 
 html.tv .home-resume {
   margin-top: 0.75rem;
@@ -325,61 +325,23 @@ html.tv .resume-shelf .shelf-head h2 {
   font-size: 1.25rem;
 }
 
-/* 一屏正好 4 张：列宽按容器算，高度 = 列宽 × 9/16（960×540 视口下约 7.3rem） */
-html.tv .resume-track {
-  grid-auto-columns: calc((100% - 3 * var(--tv-row-gap)) / 4);
-  gap: var(--tv-row-gap);
-  margin: 0 -0.4rem;
-  padding: 0.15rem 0.4rem 0.9rem;
-}
-
-html.tv .resume-card {
-  gap: 0.4rem;
-}
-
-html.tv .resume-thumb {
-  height: 7.3rem;
-  border-color: transparent;
-  border-radius: var(--tv-radius);
-  background: #111318;
-}
-
-html.tv .resume-fallback {
-  font-size: 1.6rem;
-}
-
-html.tv .resume-label {
-  right: 0.4rem;
-  bottom: 0.6rem;
-  padding: 0.05rem 0.35rem;
-  font-size: 0.625rem;
-}
-
 html.tv .resume-progress {
   height: 0.15rem;
   background: rgba(255, 255, 255, 0.18);
 }
 
-html.tv .resume-card:focus {
-  outline: none;
+/* ---------- 首页分类 tab + 平铺网格 ---------- */
+
+html.tv .home-library {
+  margin-top: 1.2rem;
 }
 
-html.tv .resume-card:focus .resume-thumb {
-  transform: scale(1.06);
-  border-color: transparent;
-  box-shadow:
-    0 0 0 0.16rem rgba(255, 255, 255, 0.96),
-    0 0 1.4rem rgba(255, 255, 255, 0.24),
-    0 1.4rem 2.8rem rgba(0, 0, 0, 0.8);
+html.tv .home-tabs-bar .browse-tabs {
+  margin: 0;
 }
 
-html.tv .resume-card:focus .shelf-name {
-  color: #fff;
-}
-
-html.tv .resume-card:focus .play-hint {
-  opacity: 1;
-  transform: translate(-50%, -50%);
+html.tv .home-tabs-bar .shelf-more {
+  padding-bottom: 0.65rem;
 }
 
 /* ---------- 搜索 / 榜单网格 ---------- */
@@ -504,19 +466,6 @@ html.tv .home-featured-track {
 
 html.tv .featured-banner {
   border-radius: var(--tv-radius);
-}
-
-html.tv .home-categories {
-  margin-top: 1.2rem;
-}
-
-html.tv .home-shelf {
-  padding: 0.9rem 0;
-}
-
-/* 首页分类网格：标题用和续播卡一致的 rem 字号，网格列数继承 board-grid 的 6 列 */
-html.tv .home-shelf .shelf-head h2 {
-  font-size: 1.25rem;
 }
 
 html.tv .page-head h1 {
