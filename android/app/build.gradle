@@ -5,6 +5,9 @@ plugins {
 
 // 壳打开的站点；换域名时用 -PtvhubUrl=https://xxx/?tv=1 覆盖，不必改代码。
 def tvhubUrl = (project.findProperty('tvhubUrl') ?: 'https://tvhub.shenzjd.workers.dev/?tv=1').toString()
+// CI 按 tag 传：-PversionName=1.2.0 -PversionCode=10200；本地不传就用默认值
+def appVersionName = (project.findProperty('versionName') ?: '1.0.0').toString()
+def appVersionCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
 
 // 正式签名放 android/keystore.properties（已 gitignore）。没有配置时回退 debug 签名，
 // 保证本地与 CI 随时能出可安装包；正式分发前务必补上，换签名会导致老用户无法覆盖安装。
@@ -23,8 +26,9 @@ android {
         applicationId 'com.shenzjd.tvhub'
         minSdk 23
         targetSdk 34
-        versionCode 1
-        versionName '1.0.0'
+        // CI 用 tag 覆盖：-PversionName=1.2.0 -PversionCode=10200
+        versionCode appVersionCode
+        versionName appVersionName
         buildConfigField 'String', 'TVHUB_URL', "\"${tvhubUrl}\""
         // 电视盒子基本都是 ARM；x86 只为模拟器调试，不打进正式包
         ndk {

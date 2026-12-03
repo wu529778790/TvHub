@@ -170,9 +170,33 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradl
 # 产物：android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-换站点不用改代码：`./gradlew assembleDebug -PtvhubUrl="https://example.com/?tv=1"`。
+换站点不用改代码：`./gradlew assembleDebug -PtvhubUrl="https://example.com/?tv=1"`。版本号同理：`-PversionName=1.2.0 -PversionCode=10200`，不传就用 `1.0.0 / 1`。
 
 正式签名放 `android/keystore.properties`（已 gitignore，字段 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`）。没有配置时 release 包回退 debug 签名，只够自测；正式分发前必须补上，否则以后换签名会导致老用户无法覆盖安装。
+
+### 发布新版本
+
+正式包由 `.github/workflows/android.yml` 出：推 `v1.2.0` 这样的标签会自动用 Secrets 里的签名打包，校验证书不是 `CN=Android Debug` 后，把 `tvhub-1.2.0-universal.apk` 和 `.sha256` 挂到同名 Release；在 Actions 里手动触发（填版本号）只留工作流产物，方便先验构建。
+
+需要四个仓库 Secrets：
+
+| Secret | 内容 |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | 签名 keystore 的 base64 |
+| `ANDROID_STORE_PASSWORD` | keystore 密码 |
+| `ANDROID_KEY_ALIAS` | key 别名 |
+| `ANDROID_KEY_PASSWORD` | key 密码 |
+
+生成并录入：
+
+```bash
+keytool -genkeypair -v -keystore tvhub-release.jks -alias tvhub \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -dname "CN=TvHub, O=shenzjd, C=CN"
+base64 tvhub-release.jks    # 输出的整段粘到 ANDROID_KEYSTORE_BASE64
+```
+
+`versionName` 取自标签（`v1.2.0` → `1.2.0`），`versionCode` 按 `1.2.0 → 10200` 生成，不用手改 Gradle。**keystore 必须另存一份**：丢了就再也发不出能覆盖安装的更新。
 
 桥接契约：
 

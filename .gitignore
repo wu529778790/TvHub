@@ -9,6 +9,7 @@ node_modules/
 android/.gradle/
 android/build/
 android/app/build/
+android/keys/
 android/local.properties
 android/keystore.properties
 *.jks
