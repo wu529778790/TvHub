@@ -87,7 +87,7 @@ npx wrangler deploy
 
 需要 Node.js 18+ 和 Cloudflare 账号。部署后会得到一个 `*.workers.dev` 地址，想绑自己的域名就在 Cloudflare 控制台给这个 Worker 加 Custom Domain。
 
-部署表单里**一个字段都不用填**：项目名保持默认即可，构建命令会自动填成 `npm run build`（跑一遍语法检查），部署命令自动用 `npx wrangler deploy`。`.dev.vars.example` 里的变量全部是注释状态，所以表单不会出现任何必填的密钥；等站点跑起来后想加变量，再去 Worker 的 **Settings → Variables and Secrets** 补。
+部署表单里**一个字段都不用填**：项目名保持默认即可，构建命令会自动填成 `npm run build`（跑一遍语法检查），部署命令自动用 `npx wrangler deploy`。仓库里不放 `.dev.vars.example` / `.env.example`，`wrangler.toml` 里也不声明 `[vars]`，所以表单列表里不会出现任何密钥项；等站点跑起来后想加变量，再去 Worker 的 **Settings → Variables and Secrets** 补。
 
 **不改任何配置也能跑起来**，所有变量都是可选增强：
 
@@ -100,7 +100,17 @@ npx wrangler deploy
 | `TVHUB_CONFIG_JSON` | 可选。直接填一份补丁 JSON，适合临时调试；优先级低于 KV。 |
 | `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
-在 Cloudflare 控制台 Worker 的 **Settings → Variables and Secrets** 填；本地开发则复制 `.dev.vars.example` 为 `.dev.vars`，把要用的那行取消注释再填值（保持注释状态是刻意的，见文件内说明——一旦出现 `KEY=` 行，一键部署表单就会多出必填项）。
+在 Cloudflare 控制台 Worker 的 **Settings → Variables and Secrets** 填。本地开发需要时自己建一个 `.dev.vars`（已被 `.gitignore` 忽略，不会影响别人一键部署）：
+
+```ini
+# 全部可选，需要哪项就留哪项，不需要的直接不写
+ALLOWED_SOURCE_HOSTS=
+ALLOWED_ORIGIN=
+TVBOX_PASSWORD=
+TVHUB_CONFIG_JSON=
+TMDB_API_KEY=
+TMDB_TOKEN=
+```
 
 自定义片源默认不限制域名——这个功能本来就是让使用者自己粘贴接口地址，预先列一份域名清单反而会把它废掉。公开部署时 `/api/search?url=`、`/api/img`、`/api/probe`、`/api/m3u8` 都是公网取数入口，最省事的兜底是在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理；只想允许自己认可的域名，就配 `ALLOWED_SOURCE_HOSTS`。
 

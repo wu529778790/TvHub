@@ -13,18 +13,10 @@ not_found_handling = "single-page-application"
 [observability]
 enabled = true
 
-# 可选：限制自定义片源允许的域名，逗号分隔（不填则不限制）
-# ALLOWED_SOURCE_HOSTS = ""
-# 可选：允许跨域调用 API 的站点，逗号分隔
-# ALLOWED_ORIGIN = ""
-# 可选：设置后才开启 /api/tvbox/config，值作为 TVBox 订阅口令
-# TVBOX_PASSWORD = ""
-# 可选：配置中心。建好 KV 命名空间后取消注释，把补丁 JSON 写到键 config
-# [[kv_namespaces]]
-# binding = "TVHUB_CONFIG"
-# id = "<KV namespace id>"
-# 可选：临时覆盖配置（同一份补丁 JSON），优先级低于 KV
-# TVHUB_CONFIG_JSON = ""
-# 可选：首页片单改用 TMDB（不填则用豆瓣公开榜单）。v3 key 或 v4 Read Access Token 都行
-# TMDB_API_KEY = ""
-# TMDB_TOKEN = ""
+# 这里刻意不声明任何 [vars]：一批可选变量（ALLOWED_SOURCE_HOSTS / ALLOWED_ORIGIN /
+# TVBOX_PASSWORD / TVHUB_CONFIG_JSON / TMDB_API_KEY / TMDB_TOKEN）在 README 里说明，
+# 需要时在控制台 Worker 的 Settings → Variables and Secrets 里加。
+#
+# 同理，仓库不提供 .dev.vars.example / .env.example：Cloudflare 的
+# 「Deploy to Cloudflare」按钮会把这两个文件里的键变成部署表单的必填项，
+# 导致别人一键部署时被迫填一堆可选变量。本地开发要看模板，见 README。
