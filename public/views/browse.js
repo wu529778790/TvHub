@@ -24,23 +24,21 @@ let token = 0
 
 function renderBrowse(categoryId) {
   const category = CATEGORIES.find(item => item.id === categoryId) || CATEGORIES[0]
-  const sources = enabledSources().slice(0, PAGE_SOURCES)
+  const all = enabledSources()
+  const sources = all.slice(0, PAGE_SOURCES)
   const myToken = ++token
 
-  setTitle('片库 · ' + category.title)
+  setTitle(category.title + '片源')
   app.innerHTML = `
     <section class="browse-page">
-      <div class="page-head board-head">
+      <div class="browse-head">
         <p class="kicker">片库</p>
         <h1>${esc(category.title)}</h1>
-        <p id="browseNote">按分类从片源取最新内容，点一张卡直接找线路</p>
+        <p class="browse-note" id="browseNote">${all.length ? `从 ${Math.min(all.length, PAGE_SOURCES)} 个片源取最新入库，点一张直接找线路` : '先启用片源，再来逛分类'}</p>
       </div>
 
-      <div class="filter-row browse-tabs">
-        <span class="filter-label">分类</span>
-        <div class="filter-scroll">
-          ${CATEGORIES.map(item => `<a class="filter-chip${item.id === category.id ? ' is-active' : ''}" href="#/browse/${item.id}">${esc(item.title)}</a>`).join('')}
-        </div>
+      <div class="browse-tabs" role="tablist" aria-label="片库分类">
+        ${CATEGORIES.map(item => `<a class="browse-tab${item.id === category.id ? ' is-active' : ''}" role="tab" aria-selected="${item.id === category.id}" href="#/browse/${item.id}">${esc(item.title)}</a>`).join('')}
       </div>
 
       <div class="board-grid" id="browseGrid">${skeletonCards(12)}</div>
@@ -161,7 +159,7 @@ function renderBrowse(categoryId) {
     }
 
     if (shown) {
-      note.textContent = `${category.title} · ${ok} 个片源取到 ${shown} 部${failed ? `（${failed} 个源未响应）` : ''}`
+      note.textContent = `${ok} 个片源取到 ${shown} 部${failed ? `（${failed} 个源未响应）` : ''}，继续下滑换一批`
     } else if (failed === sources.length) {
       grid.innerHTML = '<div class="empty board-empty"><p>这个分类暂时取不到内容，换一个分类试试。</p></div>'
       hasMore = false

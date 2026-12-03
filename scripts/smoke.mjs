@@ -263,35 +263,17 @@ try {
     await page.waitForFunction(() => document.title.includes('热播'), null, { timeout: 15000 })
   })
 
-  await step(page, '回到首页', async () => {
+  await step(page, '首页分类网格', async () => {
     await hashTo(page, '#/')
-    await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('发现'), null, { timeout: 15000 })
-    await page.evaluate(() => {
-      const now = Date.now()
-      const records = Array.from({ length: 10 }, (_, index) => ({
-        key: `smoke-watch-${index}`,
-        title: `冒烟记录${index + 1}`,
-        year: '2024',
-        poster: '',
-        type: '',
-        remarks: '',
-        sourceId: 'smoke-source',
-        sourceName: '冒烟片源',
-        sourceUrl: '',
-        itemId: '',
-        lineName: '线路',
-        episodeIndex: 0,
-        episodeName: '第1集',
-        episodeUrl: '',
-        time: 60,
-        duration: 600,
-        progress: 0.1,
-        updatedAt: now - index
-      }))
-      localStorage.setItem('tvhub:watch:v1', JSON.stringify(records))
-    })
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.waitForFunction(() => document.querySelectorAll('.home-resume-track .resume-card').length >= 8, null, { timeout: 10000 })
+    await page.waitForFunction(() => document.querySelectorAll('.board-card').length > 0, null, { timeout: 20000 })
+    const home = await page.evaluate(() => ({
+      tabs: document.querySelectorAll('.browse-tab').length,
+      active: (document.querySelector('.browse-tab.is-active')?.textContent || '').trim(),
+      nav: [...document.querySelectorAll('.nav a')].map(item => item.textContent.trim())
+    }))
+    if (home.tabs !== 5) errors.push('首页分类 tabs 不是 5 个')
+    if (home.active !== '电影') errors.push('首页默认分类不是电影')
+    if (!home.nav.includes('热榜')) errors.push('导航里没有热榜入口')
   })
 
   console.log('')

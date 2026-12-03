@@ -1,13 +1,12 @@
-// 首页：继续观看、公开榜单、榜单详情页。
+// 热榜：公开榜单的货架页（首页已改成片库分类网格）与榜单详情页。
 import { state } from '../lib/store.js'
 import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
 import { esc, escAttr, firstChar } from '../lib/text.js'
-import { enabledSources, getJSON, imageUrl } from '../lib/api.js'
-import { openTitle, resumeMeta } from '../lib/nav.js'
-import { tvMode } from '../lib/tv.js'
+import { getJSON, imageUrl } from '../lib/api.js'
+import { openTitle } from '../lib/nav.js'
 import { goSearch } from './search.js'
 
-export { renderHome, renderBoard }
+export { renderDiscover, renderBoard }
 
 const CURATED = [
   { q: '星际穿越', title: '星际穿越', meta: '2014 · 科幻', hue: 32 },
@@ -30,196 +29,21 @@ const CURATED = [
   { q: '老友记', title: '老友记', meta: '1994 · 剧集', hue: 334 }
 ]
 
-function renderHome() {
-  setTitle('')
-  const enabled = enabledSources()
-  const hasSources = enabled.length > 0
-  const resume = state.watch.slice(0, 12)
-
+function renderDiscover() {
+  setTitle('热榜')
   app.innerHTML = `
-    ${tvMode ? heroMarkup() : ''}
-
-    ${resume.length ? `
-      <section class="section home-resume">
-        <div class="section-head">
-          <div><p class="kicker">接着看</p><h2>继续观看</h2></div>
-          <a class="shelf-more" href="#/library">全部记录 ${ICONS.arrow}</a>
-        </div>
-        <div class="home-resume-track">
-          ${resume.map((record, index) => resumeCard(record, index)).join('')}
-        </div>
-      </section>
-    ` : ''}
-
-    <section class="section" id="discoverSection">
-      <div class="section-head">
-        <div><p class="kicker">发现</p><h2>这周大家在看什么</h2></div>
-        <p class="section-note" id="discoverNote">片单来自公开榜单，点一张直接找片源</p>
+    <section class="board-page">
+      <div class="page-head board-head">
+        <p class="kicker">热榜</p>
+        <h1>这周大家在看什么</h1>
+        <p id="discoverNote">片单来自公开榜单，点一张直接找片源</p>
       </div>
-      <div class="discover-body" id="discoverBody">
-        ${skeletonShelves()}
-      </div>
-    </section>
-
-    <section class="section browse-entry">
-      <div class="section-head">
-        <div><p class="kicker">片库</p><h2>按分类逛片源</h2></div>
-        <p class="section-note">不想搜？直接从片源的新入库里挑</p>
-      </div>
-      <div class="browse-links">
-        <a class="filter-chip" href="#/browse/movie">电影</a>
-        <a class="filter-chip" href="#/browse/series">电视剧</a>
-        <a class="filter-chip" href="#/browse/anime">动漫</a>
-        <a class="filter-chip" href="#/browse/variety">综艺</a>
-        <a class="filter-chip" href="#/browse/short">短剧</a>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="how-grid">
-        <div class="how-card">
-          <b>01 / SEARCH</b>
-          <h3>一次搜索，多源并发</h3>
-          <p>同时查询已启用的采集接口，结果按片名和年份合并，重复资源只留一张卡。</p>
-        </div>
-        <div class="how-card">
-          <b>02 / COMPARE</b>
-          <h3>线路摆在一起比</h3>
-          <p>同一个片子可能有十几条线路。优先直连 m3u8，播放失败自动换下一条。</p>
-        </div>
-        <div class="how-card">
-          <b>03 / RESUME</b>
-          <h3>进度留在浏览器</h3>
-          <p>不需要账号。收藏、看到第几集、播放到哪里，都只存在你的本机。</p>
-        </div>
-      </div>
+      <div class="discover-body" id="discoverBody">${skeletonShelves()}</div>
     </section>
   `
 
-  app.querySelectorAll('[data-q]').forEach(button => {
-    button.addEventListener('click', () => goSearch(button.dataset.q))
-  })
-
-  app.querySelectorAll('[data-resume]').forEach(card => {
-    card.addEventListener('click', () => {
-      const record = resume[Number(card.dataset.resume)]
-      if (!record) return
-      openTitle(record.title, record.year, resumeMeta(record))
-    })
-  })
-
-  if (!hasSources && state.sourcesError) {
-    setTimeout(() => showToast(state.sourcesError), 300)
-  }
-
+  if (state.sourcesError) setTimeout(() => showToast(state.sourcesError), 300)
   loadDiscover(document.getElementById('discoverBody'))
-}
-
-/* ---------------- TV 首屏：影院式大图 ---------------- */
-
-// 竖版海报铺底 + 大标题，模仿 Apple TV 的「正在热播」：模糊底图给出氛围，
-// 清晰的竖版海报负责识别，标题和按钮压在左下角。
-function heroMarkup() {
-  return `
-    <section class="tv-hero" id="tvHero">
-      <div class="tv-hero-art" id="tvHeroArt" aria-hidden="true"></div>
-      <div class="tv-hero-scrim" aria-hidden="true"></div>
-      <div class="tv-hero-inner">
-        <div class="tv-hero-poster" id="tvHeroPoster" aria-hidden="true">
-          <span class="tv-hero-initial" id="tvHeroInitial"></span>
-        </div>
-        <div class="tv-hero-copy">
-          <p class="tv-hero-kicker" id="tvHeroKicker">排行榜</p>
-          <h1 class="tv-hero-title" id="tvHeroTitle">正在取榜单…</h1>
-          <p class="tv-hero-meta" id="tvHeroMeta"></p>
-          <div class="tv-hero-actions">
-            <button type="button" class="tv-btn tv-btn-primary" id="tvHeroAction">查看片源</button>
-            <a class="tv-btn tv-btn-ghost" id="tvHeroMore" href="#/board/tvhot">完整榜单</a>
-          </div>
-        </div>
-      </div>
-    </section>
-  `
-}
-
-// 首屏内容来自刚渲染出来的第一张海报卡，不用额外再取一次数据
-function hydrateHero(container) {
-  if (!tvMode) return
-  const hero = document.getElementById('tvHero')
-  const card = container && container.querySelector('.shelf-card:not(.shelf-more-card)')
-  if (!hero || !card) return
-
-  const shelf = card.closest('.shelf')
-  const kicker = shelf && shelf.querySelector('.shelf-head-side > span')
-  const title = card.dataset.title || ''
-  const art = document.getElementById('tvHeroArt')
-  const poster = document.getElementById('tvHeroPoster')
-  const initial = document.getElementById('tvHeroInitial')
-  const image = card.querySelector('img')
-  const src = image ? image.getAttribute('src') : ''
-
-  if (art) art.style.backgroundImage = src ? `url("${src}")` : ''
-  if (poster) poster.classList.toggle('has-poster', Boolean(src))
-  if (src && poster) {
-    let node = poster.querySelector('img')
-    if (!node) {
-      node = document.createElement('img')
-      node.alt = ''
-      node.referrerPolicy = 'no-referrer'
-      poster.insertBefore(node, initial)
-    }
-    node.src = src
-  }
-  if (initial) initial.textContent = title ? title.slice(0, 1) : ''
-
-  const titleNode = document.getElementById('tvHeroTitle')
-  if (titleNode) titleNode.textContent = title
-
-  const kickerNode = document.getElementById('tvHeroKicker')
-  if (kickerNode) kickerNode.textContent = (kicker && kicker.textContent) || '本周热播'
-
-  const metaNode = document.getElementById('tvHeroMeta')
-  if (metaNode) {
-    const bits = [card.dataset.year, card.dataset.type || card.dataset.area]
-    const rate = Number(card.dataset.rate) || 0
-    if (rate > 0) bits.push(`★ ${rate.toFixed(1)}`)
-    metaNode.textContent = bits.filter(Boolean).join(' · ')
-  }
-
-  const action = document.getElementById('tvHeroAction')
-  if (action) {
-    action.onclick = () => openTitle(title, card.dataset.year, {
-      title,
-      year: card.dataset.year,
-      poster: card.dataset.poster,
-      rate: Number(card.dataset.rate) || 0,
-      type: card.dataset.type,
-      area: card.dataset.area,
-      remarks: card.dataset.remarks
-    })
-  }
-
-  const more = document.getElementById('tvHeroMore')
-  const link = shelf && shelf.querySelector('.shelf-more')
-  if (more && link) more.setAttribute('href', link.getAttribute('href'))
-}
-
-function resumeCard(record, index) {
-  const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
-  const cover = record.poster ? imageUrl(record.poster, record.sourceId) : ''
-  return `
-    <button type="button" class="resume-card" data-resume="${index}" aria-label="继续观看《${escAttr(record.title)}》">
-      <span class="resume-poster">
-        <span class="resume-fallback">${esc(firstChar(record.title))}</span>
-        ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-        ${record.episodeName ? `<b class="resume-ep">${esc(record.episodeName)}</b>` : ''}
-        <span class="resume-play" aria-hidden="true">${ICONS.play}</span>
-        ${percent ? `<span class="resume-progress"><i style="width:${percent}%"></i></span>` : ''}
-      </span>
-      <span class="resume-title">${esc(record.title)}</span>
-      <span class="resume-meta">${percent ? `看到 ${percent}%` : '未开始'}</span>
-    </button>
-  `
 }
 
 // 骨架屏按默认榜单的 4 个 shelf 铺满，跟真实版式同高，榜单回来时不整页往下跳
@@ -254,7 +78,6 @@ async function loadDiscover(container) {
     container.innerHTML = state.discoverHtml
     bindShelf(container)
     applyDiscoverNote()
-    hydrateHero(container)
     return
   }
 
@@ -271,7 +94,6 @@ async function loadDiscover(container) {
     container.innerHTML = state.discoverHtml
     bindShelf(container)
     applyDiscoverNote()
-    hydrateHero(container)
   } catch {
     if (!container.isConnected) return
     container.innerHTML = `<div class="curated-grid">${CURATED.map(curatedCard).join('')}</div>`
@@ -280,25 +102,7 @@ async function loadDiscover(container) {
     container.querySelectorAll('[data-q]').forEach(button => {
       button.addEventListener('click', () => goSearch(button.dataset.q))
     })
-    hydrateHeroFallback()
   }
-}
-
-// 榜单取不到时首屏也别空着，直接用编辑片单的第一部
-function hydrateHeroFallback() {
-  if (!tvMode) return
-  const seed = CURATED[0]
-  const kicker = document.getElementById('tvHeroKicker')
-  const title = document.getElementById('tvHeroTitle')
-  const meta = document.getElementById('tvHeroMeta')
-  const initial = document.getElementById('tvHeroInitial')
-  const action = document.getElementById('tvHeroAction')
-  if (kicker) kicker.textContent = '编辑片单'
-  if (title) title.textContent = seed.title
-  if (meta) meta.textContent = seed.meta
-  if (initial) initial.textContent = seed.title.slice(0, 1)
-  if (action) action.textContent = '搜索这部'
-  if (action) action.onclick = () => goSearch(seed.q)
 }
 
 function applyDiscoverNote() {
@@ -396,7 +200,7 @@ function renderBoard(boardId) {
 
   app.innerHTML = `
     <section class="board-page">
-      <a class="back-btn" href="#/">← 返回发现</a>
+      <a class="back-btn" href="#/discover">← 返回热榜</a>
       <div class="page-head board-head">
         <h1 id="boardTitle">${esc((cached && cached.title) || '榜单')}</h1>
         <p id="boardNote">${cached ? esc(boardNoteText(cached)) : '正在加载完整榜单…'}</p>

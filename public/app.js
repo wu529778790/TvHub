@@ -3,7 +3,7 @@ import { state, STORAGE, readList, readSkip } from './lib/store.js'
 import { isRecord, safeDecode } from './lib/text.js'
 import { loadSources } from './lib/source-list.js'
 import { goSearch } from './views/search.js'
-import { renderHome, renderBoard } from './views/home.js'
+import { renderDiscover, renderBoard } from './views/home.js'
 import { renderBrowse } from './views/browse.js'
 import { renderSearch } from './views/search.js'
 import { renderDetailRoute, stopPlayer, flushProgress } from './views/detail.js'
@@ -28,7 +28,7 @@ function route() {
   const [pathPart, queryPart] = raw.split('?')
   const parts = pathPart.split('/').filter(Boolean).map(safeDecode)
   const view = parts[0] || 'home'
-  const nav = view === 'library' ? 'library' : view === 'sources' ? 'sources' : view === 'browse' ? 'browse' : 'home'
+  const nav = view === 'library' ? 'library' : view === 'sources' ? 'sources' : view === 'discover' || view === 'board' ? 'discover' : 'home'
 
   // 顶部搜索框是全站唯一入口：搜索结果页回填当前关键词，其他页面清空
   const globalKeyword = document.getElementById('globalKeyword')
@@ -68,7 +68,7 @@ function route() {
   const restore = canRestore && state.listScrollHash === location.hash ? state.listScroll : null
   if (restore == null) window.scrollTo({ top: 0, behavior: 'instant' })
 
-  if (!parts.length) return renderHome()
+  if (!parts.length) return renderBrowse('movie')
   if (view === 'search') {
     const result = renderSearch(parts[1] || '')
     if (restore != null) {
@@ -80,6 +80,7 @@ function route() {
   if (view === 'detail') return renderDetailRoute(parts[1] || '', new URLSearchParams(queryPart || '').get('year') || '')
   if (view === 'board') return renderBoard(parts[1] || '')
   if (view === 'browse') return renderBrowse(parts[1] || 'movie')
+  if (view === 'discover') return renderDiscover()
   if (view === 'library') {
     const result = renderLibrary()
     if (restore != null) {
@@ -89,7 +90,7 @@ function route() {
     return result
   }
   if (view === 'sources') return renderSources()
-  return renderHome()
+  return renderBrowse('movie')
 }
 
 function bindGlobal() {

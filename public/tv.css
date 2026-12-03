@@ -175,168 +175,10 @@ html.tv .avatar-btn svg {
   height: 1rem;
 }
 
-/* ---------- 首屏大图 ---------- */
-
-html.tv .tv-hero {
-  position: relative;
-  height: 15.5rem;
-  margin: -3.25rem calc(var(--tv-gutter) * -1) 0;
-  overflow: hidden;
-  background: #000;
-}
-
-html.tv .tv-hero-art {
-  position: absolute;
-  top: -8%;
-  right: -4%;
-  bottom: -8%;
-  left: -4%;
-  background-position: center 18%;
-  background-size: cover;
-  transform: scale(1.06);
-  filter: blur(1.4rem) saturate(1.15) brightness(0.56);
-  opacity: 0.95;
-}
-
-html.tv .tv-hero-scrim {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.94) 0%, rgba(0, 0, 0, 0.6) 38%, rgba(0, 0, 0, 0.12) 62%, rgba(0, 0, 0, 0.55) 100%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.35) 68%, #000 100%);
-}
-
-html.tv .tv-hero-inner {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: flex-end;
-  gap: 1.5rem;
-  height: 100%;
-  padding: 0 var(--tv-gutter) 1.45rem;
-}
-
-html.tv .tv-hero-poster {
-  position: relative;
-  display: block;
-  flex: 0 0 auto;
-  width: 6.4rem;
-  height: 9.6rem;
-  overflow: hidden;
-  border-radius: var(--tv-radius);
-  background: #14161c;
-  box-shadow: 0 1rem 2.2rem rgba(0, 0, 0, 0.66);
-}
-
-html.tv .tv-hero-poster img {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-html.tv .tv-hero-initial {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: grid;
-  place-items: center;
-  font-size: 2.6rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.24);
-}
-
-html.tv .tv-hero-poster.has-poster .tv-hero-initial {
-  display: none;
-}
-
-html.tv .tv-hero-copy {
-  min-width: 0;
-  padding-bottom: 0.1rem;
-}
-
-html.tv .tv-hero-kicker {
-  margin: 0 0 0.45rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  color: rgba(245, 245, 247, 0.55);
-}
-
-html.tv .tv-hero-title {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 700;
-  line-height: 1.06;
-  letter-spacing: -0.02em;
-  color: #fff;
-  text-shadow: 0 0.2rem 1.5rem rgba(0, 0, 0, 0.55);
-}
-
-html.tv .tv-hero-meta {
-  margin: 0.5rem 0 0;
-  font-size: 0.8125rem;
-  color: var(--tv-dim);
-}
-
-html.tv .tv-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  margin-top: 0.95rem;
-}
-
-html.tv .tv-btn {
-  display: inline-flex;
-  align-items: center;
-  height: 2.1rem;
-  padding: 0 1.25rem;
-  border: 0;
-  border-radius: 999px;
-  font-family: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-html.tv .tv-btn-primary {
-  background: #f5f5f7;
-  color: #000;
-}
-
-html.tv .tv-btn-ghost {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-}
-
-html.tv .tv-btn:focus {
-  outline: 0.13rem solid #fff;
-  outline-offset: 0.12rem;
-}
-
 /* ---------- 区块标题 ---------- */
 
 html.tv .section {
   padding: 1.4rem 0 0.3rem;
-}
-
-html.tv .tv-hero + .section {
-  padding-top: 0.55rem;
-}
-
-/* 首屏已经有大图在说话，这一层的「这周大家在看什么」只会把第一行挤下去 */
-html.tv #discoverSection > .section-head {
-  display: none;
 }
 
 /* 电视上 nav 已经告诉你当前在哪，kicker 这种装饰性小字只会占竖向空间 */
@@ -464,44 +306,6 @@ html.tv .shelf-more-arrow svg {
   height: 0.8rem;
 }
 
-/* ---------- 继续观看 ---------- */
-
-/* 16:9 横版缩略图，一行 5 个：只有 1 条记录时也不会占掉一整屏 */
-html.tv .home-resume-track {
-  grid-auto-columns: calc((100% - 4 * var(--tv-row-gap)) / 5);
-  gap: var(--tv-row-gap);
-  margin: 0 -0.4rem;
-}
-
-html.tv .resume-poster {
-  height: 0;
-  padding-top: 56.25%;
-  border-color: transparent;
-  border-radius: var(--tv-radius);
-}
-
-html.tv .resume-poster img {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-html.tv .resume-title {
-  margin-top: 0.3rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: rgba(245, 245, 247, 0.86);
-}
-
-html.tv .resume-meta,
-html.tv .resume-ep {
-  font-size: 0.6875rem;
-  color: var(--tv-faint);
-}
-
 /* ---------- 搜索 / 榜单网格 ---------- */
 
 html.tv .search-view {
@@ -534,6 +338,35 @@ html.tv .filter-chip {
   border-radius: 999px;
   font-size: 0.75rem;
   color: var(--tv-dim);
+}
+
+/* 分类 tabs：电视上要够大，遥控器左右切换时焦点环不出界 */
+html.tv .browse-tabs {
+  margin: 1rem 0 0.2rem;
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+html.tv .browse-tab {
+  padding: 0.5rem 0.9rem 0.65rem;
+  font-size: 0.95rem;
+}
+
+html.tv .browse-tab::after {
+  left: 0.9rem;
+  right: 0.9rem;
+}
+
+html.tv .browse-head h1 {
+  margin-top: 0.2rem;
+  font-size: 1.9rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+html.tv .browse-note {
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--tv-faint);
 }
 
 /* 遥控器操作不了原生 select，TV 端固定按相关度排序 */
@@ -774,7 +607,6 @@ html.tv .btn-ghost {
 
 /* 电视上不显示滚动条，但保留滚动能力 */
 html.tv .shelf-track::-webkit-scrollbar,
-html.tv .home-resume-track::-webkit-scrollbar,
 html.tv .ep-grid::-webkit-scrollbar,
 html.tv .source-panel::-webkit-scrollbar,
 html.tv .filter-scroll::-webkit-scrollbar {
@@ -786,7 +618,6 @@ html.tv .filter-scroll::-webkit-scrollbar {
 
 /* Apple TV 的做法是白色光晕 + 轻微放大，比金色描边更干净；电视上要够厚才看得出来 */
 html.tv .shelf-card:focus .shelf-poster,
-html.tv .resume-card:focus .resume-poster,
 html.tv .poster-card:focus .poster-frame {
   transform: scale(1.06);
   border-color: transparent;
@@ -797,14 +628,12 @@ html.tv .poster-card:focus .poster-frame {
 }
 
 html.tv .shelf-card:focus .shelf-name,
-html.tv .resume-card:focus .resume-title,
 html.tv .poster-card:focus .poster-title {
   color: #fff;
 }
 
 html.tv .shelf-card:focus,
 html.tv .poster-card:focus,
-html.tv .resume-card:focus,
 html.tv .shelf-more-card:focus {
   outline: none;
 }
@@ -878,14 +707,6 @@ html.tv .source-actions > * + * {
   margin-left: 0.2rem;
 }
 
-html.tv .tv-hero-actions > * + * {
-  margin-left: 0.7rem;
-}
-
-html.tv .tv-hero-inner > * + * {
-  margin-left: 1.5rem;
-}
-
 html.tv .nav a + a {
   margin-left: 0.15rem;
 }
@@ -897,8 +718,7 @@ html.tv .btn > * + * {
 /* ---------- 大屏上可以省掉的东西 ---------- */
 
 html.tv .tabbar,
-html.tv .site-footer,
-html.tv .how-grid {
+html.tv .site-footer {
   display: none;
 }
 

@@ -302,6 +302,7 @@ function scheduleFocus(delay, reset = true) {
   if (!reset && focusTimer) return
   clearTimeout(focusTimer)
   focusTimer = setTimeout(() => {
+    focusTimer = 0
     const active = document.activeElement
     if (!active || active === document.body || active === document.documentElement || !active.isConnected) focusFirst()
   }, delay)
