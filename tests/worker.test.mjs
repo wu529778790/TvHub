@@ -243,3 +243,110 @@ test('空结果写短缓存，命中后不再回源', async t => {
   assert.equal(calls, 1)
   assert.equal(second.body.cached, true)
 })
+
+test('片库：按叶子类目取片并过滤分类/成人内容', async t => {
+  const calls = []
+  const stub = stubFetch(url => {
+    const parsed = new URL(url)
+    calls.push(parsed)
+    if (parsed.searchParams.get('ac') === 'list') {
+      return jsonResponse({
+        class: [
+          { type_id: 20, type_name: '电影片' },
+          { type_id: 6, type_name: '动作片' },
+          { type_id: 31, type_name: '国产剧' }
+        ]
+      })
+    }
+    return jsonResponse({
+      pagecount: 3,
+      list: [
+        {
+          vod_id: 1,
+          vod_name: '动作片甲',
+          type_name: '动作片',
+          vod_year: '2026',
+          vod_pic: 'https://img.example.com/1.jpg',
+          vod_remarks: 'HD',
+          vod_play_url: '正片$https://cdn.example.com/1.m3u8'
+        },
+        { vod_id: 1, vod_name: '动作片甲（重复）', type_name: '动作片' },
+        { vod_id: 2, vod_name: '伦理片乙', type_name: '伦理片' },
+        { vod_id: 3, vod_name: '短剧丙', type_name: '短剧' }
+      ]
+    })
+  })
+  t.after(() => stub.restore())
+
+  const { response, body } = await run('/api/browse?source=bfzy&cat=movie&page=1')
+  assert.equal(response.status, 200)
+  assert.equal(body.ok, true)
+  assert.equal(body.category, 'movie')
+  assert.equal(body.via, 'class')
+  assert.equal(body.items.length, 1)
+  assert.equal(body.items[0].name, '动作片甲')
+  assert.equal(body.items[0].episodes, 1)
+  assert.equal(body.hasMore, true)
+
+  // 顶层类目「电影片」不查，只查叶子类目；两个类目各请求一次
+  assert.ok(!calls.some(call => call.searchParams.get('t') === '20'))
+  assert.deepEqual(
+    calls.filter(call => call.searchParams.get('ac') === 'videolist').map(call => call.searchParams.get('t')).sort(),
+    ['6']
+  )
+})
+
+test('片库：没有可用类目时退回最新列表过滤', async t => {
+  const stub = stubFetch(url => {
+    const parsed = new URL(url)
+    if (parsed.searchParams.get('ac') === 'list') return jsonResponse({ class: [] })
+    assert.equal(parsed.searchParams.get('pg'), '2')
+    return jsonResponse({
+      pagecount: 2,
+      list: [
+        { vod_id: 11, vod_name: '电影甲', type_name: '科幻片', vod_year: '2025' },
+        { vod_id: 12, vod_name: '剧集乙', type_name: '国产剧', vod_year: '2024' }
+      ]
+    })
+  })
+  t.after(() => stub.restore())
+
+  const { body } = await run('/api/browse?source=bfzy&cat=movie&page=2')
+  assert.equal(body.via, 'latest')
+  assert.equal(body.items.length, 1)
+  assert.equal(body.items[0].name, '电影甲')
+  assert.equal(body.hasMore, false)
+})
+
+test('片库：未知分类返回 400', async () => {
+  const { response, body } = await run('/api/browse?source=bfzy&cat=xxx')
+  assert.equal(response.status, 400)
+  assert.equal(body.code, 'bad_category')
+})
+
+test('片库：空类目自动换下一批叶子类目', async t => {
+  const stub = stubFetch(url => {
+    const parsed = new URL(url)
+    if (parsed.searchParams.get('ac') === 'list') {
+      return jsonResponse({
+        class: [
+          { type_id: 24, type_name: '短剧' },
+          { type_id: 60, type_name: '漫剧' }
+        ]
+      })
+    }
+    if (parsed.searchParams.get('t') === '24') return jsonResponse({ list: [] })
+    return jsonResponse({
+      pagecount: 2,
+      list: [
+        { vod_id: 21, vod_name: '漫剧甲', type_name: '漫剧', vod_year: '2026' }
+      ]
+    })
+  })
+  t.after(() => stub.restore())
+
+  const { body } = await run('/api/browse?source=mg&cat=short&page=1')
+  assert.equal(body.via, 'class')
+  assert.equal(body.items.length, 1)
+  assert.equal(body.items[0].name, '漫剧甲')
+})

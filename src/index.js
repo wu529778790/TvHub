@@ -6,6 +6,7 @@ import { cleanText, stripTags } from './lib/text.js'
 import { assertPublicUrl, looksPlaylistUrl, normalizeRemoteUrl } from './lib/url.js'
 import { fetchWithTimeout, readTextLimited, readBytesLimited, corsHeaders, json } from './lib/http.js'
 import { collectSearchItems, normalizeListItem, parsePlayGroups } from './lib/maccms.js'
+import { CACHE_BROWSE_TTL, browseCacheKey, browseSource, browseTtlOf, isBrowseCategory } from './lib/browse.js'
 import { rewriteManifest } from './lib/manifest.js'
 import { CACHE_SCHEMA, cachedJson, cacheKeyOf, getCache } from './lib/cache.js'
 import { hashText, resolveConfig } from './lib/config.js'
@@ -120,6 +121,8 @@ async function handleApi(request, env, ctx, url) {
       return handleSearch(request, env, ctx, url)
     case '/api/detail':
       return handleDetail(request, env, ctx, url)
+    case '/api/browse':
+      return handleBrowse(request, env, ctx, url)
     case '/api/ping':
       return handlePing(request, env, url)
     case '/api/probe':
@@ -480,6 +483,25 @@ async function handleDetail(request, env, ctx, url) {
   }, ctx)
 
   return json({ ok: true, ...value, cached }, 200, request, env, { 'Cache-Control': 'public, max-age=300' })
+}
+
+// 片库：按分类从单个片源取一页内容。浏览器并发问多个源，再在前端合并，
+// 这样每个请求只解析一个源的响应，不会把 28 个源塞进一个 Worker 请求里。
+async function handleBrowse(request, env, ctx, url) {
+  const source = resolveSource(url, env)
+  const category = cleanText(url.searchParams.get('cat'), 20) || 'movie'
+  if (!isBrowseCategory(category)) throw new HttpError(400, '未知的片库分类', 'bad_category')
+  const page = clampInt(url.searchParams.get('page'), 1, 1, 20)
+
+  const { value, cached } = await cachedJson(
+    browseCacheKey(source, category, page),
+    CACHE_BROWSE_TTL,
+    () => browseSource(source, category, page, ctx),
+    ctx,
+    browseTtlOf
+  )
+
+  return json({ ok: true, ...value, cached }, 200, request, env, { 'Cache-Control': 'public, max-age=120' })
 }
 
 async function handleDiscover(request, env, ctx) {

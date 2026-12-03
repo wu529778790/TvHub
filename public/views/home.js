@@ -61,6 +61,20 @@ function renderHome() {
       </div>
     </section>
 
+    <section class="section browse-entry">
+      <div class="section-head">
+        <div><p class="kicker">片库</p><h2>按分类逛片源</h2></div>
+        <p class="section-note">不想搜？直接从片源的新入库里挑</p>
+      </div>
+      <div class="browse-links">
+        <a class="filter-chip" href="#/browse/movie">电影</a>
+        <a class="filter-chip" href="#/browse/series">电视剧</a>
+        <a class="filter-chip" href="#/browse/anime">动漫</a>
+        <a class="filter-chip" href="#/browse/variety">综艺</a>
+        <a class="filter-chip" href="#/browse/short">短剧</a>
+      </div>
+    </section>
+
     <section class="section">
       <div class="how-grid">
         <div class="how-card">

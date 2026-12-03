@@ -950,6 +950,23 @@ svg {
   padding: 50px 20px;
 }
 
+/* ---------- browse ---------- */
+
+.browse-page {
+  padding: 16px 0 10px;
+  animation: fade-up 0.35s ease both;
+}
+
+.browse-tabs {
+  margin: 14px 0 2px;
+}
+
+.browse-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* ---------- how ---------- */
 
 .how-grid {
