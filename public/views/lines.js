@@ -245,21 +245,16 @@ function scheduleLineTests(delay = 500) {
   }, delay)
 }
 
-async function testLines(options = {}) {
-  const manual = !!options.manual
+async function testLines() {
   stopMediaTests()
-  if (manual) state.manualLineTest = true
   const token = state.testToken
   const targets = lineTestTargets(state.lines, {
-    manual,
     activeIndex: state.lineIndex,
     tested: state.tests,
-    testing: state.testing,
-    autoLimit: DETAIL_CONCURRENCY
+    testing: state.testing
   })
   if (!targets.length) {
     state.lineTesting = false
-    state.manualLineTest = false
     sortLinesByTest()
     refreshLineViews()
     settleBestLine()
@@ -270,11 +265,12 @@ async function testLines(options = {}) {
   for (const target of targets) state.testing.add(target.url)
   refreshLineViews()
 
-  // 一次只试 2 条，别把带宽和播放抢光
+  // 播放前 2 条并发；播放后只留 1 条继续测，给正片让带宽
   const queue = targets.slice()
-  await Promise.all(Array.from({ length: Math.min(2, queue.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(2, queue.length) }, async (_, workerIndex) => {
     while (queue.length) {
       if (token !== state.testToken) return
+      if (workerIndex > 0 && state.player.playing) return
       const target = queue.shift()
       await runLineTest(target, token)
       if (token !== state.testToken) return
@@ -304,13 +300,11 @@ async function testLines(options = {}) {
   }))
   if (token !== state.testToken) {
     state.lineTesting = false
-    state.manualLineTest = false
     refreshLineViews()
     return
   }
 
   state.lineTesting = false
-  state.manualLineTest = false
   sortLinesByTest()
   refreshLineViews()
   settleBestLine()
@@ -426,7 +420,6 @@ function pickAndPlayLine(index) {
   testTimer = null
   state.linePicked = true
   state.lineManual = true
-  stopMediaTests()
   playEpisode(index, mappedEpisodeIndex(index), { scroll: true })
 }
 
@@ -436,6 +429,5 @@ function resetLineTesting() {
   clearTimeout(testTimer)
   testTimer = null
   state.lineTesting = false
-  state.manualLineTest = false
   state.testedCount = 0
 }

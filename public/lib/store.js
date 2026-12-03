@@ -51,7 +51,6 @@ const state = {
   tests: {},
   testing: new Set(),
   lineTesting: false,
-  manualLineTest: false,
   testedCount: 0,
   testToken: 0,
   lineManual: false,

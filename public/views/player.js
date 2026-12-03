@@ -6,7 +6,6 @@ import { groupKey } from '../lib/group.js'
 import { mediaKind, proxyManifestUrl, lineTest, isInsecureLine, lineCaption, shortSourceName, formatClock } from '../lib/media.js'
 import { loadHls } from '../lib/hls.js'
 import { renderAltSources, updateOverlayLabel, playbackStarted, updatePlayerStage } from './line-panel.js'
-import { stopMediaTests } from './media-test.js'
 
 export {
   renderEpisodes,
@@ -304,7 +303,6 @@ function playFrame(url, options) {
   frame.src = url
   state.player.playing = true
   state.player.kind = 'frame'
-  stopMediaTests()
 
   clearTimeout(state.player.timer)
   state.player.timer = setTimeout(() => {

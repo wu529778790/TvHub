@@ -40,17 +40,15 @@ function resumeStubIndex(lines, incoming) {
   return lines.findIndex(line => line.stub && line.sourceId === incoming.sourceId && line.lineName === incoming.lineName)
 }
 
-// 自动试播只覆盖前几条、每个片源一条；手动测速要覆盖全部可试线路。
+// 自动和手动测速都覆盖全部可试线路；播放后再靠并发控制给正片让路。
 function lineTestTargets(lines, options = {}) {
   const active = lines[options.activeIndex]
   const tested = options.tested || {}
   const testing = options.testing || new Set()
-  const limit = options.manual ? lines.length : (options.autoLimit || 8)
-  const candidates = lines.slice(0, limit)
+  const candidates = lines.slice()
   if (active) candidates.unshift(active)
 
   const seen = new Set()
-  const usedSources = new Set()
   const targets = []
   for (const line of candidates) {
     const url = line.episodes && line.episodes[0] && line.episodes[0].url
@@ -58,10 +56,7 @@ function lineTestTargets(lines, options = {}) {
     seen.add(url)
     if (mediaKind(url) === 'frame') continue
     if (Object.prototype.hasOwnProperty.call(tested, url) || testing.has(url)) continue
-    if (!options.manual && line !== active && usedSources.has(line.sourceId)) continue
-    usedSources.add(line.sourceId)
     targets.push({ line, url, sourceId: line.sourceId })
-    if (targets.length >= limit) break
   }
   return targets
 }

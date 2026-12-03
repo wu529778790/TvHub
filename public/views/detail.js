@@ -469,8 +469,6 @@ function showDetail(group, meta, options = {}) {
   video.addEventListener('playing', () => {
     hideLoading()
     setMessage('')
-    // 自动试播给播放让路；用户手动点的全量测速继续跑完
-    if (!state.manualLineTest) stopMediaTests()
     updatePlayerStage()
     renderAltSources(state.group)
   })
@@ -497,7 +495,7 @@ function showDetail(group, meta, options = {}) {
       state.tests = {}
       resetLineTesting()
       refreshLineViews()
-      testLines({ manual: true })
+      testLines()
       showToast('正在测全部线路')
       return
     }

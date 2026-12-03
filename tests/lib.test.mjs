@@ -136,7 +136,7 @@ test('续播占位线路可以被完整线路按地址或名称替换', () => {
   assert.equal(resumeStubIndex([{ ...stub, stub: false }], byName), -1)
 })
 
-test('手动测速覆盖全部线路，自动试播只覆盖前几条', () => {
+test('测速覆盖全部可试线路并跳过已测线路', () => {
   const lines = [
     ...Array.from({ length: 10 }, (_, index) => ({
       sourceId: 's' + index,
@@ -145,15 +145,11 @@ test('手动测速覆盖全部线路，自动试播只覆盖前几条', () => {
     })),
     { sourceId: 's9', lineName: '网页', episodes: [{ name: '第1集', url: 'https://v.example.com/play' }] }
   ]
-  const auto = lineTestTargets(lines, { activeIndex: 0, autoLimit: 8 })
-  assert.equal(auto.length, 8)
-  assert.ok(auto.every(item => item.url.includes('.m3u8')))
-
-  const manual = lineTestTargets(lines, { manual: true, activeIndex: 0 })
-  assert.equal(manual.length, 10)
+  const targets = lineTestTargets(lines, { activeIndex: 0 })
+  assert.equal(targets.length, 10)
+  assert.ok(targets.every(item => item.url.includes('.m3u8')))
 
   const skipTested = lineTestTargets(lines, {
-    manual: true,
     activeIndex: 0,
     tested: { [lines[0].episodes[0].url]: { ok: true } }
   })
