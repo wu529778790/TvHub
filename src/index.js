@@ -9,7 +9,7 @@ import { collectSearchItems, normalizeListItem, parsePlayGroups } from './lib/ma
 import { rewriteManifest } from './lib/manifest.js'
 import { CACHE_SCHEMA, cachedJson, cacheKeyOf, getCache } from './lib/cache.js'
 import { hashText, resolveConfig } from './lib/config.js'
-import { compareVersions, normalizeRelease, normalizeVersion } from './lib/release.js'
+import { compareVersions, normalizeRelease, normalizeVersion, parseReleaseAtom } from './lib/release.js'
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1'
 // 搜索要尽快出结果，等太久不如让这一源先失败；详情和图片可以多等一会儿。
@@ -318,15 +318,61 @@ async function handleTvboxPresets(request, env, ctx) {
 // 电视壳更新检查：代理 GitHub Release，只暴露版本号、更新说明和 apk 直链。
 // 仓库还没有发布过时返回空结果，客户端按「已是最新」处理，不当成错误。
 const GITHUB_RELEASE_URL = 'https://api.github.com/repos/wu529778790/TvHub/releases/latest'
+// 走不通 API 时的兜底：发布页的 atom 订阅由网页端提供，不吃 API 的匿名限流
+const RELEASES_ATOM_URL = 'https://github.com/wu529778790/TvHub/releases.atom'
+const RELEASE_DOWNLOAD_BASE = 'https://github.com/wu529778790/TvHub/releases/download/'
 const CACHE_RELEASE_TTL = 600
 // 还没有发布过的时候只缓存一分钟：刚发版后客户端能很快看到更新
 const CACHE_RELEASE_EMPTY_TTL = 60
 const TIMEOUT_RELEASE_MS = 8000
 
+const EMPTY_RELEASE = { version: '', tag: '', name: '', publishedAt: '', notes: '', prerelease: false, htmlUrl: '', apk: null, source: 'none' }
+
+// atom 里没有 apk 清单，按 CI 的固定命名（tvhub-<版本>-universal.apk）拼出来再探一下大小
+async function loadReleaseFromAtom() {
+  let response
+  try {
+    response = await fetchWithTimeout(RELEASES_ATOM_URL, {
+      headers: { 'User-Agent': UA, 'Accept': 'application/atom+xml,application/xml;q=0.9,*/*;q=0.8' },
+      redirect: 'follow'
+    }, TIMEOUT_RELEASE_MS)
+  } catch (error) {
+    if (error && error.name === 'AbortError') throw new HttpError(504, '更新检查超时', 'timeout')
+    throw new HttpError(502, '更新检查失败', 'network')
+  }
+  if (!response.ok) throw new HttpError(502, '更新检查返回 ' + response.status, 'upstream_' + response.status)
+
+  const release = parseReleaseAtom(await readTextLimited(response, 256 * 1024))
+  if (!release) return EMPTY_RELEASE
+
+  const name = 'tvhub-' + release.version + '-universal.apk'
+  const apkUrl = RELEASE_DOWNLOAD_BASE + encodeURIComponent(release.tag) + '/' + name
+  let size = 0
+  try {
+    const head = await fetchWithTimeout(apkUrl, {
+      method: 'HEAD',
+      headers: { 'User-Agent': UA },
+      redirect: 'follow'
+    }, TIMEOUT_RELEASE_MS)
+    // 标签建好了但产物还没传完：当成没有更新，别让客户端弹一个下不动的包
+    if (head.status === 404) return EMPTY_RELEASE
+    size = Number(head.headers.get('Content-Length')) || 0
+  } catch {
+    // 探大小失败不影响更新，只是下载进度条不精确
+  }
+
+  return {
+    ...release,
+    prerelease: false,
+    apk: { name, url: apkUrl, size, updatedAt: release.publishedAt },
+    source: 'github'
+  }
+}
+
 async function handleTvLatest(request, env, ctx, url) {
   const current = normalizeVersion(url.searchParams.get('current') || '')
-  // 匿名调 GitHub API 是按出口 IP 限流的，Worker 出口是共享 IP，容易吃到 403。
-  // 配了 GITHUB_TOKEN 就带上，没配也能用（只是可能偶发限流）。
+  // 匿名调 GitHub API 是按出口 IP 限流的，Worker 出口是共享 IP，基本都会吃到 403。
+  // 配了 GITHUB_TOKEN 就走正常接口，没配就退回 atom 订阅。
   const token = String((env && env.GITHUB_TOKEN) || '').trim()
   const { value, cached } = await cachedJson('tv/release', CACHE_RELEASE_TTL, async () => {
     let response
@@ -344,9 +390,8 @@ async function handleTvLatest(request, env, ctx, url) {
       if (error && error.name === 'AbortError') throw new HttpError(504, '更新检查超时', 'timeout')
       throw new HttpError(502, '更新检查失败', 'network')
     }
-    if (response.status === 404) {
-      return { version: '', tag: '', name: '', publishedAt: '', notes: '', prerelease: false, htmlUrl: '', apk: null, source: 'none' }
-    }
+    if (response.status === 403 || response.status === 429) return loadReleaseFromAtom()
+    if (response.status === 404) return EMPTY_RELEASE
     if (!response.ok) throw new HttpError(502, '更新检查返回 ' + response.status, 'upstream_' + response.status)
 
     const text = await readTextLimited(response, 256 * 1024)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import worker from '../src/index.js'
-import { compareVersions, normalizeRelease, pickApkAsset } from '../src/lib/release.js'
+import { compareVersions, normalizeRelease, parseReleaseAtom, pickApkAsset } from '../src/lib/release.js'
 import { jsonResponse, stubFetch, makeCtx, makeRequest, installCache, removeCache } from './helpers.mjs'
 
 async function run(path, env = {}) {
@@ -120,6 +120,71 @@ test('更新检查：配置了 GITHUB_TOKEN 就带上鉴权头，避免共享出
 
   await run('/api/tv/latest?current=1.0.0', { GITHUB_TOKEN: '  ghp_test  ' })
   assert.equal(stub.calls[0].init.headers.Authorization, 'Bearer ghp_test')
+})
+
+const ATOM_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Release notes from TvHub</title>
+  <entry>
+    <id>tag:github.com,2008:Repository/1480090148/v1.0.0</id>
+    <updated>2026-12-03T07:27:25Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/wu529778790/TvHub/releases/tag/v1.0.0"/>
+    <title>TvHub 1.0.0</title>
+    <content type="html">&lt;p&gt;首个版本&lt;/p&gt;</content>
+  </entry>
+</feed>`
+
+test('更新检查：解析发布页 atom，取最新一条', () => {
+  const release = parseReleaseAtom(ATOM_XML)
+  assert.equal(release.version, '1.0.0')
+  assert.equal(release.tag, 'v1.0.0')
+  assert.equal(release.name, 'TvHub 1.0.0')
+  assert.equal(release.notes, '首个版本')
+  assert.equal(release.htmlUrl, 'https://github.com/wu529778790/TvHub/releases/tag/v1.0.0')
+  assert.equal(parseReleaseAtom('<feed></feed>'), null)
+})
+
+test('更新检查：API 被匿名限流时退回 atom，并按固定命名拼出 apk 直链', async t => {
+  installCache()
+  const stub = stubFetch((url, init) => {
+    if (url.includes('api.github.com')) return new Response('{"message":"API rate limit exceeded"}', { status: 403 })
+    if (url.includes('releases.atom')) return new Response(ATOM_XML, { status: 200, headers: { 'Content-Type': 'application/atom+xml' } })
+    if (init && init.method === 'HEAD') return new Response(null, { status: 200, headers: { 'Content-Length': '3854143' } })
+    return new Response('not found', { status: 404 })
+  })
+  t.after(() => {
+    stub.restore()
+    removeCache()
+  })
+
+  const { response, body } = await run('/api/tv/latest?current=0.9.0')
+  assert.equal(response.status, 200)
+  assert.equal(body.ok, true)
+  assert.equal(body.source, 'github')
+  assert.equal(body.version, '1.0.0')
+  assert.equal(body.updateAvailable, true)
+  assert.equal(body.apk.name, 'tvhub-1.0.0-universal.apk')
+  assert.equal(body.apk.url, 'https://github.com/wu529778790/TvHub/releases/download/v1.0.0/tvhub-1.0.0-universal.apk')
+  assert.equal(body.apk.size, 3854143)
+})
+
+test('更新检查：atom 兜底时产物还没传完就当成没有更新', async t => {
+  installCache()
+  const stub = stubFetch((url, init) => {
+    if (url.includes('api.github.com')) return new Response('{"message":"API rate limit exceeded"}', { status: 403 })
+    if (url.includes('releases.atom')) return new Response(ATOM_XML, { status: 200, headers: { 'Content-Type': 'application/atom+xml' } })
+    if (init && init.method === 'HEAD') return new Response(null, { status: 404 })
+    return new Response('not found', { status: 404 })
+  })
+  t.after(() => {
+    stub.restore()
+    removeCache()
+  })
+
+  const { body } = await run('/api/tv/latest?current=0.9.0')
+  assert.equal(body.source, 'none')
+  assert.equal(body.apk, null)
+  assert.equal(body.updateAvailable, false)
 })
 
 test('更新检查：同一版本不再提示，缓存命中后不回源', async t => {

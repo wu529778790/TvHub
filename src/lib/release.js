@@ -82,3 +82,37 @@ export function normalizeRelease(payload) {
       : null
   }
 }
+
+function unescapeXml(text) {
+  return String(text || '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+// GitHub 对匿名调 API 的 Worker 出口 IP 限得很死，403 时改用发布页的 atom 订阅。
+// atom 里只有最新的若干条，第一条就是最新 Release；拿不到 apk 清单，按 CI 的固定命名拼。
+export function parseReleaseAtom(xml) {
+  const entry = (String(xml || '').match(/<entry>([\s\S]*?)<\/entry>/i) || [])[1]
+  if (!entry) return null
+  const href = unescapeXml((entry.match(/<link[^>]+href="([^"]+)"/i) || [])[1] || '')
+  const tag = (href.match(/\/releases\/tag\/([^/?#]+)/) || [])[1] || ''
+  if (!tag) return null
+  const title = unescapeXml((entry.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '')
+  const updated = (entry.match(/<updated>([\s\S]*?)<\/updated>/i) || [])[1] || ''
+  // content 是转义过的 HTML 片段，壳里只按纯文本展示，去掉标签
+  const notes = unescapeXml((entry.match(/<content[^>]*>([\s\S]*?)<\/content>/i) || [])[1] || '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\s+\n/g, '\n')
+    .trim()
+  return {
+    version: normalizeVersion(decodeURIComponent(tag)),
+    tag: decodeURIComponent(tag),
+    name: title.slice(0, 120),
+    publishedAt: String(updated),
+    notes: notes.slice(0, 4000),
+    htmlUrl: href
+  }
+}
