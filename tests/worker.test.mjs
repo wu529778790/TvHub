@@ -350,3 +350,26 @@ test('片库：空类目自动换下一批叶子类目', async t => {
   assert.equal(body.items.length, 1)
   assert.equal(body.items[0].name, '漫剧甲')
 })
+
+test('discover：TMDB 榜单带横版 backdrop', async t => {
+  const stub = stubFetch(() => jsonResponse({
+    page: 1,
+    total_results: 3,
+    total_pages: 1,
+    results: [1, 2, 3].map(id => ({
+      id,
+      name: '热剧' + id,
+      first_air_date: '2026-01-0' + id,
+      vote_average: 8.5,
+      poster_path: '/p' + id + '.jpg',
+      backdrop_path: '/b' + id + '.jpg'
+    }))
+  }))
+  t.after(() => stub.restore())
+
+  const { body } = await run('/api/discover', { TMDB_API_KEY: 'test-key' })
+  assert.equal(body.provider, 'tmdb')
+  assert.equal(body.sections.length, 4)
+  assert.equal(body.sections[0].items[0].backdrop, 'https://image.tmdb.org/t/p/w1280/b1.jpg')
+  assert.equal(body.sections[0].items[0].cover, 'https://image.tmdb.org/t/p/w342/p1.jpg')
+})

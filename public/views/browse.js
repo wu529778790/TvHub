@@ -6,7 +6,7 @@ import { baseTitle, esc, escAttr, firstChar } from '../lib/text.js'
 import { enabledSources, getJSON, imageUrl, runPool } from '../lib/api.js'
 import { openTitle } from '../lib/nav.js'
 
-export { renderBrowse }
+export { renderBrowse, CATEGORIES, fetchBrowseItems, browseCard, openBrowseCard }
 
 const CATEGORIES = [
   { id: 'movie', title: '电影' },
@@ -63,17 +63,7 @@ function renderBrowse(categoryId) {
   const seen = new Set()
 
   grid.addEventListener('click', event => {
-    const card = event.target.closest('[data-browse-title]')
-    if (!card) return
-    openTitle(card.dataset.browseTitle, card.dataset.browseYear, {
-      title: card.dataset.browseTitle,
-      year: card.dataset.browseYear,
-      poster: card.dataset.browsePoster,
-      type: card.dataset.browseType,
-      area: card.dataset.browseArea,
-      remarks: card.dataset.browseRemarks,
-      sourceId: card.dataset.browseSource
-    })
+    openBrowseCard(event.target.closest('[data-browse-title]'))
   })
 
   function stopObserve() {
@@ -168,6 +158,34 @@ function renderBrowse(categoryId) {
 
   renderFoot()
   loadNext()
+}
+
+// 首页分类货架复用片库的取数与卡片：只取第一页并按片名+年份合并。
+async function fetchBrowseItems(category, options = {}) {
+  const sources = enabledSources().slice(0, PAGE_SOURCES)
+  const collected = []
+  await runPool(sources, CONCURRENCY, async source => {
+    try {
+      const data = await getJSON(browsePath(source, category, 1), { signal: options.signal })
+      for (const item of data.items || []) {
+        collected.push({ ...item, sourceId: source.id, sourceName: source.name })
+      }
+    } catch {}
+  })
+  return mergeItems(collected, new Set())
+}
+
+function openBrowseCard(card) {
+  if (!card || !card.dataset.browseTitle) return
+  openTitle(card.dataset.browseTitle, card.dataset.browseYear, {
+    title: card.dataset.browseTitle,
+    year: card.dataset.browseYear,
+    poster: card.dataset.browsePoster,
+    type: card.dataset.browseType,
+    area: card.dataset.browseArea,
+    remarks: card.dataset.browseRemarks,
+    sourceId: card.dataset.browseSource
+  })
 }
 
 function browsePath(source, category, page) {

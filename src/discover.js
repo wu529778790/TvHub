@@ -15,6 +15,7 @@ const BOARD_LIMIT = 12
 const BOARD_TIMEOUT_MS = 7000
 const MAX_BOARD_PAGE = 50
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w342'
+const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280'
 
 const TMDB_BOARDS = {
   tvhot: { path: '/tv/popular', kind: 'tv', title: '热门剧集', note: 'TMDB 热播榜' },
@@ -256,6 +257,7 @@ function normalizeTmdbItem(raw, kind) {
   const date = String(raw.release_date || raw.first_air_date || '')
   const rating = Number(raw.vote_average)
   const cover = raw.poster_path ? TMDB_IMAGE_BASE + raw.poster_path : ''
+  const backdrop = raw.backdrop_path ? TMDB_BACKDROP_BASE + raw.backdrop_path : ''
 
   return {
     id,
@@ -264,6 +266,7 @@ function normalizeTmdbItem(raw, kind) {
     area: Array.isArray(raw.origin_country) ? String(raw.origin_country[0] || '') : '',
     genres: '',
     cover,
+    backdrop,
     rate: rating > 0 ? Math.round(rating * 10) / 10 : 0,
     episodes: '',
     kind

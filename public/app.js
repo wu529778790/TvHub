@@ -3,7 +3,7 @@ import { state, STORAGE, readList, readSkip } from './lib/store.js'
 import { isRecord, safeDecode } from './lib/text.js'
 import { loadSources } from './lib/source-list.js'
 import { goSearch } from './views/search.js'
-import { renderDiscover, renderBoard } from './views/home.js'
+import { renderHome, renderDiscover, renderBoard } from './views/home.js'
 import { renderBrowse } from './views/browse.js'
 import { renderSearch } from './views/search.js'
 import { renderDetailRoute, stopPlayer, flushProgress } from './views/detail.js'
@@ -49,6 +49,7 @@ function route() {
   }
 
   document.body.classList.toggle('is-detail', view === 'detail')
+  document.body.classList.toggle('is-home', !parts.length)
 
   document.querySelectorAll('.nav a, .avatar-btn').forEach(link => {
     link.classList.toggle('active', link.dataset.nav === nav)
@@ -71,7 +72,7 @@ function route() {
   const restore = canRestore && state.listScrollHash === location.hash ? state.listScroll : null
   if (restore == null) window.scrollTo({ top: 0, behavior: 'instant' })
 
-  if (!parts.length) return renderBrowse('movie')
+  if (!parts.length) return renderHome()
   if (view === 'search') {
     const result = renderSearch(parts[1] || '')
     if (restore != null) {
@@ -93,7 +94,7 @@ function route() {
     return result
   }
   if (view === 'sources') return renderSources()
-  return renderBrowse('movie')
+  return renderHome()
 }
 
 function bindGlobal() {
