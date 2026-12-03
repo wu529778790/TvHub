@@ -78,6 +78,10 @@ svg {
 
 .page-glow {
   position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   z-index: -1;
   pointer-events: none;
@@ -90,6 +94,8 @@ svg {
 
 .wrap {
   width: min(1240px, calc(100% - 48px));
+  margin-left: auto;
+  margin-right: auto;
   margin-inline: auto;
 }
 
@@ -383,6 +389,10 @@ svg {
 
 .resume-fallback {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   display: grid;
   place-items: center;
@@ -425,6 +435,10 @@ svg {
 
 .resume-play {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   display: grid;
   place-items: center;
@@ -551,6 +565,10 @@ svg {
 .curated-card::after {
   content: "";
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   z-index: -1;
   background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 9px);
@@ -742,6 +760,10 @@ svg {
 
 .shelf-fallback {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   display: grid;
   place-items: center;
@@ -1191,6 +1213,10 @@ svg {
 
 .poster-img {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -1199,6 +1225,10 @@ svg {
 
 .poster-fallback {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   display: grid;
   place-items: center;
@@ -1210,6 +1240,10 @@ svg {
 
 .poster-shade {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 40%, rgba(0, 0, 0, 0.62));
   opacity: 0.85;
@@ -1549,6 +1583,10 @@ svg {
 
 .player-media {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -1562,6 +1600,10 @@ svg {
 
 .player-overlay {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   z-index: 5;
   display: grid;
@@ -1576,6 +1618,10 @@ svg {
 .player-overlay::before {
   content: "";
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   background: radial-gradient(60% 60% at 50% 45%, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.78));
 }
@@ -1704,6 +1750,10 @@ svg {
 
 .player-loading {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   z-index: 3;
   display: grid;
@@ -2746,6 +2796,10 @@ svg {
 
 .loading-poster {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -2756,12 +2810,20 @@ svg {
 .loading-player-shell.has-poster::after {
   content: "";
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   background: radial-gradient(70% 70% at 50% 45%, rgba(8, 9, 12, 0.2), rgba(8, 9, 12, 0.86));
 }
 
 .loading-player-overlay {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   z-index: 2;
   display: grid;
