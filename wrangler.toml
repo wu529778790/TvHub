@@ -13,7 +13,7 @@ not_found_handling = "single-page-application"
 [observability]
 enabled = true
 
-# 可选：覆盖自定义片源允许的域名（默认已放开内置片源域名），逗号分隔，* 表示不限制
+# 可选：限制自定义片源允许的域名，逗号分隔（不填则不限制）
 # ALLOWED_SOURCE_HOSTS = ""
 # 可选：允许跨域调用 API 的站点，逗号分隔
 # ALLOWED_ORIGIN = ""

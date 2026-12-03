@@ -151,17 +151,13 @@ test('自定义片源：ALLOWED_SOURCE_HOSTS 白名单', async t => {
   assert.equal(allowed.body.items.length, 1)
 })
 
-test('自定义片源：不配环境变量时默认只放行内置源域名', async t => {
+test('自定义片源：不配环境变量时不限制域名', async t => {
   const stub = stubFetch(() => jsonResponse({ list: [{ vod_id: 1, vod_name: '片' }] }))
   t.after(() => stub.restore())
 
-  const blocked = await run('/api/search?url=' + encodeURIComponent('https://other.example/api.php') + '&wd=x')
-  assert.equal(blocked.response.status, 403)
-  assert.equal(stub.calls.length, 0)
-
-  const allowed = await run('/api/search?url=' + encodeURIComponent('https://bfzyapi.com/api.php/provide/vod/') + '&wd=x')
-  assert.equal(allowed.response.status, 200)
-  assert.equal(allowed.body.items.length, 1)
+  const { response, body } = await run('/api/search?url=' + encodeURIComponent('https://other.example/api.php') + '&wd=x')
+  assert.equal(response.status, 200)
+  assert.equal(body.items.length, 1)
 })
 
 test('自定义片源：ALLOWED_SOURCE_HOSTS 设为 * 关闭限制', async t => {
