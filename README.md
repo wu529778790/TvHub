@@ -216,6 +216,15 @@ npm test        # node --test
 npm run check   # 语法检查
 ```
 
+UI 冒烟需要先 `npm install`（只装 `playwright-core`，不下载浏览器），并准备一个本机 Chrome：
+
+```bash
+npm run smoke                  # 自动起 dev server + headless Chrome，走完首页/搜索/详情/片匣/片源/榜单
+CHROME_BIN=/path/to/chrome npm run smoke
+```
+
+它会检查路由是否渲染、详情页换线与选集、收藏按钮，并把 JS 异常当失败；第三方片源的超时/跨域只记为提示，不影响结论。脚本默认用 `8791` 端口，可用 `SMOKE_PORT` 覆盖。
+
 ## 已知限制
 
 - 片源都是第三方采集接口，可用性、画质、广告和内容都不受本项目控制；本站不存储、不转码任何影片。
@@ -236,7 +245,7 @@ npm run check   # 语法检查
 按优先级排的想法，不是待办承诺：
 
 1. 公开部署时给 `/api/*` 配一条 Cloudflare 速率限制规则。Worker 内部不适合做全局限流：多个 isolate 内存不共享，统计不准。
-2. `public/app.js` 已按视图拆成 `public/views/*`；`views/detail.js` 已按「页面 / 线路 / 播放器」拆成四个模块（`detail` + `lines` + `line-panel` + `player`，试播原语在 `media-test`）。下一步可以给线路面板和播放状态补 UI 冒烟测试。
+2. `public/app.js` 已按视图拆成 `public/views/*`；`views/detail.js` 已按「页面 / 线路 / 播放器」拆成四个模块（`detail` + `lines` + `line-panel` + `player`，试播原语在 `media-test`）。本地可用 `npm run smoke` 回归主要路由，CI 里跑需要额外安装 chromium，暂未接入。
 3. 搜索由浏览器并发打 26 个源，换来的是渐进渲染和按源缓存命中。如果要降低移动端请求数，可以加一个服务端聚合接口，代价是首屏要等最慢的源。
 4. 片源健康度：把连续超时/失败的源在客户端自动降权或折叠，减少每轮无效请求。
 

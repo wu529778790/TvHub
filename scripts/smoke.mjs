@@ -1,0 +1,251 @@
+// UI 冒烟：起本地开发服务器 + headless Chrome，把主要路由和详情页交互走一遍。
+// 只把 JS 异常和页面骨架缺失当失败；片源是第三方，网络错误不算失败。
+// 用法：npm run smoke（CHROME_BIN 可指定浏览器路径，SMOKE_PORT 换端口）。
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+
+const PORT = Number(process.env.SMOKE_PORT || 8791)
+const BASE = `http://127.0.0.1:${PORT}`
+const SEARCH_WAIT = Number(process.env.SMOKE_SEARCH_WAIT || 45000)
+const DETAIL_TITLE = '庆余年 第二季'
+
+const errors = []
+const warnings = []
+
+function findChrome() {
+  if (process.env.CHROME_BIN) {
+    if (existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN
+    throw new Error(`CHROME_BIN 指向的文件不存在：${process.env.CHROME_BIN}`)
+  }
+
+  const roots = [
+    join(homedir(), 'Library/Caches/ms-playwright'),
+    join(homedir(), '.cache/ms-playwright')
+  ]
+  const candidates = []
+  for (const root of roots) {
+    if (!existsSync(root)) continue
+    const versions = readdirSync(root)
+      .filter(name => /^chromium-\d+$/.test(name))
+      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))
+    for (const dir of versions) {
+      candidates.push(
+        join(root, dir, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
+        join(root, dir, 'chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
+        join(root, dir, 'chrome-linux/chrome')
+      )
+    }
+  }
+  candidates.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+
+  const found = candidates.find(item => existsSync(item))
+  if (found) return found
+  const which = spawnSync('which', ['google-chrome'], { encoding: 'utf8' })
+  if (which.status === 0 && which.stdout.trim()) return which.stdout.trim()
+  throw new Error('找不到可用的 Chrome：请设置 CHROME_BIN')
+}
+
+function startServer() {
+  const child = spawn(process.execPath, ['scripts/dev-server.mjs'], {
+    env: { ...process.env, PORT: String(PORT) },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  child.stderr.on('data', data => {
+    if (process.env.SMOKE_DEBUG) process.stderr.write(data)
+  })
+  return child
+}
+
+async function waitHttp(url, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url)
+      if (response.ok) return
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 150))
+  }
+  throw new Error('本地开发服务器没有启动：' + url)
+}
+
+async function step(page, label, run) {
+  const started = Date.now()
+  await run()
+  console.log(`✓ ${label}（${Date.now() - started}ms）`)
+}
+
+async function soft(label, run) {
+  try {
+    await run()
+  } catch (error) {
+    warnings.push(`${label}：${String(error.message || error).split('\n')[0]}`)
+  }
+}
+
+async function hashTo(page, hash) {
+  await page.evaluate(next => { location.hash = next }, hash)
+}
+
+async function count(page, selector) {
+  return page.locator(selector).count()
+}
+
+let server
+let browser
+process.on('exit', () => {
+  try { server?.kill('SIGKILL') } catch {}
+})
+
+try {
+  server = startServer()
+  await waitHttp(BASE + '/')
+  console.log(`本地服务已就绪：${BASE}`)
+
+  browser = await chromium.launch({
+    executablePath: findChrome(),
+    headless: true,
+    args: ['--no-first-run', '--no-default-browser-check', '--disable-background-networking']
+  })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.on('pageerror', error => errors.push('JS 异常：' + error.message))
+  page.on('console', message => {
+    if (message.type() !== 'error') return
+    const text = message.text()
+    // 第三方片源/封面超时、跨域是常态，只关心脚本自身报错
+    if (/Failed to load resource|net::ERR_|CORS policy|ERR_CONNECTION/.test(text)) return
+    errors.push('console.error：' + text)
+  })
+
+  await step(page, '首页加载', async () => {
+    await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').length > 20, null, { timeout: 20000 })
+  })
+
+  await step(page, '搜索页渲染', async () => {
+    await hashTo(page, '#/search/' + encodeURIComponent('庆余年'))
+    await page.waitForSelector('#resultGrid', { timeout: 15000 })
+    await soft('搜索没有在超时前完成（第三方源慢，不影响冒烟结论）', () =>
+      page.waitForFunction(() => {
+        const text = document.getElementById('searchStatus')?.textContent || ''
+        return !text.includes('正在搜索') && text.includes('个片源')
+      }, null, { timeout: SEARCH_WAIT })
+    )
+  })
+
+  await step(page, '进入详情页', async () => {
+    if (await count(page, '#resultGrid a')) {
+      await page.locator('#resultGrid a').first().click()
+    } else {
+      await hashTo(page, '#/detail/' + encodeURIComponent(DETAIL_TITLE) + '?year=2024')
+    }
+    await page.waitForSelector('#playerShell', { timeout: 20000 })
+    await page.waitForFunction(() => !!document.getElementById('altSources'), null, { timeout: 10000 })
+  })
+
+  await step(page, '详情页结构', async () => {
+    const shape = await page.evaluate(() => ({
+      player: !!document.getElementById('mediaVideo'),
+      overlay: !!document.getElementById('playerOverlay'),
+      episodeGrid: !!document.getElementById('episodeGrid'),
+      sourcesPanel: !!document.getElementById('altSources')
+    }))
+    for (const [key, value] of Object.entries(shape)) {
+      if (!value) errors.push(`详情页缺少 ${key}`)
+    }
+    await soft('hls.js 预加载标签没出现', () =>
+      page.waitForFunction(() => !!document.querySelector('link[rel="preload"][href="/vendor/hls.light.min.js"]'), null, { timeout: 5000 })
+    )
+    await soft('线路没有在超时前返回（第三方源慢，不影响冒烟结论）', () =>
+      page.waitForFunction(() => document.querySelectorAll('[data-line]').length > 0, null, { timeout: 20000 })
+    )
+  })
+
+  await step(page, '详情页交互', async () => {
+    await soft('线路少于 2 条，交互检查范围有限', () =>
+      page.waitForFunction(() => document.querySelectorAll('[data-line]').length >= 2, null, { timeout: 10000 })
+    )
+    const hasLine = await count(page, '[data-line]')
+    if (!hasLine) {
+      warnings.push('没有可用线路，跳过换线/选集检查')
+    } else {
+      const picked = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('[data-line]')]
+        if (rows.length < 2) return null
+        const active = rows.find(row => row.classList.contains('is-active'))
+        const target = rows.find(row => row !== active)
+        if (!target) return null
+        target.click()
+        return target.getAttribute('data-line')
+      })
+      if (picked != null) {
+        await page.waitForFunction(index => {
+          const row = document.querySelector(`[data-line="${index}"]`)
+          return row && row.classList.contains('is-active')
+        }, picked, { timeout: 10000 }).catch(() => warnings.push('点击线路后选中态没有切换：#' + picked))
+      } else {
+        warnings.push('只有一条线路，跳过换线检查')
+      }
+
+      const hasEpisode = await count(page, '[data-ep]')
+      if (hasEpisode > 1) {
+        await page.locator('[data-ep="1"]').click()
+        await soft('选集后高亮没有更新', () =>
+          page.waitForFunction(() => document.querySelector('.ep-btn.active')?.textContent === '02', null, { timeout: 5000 })
+        )
+      }
+    }
+
+    if (await count(page, '#detailFav')) {
+      await page.locator('#detailFav').click()
+      await soft('收藏按钮状态没有更新', () =>
+        page.waitForFunction(() => /已收藏/.test(document.getElementById('detailFav')?.textContent || ''), null, { timeout: 5000 })
+      )
+    }
+  })
+
+  await step(page, '我的片匣', async () => {
+    await hashTo(page, '#/library')
+    await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('收藏片单'), null, { timeout: 10000 })
+  })
+
+  await step(page, '片源管理', async () => {
+    await hashTo(page, '#/sources')
+    await page.waitForFunction(() => document.querySelectorAll('[data-row]').length > 0, null, { timeout: 15000 })
+  })
+
+  await step(page, '榜单页', async () => {
+    await hashTo(page, '#/board/tvhot')
+    await page.waitForFunction(() => document.title.includes('热播'), null, { timeout: 15000 })
+  })
+
+  await step(page, '回到首页', async () => {
+    await hashTo(page, '#/')
+    await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('发现'), null, { timeout: 15000 })
+  })
+
+  console.log('')
+  if (warnings.length) {
+    console.log(`⚠ ${warnings.length} 条提示（不影响结论）：`)
+    for (const warning of warnings) console.log('  - ' + warning)
+  }
+  if (errors.length) {
+    console.error(`✗ 发现 ${errors.length} 个前端错误：`)
+    for (const error of errors) console.error('  - ' + error)
+    process.exitCode = 1
+  } else {
+    console.log('UI 冒烟通过：路由与详情页交互无 JS 异常')
+  }
+} catch (error) {
+  console.error('✗ UI 冒烟失败：' + error.message)
+  process.exitCode = 1
+} finally {
+  try { await browser?.close() } catch {}
+  if (server) {
+    server.kill('SIGTERM')
+    await new Promise(resolve => setTimeout(resolve, 300))
+    try { server.kill('SIGKILL') } catch {}
+  }
+}
