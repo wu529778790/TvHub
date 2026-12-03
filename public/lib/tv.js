@@ -228,15 +228,21 @@ function focusEl(element) {
 
 // 只滚到刚好露出即可：上下保持当前行，横向片单只滚一列的距离。
 function ensureVisible(element) {
-  const rect = element.getBoundingClientRect()
   const safe = 88
+  // 底部多留一截：海报下面的片名和年份也要留在屏幕上，别贴着电视边缘
+  const bottomRoom = 64
+  let rect = element.getBoundingClientRect()
   if (
     rect.top >= safe &&
-    rect.bottom <= window.innerHeight - safe &&
+    rect.bottom <= window.innerHeight - bottomRoom &&
     rect.left >= safe &&
     rect.right <= window.innerWidth - safe
   ) return
   element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
+  // scrollIntoView 的 nearest 只保证「刚好露出」，这里再补回上下留白
+  rect = element.getBoundingClientRect()
+  if (rect.top < safe) window.scrollBy(0, rect.top - safe)
+  else if (rect.bottom > window.innerHeight - bottomRoom) window.scrollBy(0, rect.bottom - (window.innerHeight - bottomRoom))
 }
 
 function moveFocus(direction) {
