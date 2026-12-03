@@ -89,14 +89,16 @@ npx wrangler deploy
 
 | 变量 | 作用 |
 | --- | --- |
-| `ALLOWED_SOURCE_HOSTS` | 可选。允许自定义片源使用的域名，逗号分隔。不填则不限制。内置片源不受影响。 |
+| `ALLOWED_SOURCE_HOSTS` | 可选。整份覆盖自定义片源允许的域名，逗号分隔，子域名自动放行。不填则只允许内置片源自己的域名；设为 `*` 表示不限制。内置片源不受影响。 |
 | `ALLOWED_ORIGIN` | 可选。允许跨域读取 API 的站点源，逗号分隔。默认只允许同源。 |
 | `TVBOX_PASSWORD` | 可选。设置后才开启 `/api/tvbox/config`，值作为 TVBox 订阅口令。不设置时接口返回 403。 |
 | `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
 在 Cloudflare 控制台 Worker 的 **Settings → Variables and Secrets** 填，或者本地复制 `.dev.vars.example` 为 `.dev.vars`。
 
-公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。`/api/img`、`/api/probe` 和 `/api/m3u8` 同样是公网取数入口，建议在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理和可达性探测器。
+公开部署不需要再设 `ALLOWED_SOURCE_HOSTS`：代码里已经写死默认值，只放开内置片源自己的域名，所以「添加自定义片源」把 URL 传给 Worker 时，Worker 不会被当成任意站点的抓取代理。要从页面里加别的域名，把它写进 `src/sources.js` 的 `DEFAULT_ALLOWED_HOSTS`，或者用 `ALLOWED_SOURCE_HOSTS` 给一份完整清单（设为 `*` 表示不限制）。
+
+`/api/img`、`/api/probe` 和 `/api/m3u8` 同样是公网取数入口，建议在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理和可达性探测器。
 
 页面响应统一带 `Content-Security-Policy`（脚本只允许同源）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 和 `Permissions-Policy`。
 
@@ -157,7 +159,7 @@ CHROME_BIN=/path/to/chrome npm run smoke
 
 拿到新地址后，用 `GET {api}?ac=detail&wd=沙丘` 自测：能返回 JSON、`list` 里的片名确实包含关键词、`vod_play_url` 里有能打开（HTTP 200、内容是 `#EXTM3U`）的 m3u8，三条都满足再加进 `src/sources.js`。
 
-自定义片源也可以直接在页面里添加，存在 `localStorage`，不需要改代码。接口地址只接受 http/https，且路径需要看起来像采集接口（含 `api`/`vod`/`provide`，或以 `.php`、`/` 结尾）。
+自定义片源也可以直接在页面里添加，存在 `localStorage`，不需要改代码。接口地址只接受 http/https，且路径需要看起来像采集接口（含 `api`/`vod`/`provide`，或以 `.php`、`/` 结尾）。**域名默认只允许内置片源自己的**，要加别的域名见「一键部署」里的变量表。
 
 新增内置源后，把 `src/sources.js` 里的 `SOURCES_VERSION` 加 1，老用户的本地配置才会合并新源。
 
@@ -174,6 +176,8 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 这个接口只导出片源，不代理播放，也不改变网页端行为。自定义片源存在浏览器 localStorage 里，不会出现在 TVBox 配置中。
 
 反过来，网页端也能从 TVBox 配置导入片源：在「片源」页底部粘贴配置地址，Worker 通过 `/api/tvbox/import` 代取并解析 `sites[]`，只保留 `type=1` 的 CMS 站点（`type=3` 的 spider 需要 JS 运行时，不支持），勾选后存为自定义片源。默认片源不变；同一接口的 http/https 写法会去重，已经在用的地址标为「已添加」。多仓配置需要换成具体线路的配置地址。
+
+导入的站点域名如果不在允许列表里，搜索会返回 403，把域名加进 `src/sources.js` 的 `DEFAULT_ALLOWED_HOSTS`，或把 `ALLOWED_SOURCE_HOSTS` 设为 `*` 即可。
 
 配置框上方还有一排「常用接口」预设，来自 [tvbox.shenzjd.com](https://tvbox.shenzjd.com/) 的接口清单（`/api/tvbox/presets`，服务端取回并缓存 30 分钟），点一下直接读取，不用手打地址。导航站最近一次检测没通过的接口会淡化显示，仍然可以点开试；清单拉取失败时只保留手工粘贴。
 
@@ -273,7 +277,7 @@ wrangler.toml           Workers + Static Assets 配置
 - 搜索每个源只取第一页（最多 40 条），适合找片，不适合做全量索引。
 - 没有账号体系，换设备/清浏览器数据后收藏和进度会丢失。
 - 没有弹幕。需要的话可以接 [danmu_api](https://github.com/huangxd-/danmu_api)，播放器位置已经留出来了。
-- 自定义片源功能在未设置 `ALLOWED_SOURCE_HOSTS` 时存在被当作代理滥用的风险，公开部署请限制域名。
+- 自定义片源默认只放行内置片源域名；不配置 `ALLOWED_SOURCE_HOSTS` 时，新域名的源在搜索阶段会返回 403。
 
 ## 后续优化
 

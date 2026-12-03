@@ -2,7 +2,8 @@
 # 全部不填也能跑起来，下面每一项都是可选增强。
 # 线上部署把同样的键填在 Cloudflare 控制台 Worker 的 Settings → Variables and Secrets。
 
-# 允许「自定义片源」使用哪些域名，逗号分隔。不填 = 不限制（公开部署建议填）
+# 整份覆盖「自定义片源」允许的域名，逗号分隔，子域名自动放行。
+# 不填 = 只允许内置片源自己的域名（src/sources.js 的 DEFAULT_ALLOWED_HOSTS）；* = 不限制
 ALLOWED_SOURCE_HOSTS=
 
 # 允许跨域读取 API 的站点源，逗号分隔。不填 = 只允许同源

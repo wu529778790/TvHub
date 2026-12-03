@@ -1,4 +1,4 @@
-import { SOURCES, SOURCES_VERSION, publicSources } from './sources.js'
+import { DEFAULT_ALLOWED_HOSTS, SOURCES, SOURCES_VERSION, publicSources } from './sources.js'
 import { DISCOVER_VERSION, loadBoard, loadDiscover } from './discover.js'
 import { fallbackQueryOf } from './search-title.js'
 import { HttpError } from './lib/errors.js'
@@ -588,6 +588,16 @@ function normalizeImageType(raw, url) {
   return match ? IMAGE_TYPE_BY_EXT[match[1].toLowerCase()] : ''
 }
 
+// 自定义片源的域名白名单：默认用内置片源的域名，环境变量整份覆盖，* 表示不限制。
+// 内置片源走 source=id 分支，不经过这里。
+function allowedSourceHosts(env) {
+  const raw = String((env && env.ALLOWED_SOURCE_HOSTS) || '').trim()
+  const list = (raw ? raw.split(',') : DEFAULT_ALLOWED_HOSTS)
+    .map(item => item.trim().toLowerCase())
+    .filter(Boolean)
+  return list.includes('*') ? [] : list
+}
+
 function resolveSource(url, env) {
   const id = cleanText(url.searchParams.get('source'), 40)
   if (id) {
@@ -607,10 +617,7 @@ function resolveSource(url, env) {
   }
   assertPublicUrl(parsed.toString())
 
-  const allowed = String((env && env.ALLOWED_SOURCE_HOSTS) || '')
-    .split(',')
-    .map(item => item.trim().toLowerCase())
-    .filter(Boolean)
+  const allowed = allowedSourceHosts(env)
   if (allowed.length) {
     const host = parsed.hostname.toLowerCase()
     const pass = allowed.some(item => host === item || host.endsWith('.' + item))

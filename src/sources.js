@@ -38,3 +38,16 @@ export const SOURCES = [
 export function publicSources() {
   return SOURCES.map(({ id, name, url, priority, enabled, note }) => ({ id, name, url, priority, enabled, note }))
 }
+
+// 「自定义片源」默认允许的域名：只放开内置片源自己的域名。
+// 这样公开部署时，Worker 不会被当成任意站点的抓取代理，也不需要额外配置。
+// 要再加域名就改这里；环境变量 ALLOWED_SOURCE_HOSTS 会整份覆盖它，设为 * 表示不限制。
+export const DEFAULT_ALLOWED_HOSTS = [...new Set(
+  SOURCES.map(source => {
+    try {
+      return new URL(source.url).hostname.toLowerCase()
+    } catch {
+      return ''
+    }
+  }).filter(Boolean)
+)]
