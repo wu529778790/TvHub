@@ -122,6 +122,14 @@ try {
   await step(page, '首页加载', async () => {
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').length > 20, null, { timeout: 20000 })
+    const personal = await page.evaluate(() => {
+      const link = document.querySelector('.avatar-btn[data-nav="library"]')
+      return {
+        ok: !!link && getComputedStyle(link).display !== 'none' && link.previousElementSibling?.classList.contains('header-search-form'),
+        oldNav: [...document.querySelectorAll('.nav a')].some(item => item.textContent.trim() === '我的')
+      }
+    })
+    if (!personal.ok || personal.oldNav) errors.push('桌面个人入口没有改成右上角头像')
   })
 
   await step(page, '搜索页渲染', async () => {
@@ -223,6 +231,9 @@ try {
   await step(page, '我的片匣', async () => {
     await hashTo(page, '#/library')
     await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('收藏片单'), null, { timeout: 10000 })
+    await soft('个人头像没有高亮', () =>
+      page.waitForFunction(() => document.querySelector('.avatar-btn')?.classList.contains('active'), null, { timeout: 5000 })
+    )
   })
 
   await step(page, '设置页', async () => {

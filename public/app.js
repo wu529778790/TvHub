@@ -47,7 +47,7 @@ function route() {
 
   document.body.classList.toggle('is-detail', view === 'detail')
 
-  document.querySelectorAll('.nav a').forEach(link => {
+  document.querySelectorAll('.nav a, .avatar-btn').forEach(link => {
     link.classList.toggle('active', link.dataset.nav === nav)
   })
 
