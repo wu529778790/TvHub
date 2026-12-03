@@ -2,7 +2,7 @@
 // 只要接口支持 ?ac=detail&wd=关键词 与 ?ac=detail&ids=ID，就能加进来。
 // priority 越小越先请求，数字相同按数组顺序。
 
-export const SOURCES_VERSION = 6
+export const SOURCES_VERSION = 7
 
 export const SOURCES = [
   { id: 'bfzy', name: '暴风资源', url: 'https://bfzyapi.com/api.php/provide/vod/', priority: 1, enabled: true, note: 'm3u8 直连，速度稳定' },
@@ -10,9 +10,11 @@ export const SOURCES = [
   { id: 'ikun', name: 'iKun资源', url: 'https://ikunzyapi.com/api.php/provide/vod/', priority: 3, enabled: true, note: 'm3u8 直连' },
   { id: 'hhzy', name: '豪华资源', url: 'https://hhzyapi.com/api.php/provide/vod', priority: 3, enabled: true, note: 'MoonTV 默认源，m3u8 与网页线路' },
   { id: 'bdzy', name: '百度云资源', url: 'https://api.apibdzy.com/api.php/provide/vod/', priority: 4, enabled: true, note: 'm3u8 直连' },
+  { id: 'mg', name: 'MG资源', url: 'https://caiji.mgzyapi.com/api.php/provide/vod/', priority: 5, enabled: true, note: 'm3u8 直连，另有 mgtv 网页线路，含 4K 片源' },
   { id: 'wujin', name: '无尽资源', url: 'https://api.wujinapi.com/api.php/provide/vod/', priority: 5, enabled: true, note: 'm3u8 直连' },
   { id: 'ruyi', name: '如意资源', url: 'https://cj.rycjapi.com/api.php/provide/vod/', priority: 6, enabled: true, note: '线路多，更新快' },
   { id: 'lzcaiji', name: '量子资源', url: 'https://cj.lzcaiji.com/api.php/provide/vod', priority: 6, enabled: true, note: 'MoonTV 默认源，清单可达' },
+  { id: 'xigua', name: '西瓜资源', url: 'https://caiji.xgzyapi.com/api.php/provide/vod/', priority: 6, enabled: true, note: 'm3u8 直连，另有西瓜播放页，以 1080P 为主' },
   { id: 'aidan', name: '爱蛋资源', url: 'https://lovedan.net/api.php/provide/vod/', priority: 7, enabled: true, note: '线路多' },
   { id: 'modu', name: '魔都资源', url: 'https://www.mdzyapi.com/api.php/provide/vod/', priority: 8, enabled: true, note: 'm3u8 直连' },
   { id: 'jisu', name: '极速资源', url: 'https://jszyapi.com/api.php/provide/vod/', priority: 9, enabled: true, note: 'm3u8 与网页线路' },
