@@ -1,14 +1,44 @@
-# TVHub · 全网影视聚合搜索
+<div align="center">
 
-TVHub 是一个部署在 Cloudflare Workers 上的影视聚合搜索站。它把多个「苹果 CMS V10」采集接口的搜索结果合并成一张片单，按片名和年份分组，点进去能同时拿到多个片源的线路，优先播放直连 m3u8，失败自动换源。
+# TVHub
 
-界面是深色影院风，默认中文，不需要登录。收藏、观看进度和片源设置都存在浏览器本地。
+**一次搜索，比对全网片源线路。**
 
-## 设计取舍
+部署在 Cloudflare Workers 上的影视聚合搜索站：把多个苹果 CMS V10 采集接口的结果合并成一张片单，点进去同时拿到多个片源的线路，在浏览器里真实试播后自动挑能播的那条，播放失败自动换源。
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/wu529778790/TvHub/actions/workflows/ci.yml/badge.svg)](https://github.com/wu529778790/TvHub/actions/workflows/ci.yml)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
+
+[在线演示](https://tvhub.shenzjd.workers.dev/) · [一键部署](#一键部署) · [功能](#功能) · [常见问题](#已知限制)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/wu529778790/TvHub)
+
+<img src="docs/screenshots/home.jpg" width="100%" alt="首页：豆瓣榜单，点卡片直接找片源">
+
+</div>
+
+## 这是什么
+
+搜索一部片，它会同时问二十多个采集源，把结果按「片名 + 年份」合并成一张片单，标出每个片名有几条线路可用。点进去之后，同一部片在不同源里的线路会被合并成一个列表，每条线路先在浏览器里真实试播（加载清单 + 首个分片，量出分辨率和首片耗时），再把能播且最快的排到前面。
+
+不需要登录。收藏、观看进度、片源设置都存在浏览器本地。
+
+## 截图
+
+| 搜索：26 个源并发，逐个点亮 | 详情：线路按试播结果排序 |
+| --- | --- |
+| <img src="docs/screenshots/search.jpg" alt="搜索结果与片源状态"> | <img src="docs/screenshots/detail.jpg" alt="详情页与线路面板"> |
+| **片源管理：启停、排序、测速** | **首页：豆瓣榜单，点卡片去搜片** |
+| <img src="docs/screenshots/sources.jpg" alt="片源管理"> | <img src="docs/screenshots/home.jpg" alt="首页榜单"> |
+
+## 和同类实现的区别
+
+这类项目常见做法是单文件 Worker，把页面、图片、字体全部内联，搜索结果直接透传给浏览器。TVHub 在几个地方做了不同的取舍：
 
 | | 常见写法 | TVHub |
 | --- | --- | --- |
-| 形态 | 单文件 Worker，页面、图片、字体全内联 | `src/index.js` + `public/` 静态资源，Worker 约 36KB（gzip 约 10KB） |
+| 形态 | 单文件 Worker，页面资源全内联 | `src/index.js` + `public/` 静态资源，Worker 约 36KB（gzip 约 10KB） |
 | 海报 | 图片转 base64 塞进脚本 | 不内置海报，走 `/api/img` 代理，解决防盗链和混合内容 |
 | 搜索 | 浏览器逐源请求，原始 JSON 原样透传 | 浏览器并发请求，Worker 归一化成统一字段并做边缘缓存 |
 | 合并 | 只按片名分组 | 按片名 + 年份分组，同名不同年不混在一起 |
@@ -16,7 +46,12 @@ TVHub 是一个部署在 Cloudflare Workers 上的影视聚合搜索站。它把
 | 换源 | 同一部片的不同来源散落在结果里 | 一次取多个源的线路，合并成线路列表，按 m3u8/https/集数排序 |
 | 播放失败 | 手动换源 | 自动换到下一线路，并尽量对齐同一集 |
 | 首页 | 手写海报墙 | 公开榜单（热映/剧集/综艺/番剧），海报走代理不占包体 |
-| 片源 | 写死在代码里 | 28 个默认源（26 个启用），含 MoonTV 配置里可用的接口，支持在页面里增删/排序/测速，也能从 TVBox 配置导入 |
+| 片源 | 写死在代码里 | 28 个默认源（26 个启用），支持在页面里增删/排序/测速，也能从 TVBox 配置导入 |
+
+其中两个是真正拉开差距的部分：
+
+- **浏览器内真实试播**。服务端只能探到「HTTP 200」，探不出清单里的分片 403、跨域和 CDN 限速。TVHub 直接在第一集上跑一次 hls.js，量出真实分辨率和首片耗时，按结果排序再起播。
+- **渐进渲染**。26 个源不等到齐，哪个先回就先画，状态点原地更新，搜索过程中列表不会整体闪烁。
 
 ## 功能
 
@@ -28,56 +63,73 @@ TVHub 是一个部署在 Cloudflare Workers 上的影视聚合搜索站。它把
 - 线路命名：片源面板里同一片源的多条线路会带上线路名（如爱蛋的 `wjm3u8` / `1080zyk`），不会全撞成同一个名字。
 - 片源面板：桌面端常驻在播放器左侧，按片源列出已取到的线路及其试播状态（未测速 / 试播中 / 分辨率与首片耗时 / 失败原因 / 网页），按结果从好到差排序，标出当前线路与正在播放的那条；窄屏收到播放器下方。
 - 播放状态条：播放器左上角依次显示 正在寻找片源 → 正在试播线路 → 正在加载画面 → 正在播放；自动挑可播放线路、播放失败换源时也会提示切到了哪个片源。
-- 播放器：m3u8 用本地托管的 hls.js（Safari 走原生 HLS），mp4 直连，其余线路用 iframe；hls.js 在页面加载时预加载，点播放不再现下载。
+- 播放器：m3u8 用本地托管的 hls.js（Safari 走原生 HLS），mp4 直连，其余线路用 iframe；点进详情才预加载 hls.js。
 - 清单代理：m3u8 播放清单先走 `/api/m3u8`，由 Worker 带上源站 Referer 取回并改写相对地址；分片仍直连源站，不占 Worker 流量。
-- 自动换源：直链播放失败或 12 秒没有任何播放进度时自动换源，换源顺序按试播结果排，试播失败的留到最后；线路还没到时点「开始播放」会自动在首条线路到达后起播。
-- 观看进度：记录看到第几集、播放到哪一秒；有记录时首页顶部直接显示「继续观看」，点卡片回到详情续播，全部记录在「我的」页。
-- 片头片尾跳过：按片名+年份记住时间点，下一集自动跳过片头、片尾自动切下一集；设置和开关都只存本地。
+- 自动换源：直链播放失败或 12 秒没有任何播放进度时自动换源，换源顺序按试播结果排，试播失败的留到最后。
+- 观看进度：记录看到第几集、播放到哪一秒；有记录时首页顶部直接显示「继续观看」，点卡片回到详情续播。
+- 片头片尾跳过：按片名+年份记住时间点，下一集自动跳过片头、片尾自动切下一集。
 - 收藏：本地收藏片单，不需要账号。
 - 片源管理：启停、排序、测速、添加自定义采集接口、从 TVBox 配置导入 CMS 站点、恢复默认。
-- 线路试播：浏览器里用 hls.js（无 MSE 时用原生 HLS）真实加载清单和首个分片，量出首片耗时与分辨率；每个片源先试一条，面板按结果排序，起播前自动选可播放且最快的那条，网页线路标「网页」。
 - 移动端体验：底部标签栏、筛选条件横滑、选集正序/倒序、从详情返回保留搜索结果位置，从榜单返回保留已加载的页与滚动位置。
-- 图片代理：统一走 `/api/img`，带边缘缓存和大小限制，避免海报 403 与 http 混合内容；只放行位图，SVG 等类型会直接拒绝。
-- 轻量部署：`npx wrangler deploy` 一条命令，使用 Workers Static Assets；页面响应带 CSP、nosniff、Referrer-Policy 等安全头。
+- 图片代理：统一走 `/api/img`，带边缘缓存和大小限制；只放行位图，SVG 等类型直接 415。
+- 轻量部署：一条命令，使用 Workers Static Assets；页面响应带 CSP、nosniff、Referrer-Policy 等安全头。
 
-## 快速开始
+## 一键部署
 
-需要 Node.js 18+ 和 Cloudflare 账号。
+点上面的 **Deploy to Cloudflare** 按钮，或者手动：
 
 ```bash
+git clone https://github.com/wu529778790/TvHub.git
+cd TvHub
 npm install
-npm run dev        # wrangler 本地开发
-# 或者不装 wrangler，用纯 Node 适配器：
-npm run dev:node   # http://127.0.0.1:8787
+npx wrangler deploy
 ```
 
-部署：
+需要 Node.js 18+ 和 Cloudflare 账号。部署后会得到一个 `*.workers.dev` 地址，想绑自己的域名就在 Cloudflare 控制台给这个 Worker 加 Custom Domain。
 
-```bash
-npm run deploy
-# 等价于 npx wrangler deploy
-```
-
-首次部署后，Wrangler 会输出 `*.workers.dev` 地址。想绑自己的域名，在 Cloudflare 控制台给这个 Worker 加 Custom Domain。
-
-## 配置
-
-在 Cloudflare 控制台打开 Worker 的 **Settings → Variables and Secrets**，添加后重新部署或保存生效。
+**不改任何配置也能跑起来**，所有变量都是可选增强：
 
 | 变量 | 作用 |
 | --- | --- |
-| `ALLOWED_SOURCE_HOSTS` | 可选。允许自定义片源使用的域名，逗号分隔，例如 `api.example.com,api.example.org`。不填则不限制。内置片源不受影响。 |
+| `ALLOWED_SOURCE_HOSTS` | 可选。允许自定义片源使用的域名，逗号分隔。不填则不限制。内置片源不受影响。 |
 | `ALLOWED_ORIGIN` | 可选。允许跨域读取 API 的站点源，逗号分隔。默认只允许同源。 |
 | `TVBOX_PASSWORD` | 可选。设置后才开启 `/api/tvbox/config`，值作为 TVBox 订阅口令。不设置时接口返回 403。 |
 | `TMDB_API_KEY` / `TMDB_TOKEN` | 可选。首页片单改用 TMDB。两个填一个，v3 key 或 v4 Read Access Token。 |
 
+在 Cloudflare 控制台 Worker 的 **Settings → Variables and Secrets** 填，或者本地复制 `.dev.vars.example` 为 `.dev.vars`。
+
 公开部署强烈建议设置 `ALLOWED_SOURCE_HOSTS`。因为「添加自定义片源」会把 URL 传给 Worker，不限制时它相当于一个只放行类 MacCMS 路径的公开代理。`/api/img`、`/api/probe` 和 `/api/m3u8` 同样是公网取数入口，建议在 Cloudflare 控制台给 `/api/*` 配一条速率限制规则（例如每 IP 每分钟 60 次），避免被脚本当成免费代理和可达性探测器。
 
-页面响应统一带 `Content-Security-Policy`（脚本只允许同源）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 和 `Permissions-Policy`；图片代理只放行 jpeg/png/webp/gif/avif/bmp，SVG 会返回 415。
+页面响应统一带 `Content-Security-Policy`（脚本只允许同源）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 和 `Permissions-Policy`。
+
+## 本地开发
+
+```bash
+npm install
+npm run dev        # wrangler dev
+# 或者不装 wrangler，用纯 Node 适配器：
+npm run dev:node   # http://127.0.0.1:8787
+```
+
+测试不依赖网络，也不需要 `npm install`：`tests/` 里会 stub 上游 `fetch`，直接调用 Worker 的 `fetch` 处理器。
+
+```bash
+npm test        # node --test，接口 + 前端纯函数
+npm run check   # 语法检查
+```
+
+UI 冒烟需要先 `npm install`（只装 `playwright-core`，不下载浏览器），并准备一个本机 Chrome：
+
+```bash
+npm run smoke                  # 自动起 dev server + headless Chrome，走完首页/搜索/详情/片匣/片源/榜单
+CHROME_BIN=/path/to/chrome npm run smoke
+```
+
+它会检查路由是否渲染、详情页换线与选集、收藏按钮，并把 JS 异常当失败；第三方片源的超时/跨域只记为提示，不影响结论。README 里的截图也是同一套工具生成的：`npm run shots`。
 
 ## 片源
 
-内置片源在 `src/sources.js`，都是兼容苹果 CMS V10 的采集接口：
+内置片源在 `src/sources.js`，都是兼容苹果 CMS V10 的采集接口，**作为示例和自测记录提供**——别人维护的接口随时会挂、会换域名、会改内容，部署到公网时请按自己所在地的法律和平台政策，自行确认、替换或删除这份清单。
 
 - 搜索：`GET {api}?ac=detail&wd=关键词&pg=1`
 - 详情：`GET {api}?ac=detail&ids=影片ID`
@@ -94,10 +146,10 @@ npm run deploy
 - 量子（`cj.lziapi.com`）与量子资源（`cj.lzcaiji.com`）返回的是同一份内容、同一个 `v.cdnlz28.com` 清单，只默认启用后者，前者作为镜像备用。
 - 优质资源（`api.yzzy-api.com`）：标准路径 `inc/api_mac10.php` 会忽略 `wd`，必须用 `inc/apijson.php`，搜索和详情才正常，m3u8 直连可用。备用接口 `api.yyzy-tv.vip` 返回同一批片、同一个 `svip.high25-playback.com` 清单，价值只在接口域名互备，已作为「优质备用」默认启用。
 - 鲸鱼资源（`jyzyapi.com`）与金鹰资源（`jinyingzy.com`）返回完全相同的片单和 `hd.kuktxu.com` 播放地址，同样只做接口互备，已默认启用。
-- 新浪（`api.xinlangapi.com`）、虎牙（`www.huyaapi.com`）、速播（`subocj.com`）、速博（`subocaiji.com`）、红牛3（`hongniuzy3.com`）是同一份片库，区别只是 CDN：红牛走 `hn.bfvvs.com`，新浪走 `play.xluuss.com`，虎牙走 `1080p.huyall.com`。新版只把新浪、虎牙作为换线补充加进来，速播/速博/红牛3 不再重复添加。
+- 新浪（`api.xinlangapi.com`）、虎牙（`www.huyaapi.com`）、速播（`subocj.com`）、速博（`subocaiji.com`）、红牛3（`hongniuzy3.com`）是同一份片库，区别只是 CDN：红牛走 `hn.bfvvs.com`，新浪走 `play.xluuss.com`，虎牙走 `1080p.huyall.com`。新版只把新浪、虎牙作为换线补充加进来。
 - 猫眼资源（`api.maoyanapi.top`）的播放清单会 301 到成人域名，不能用，已排除。
 - 淘片（`taopianapi.com`）片库独立，m3u8 在 43333 端口，同时提供 `tpiframe` 网页线路，播放器会自动走 iframe。
-- MoonTV 的 `config.json` 共 10 个接口：暴风、魔都、红牛、非凡、IK 这 5 个我们已有；豪华（`hhzyapi.com`）、量子资源（`cj.lzcaiji.com`）、非凡新域名（`api.ffzyapi.com`）验证了搜索、详情后已加入；索尼和牛牛直接返回「暂不支持搜索」，IK 的 `from/ikm3u8` 子路径与现有 iKun 同源，作为可选项默认关闭。
+- MoonTV 的 `config.json` 共 10 个接口：暴风、魔都、红牛、非凡、IK 这 5 个我们已有；豪华、量子资源、非凡新域名验证后已加入；索尼和牛牛直接返回「暂不支持搜索」，IK 的 `from/ikm3u8` 子路径与现有 iKun 同源，作为可选项默认关闭。
 
 社区里有几个值得定期看的清单，源失效时从这些地方捞新的：
 
@@ -133,11 +185,11 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 
 首页每个 shelf 只取前 12 条做预览，标题右侧和轨道末尾都有「全部 N」入口，点进去是 `#/board/<id>` 完整榜单页，按 60 条一页走 `/api/board`，支持「加载更多」；Top 250 会完整展示 250 条并带排名角标。从榜单点进详情再返回时，已加载的页和滚动位置会一起还原。
 
-电视盒子上的影视 App 常用 TMDB 做这件事（The Movie Database，`api.themoviedb.org/3/trending/movie/week`），数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。TVHub 选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
+电视盒子上的影视 App 常用 TMDB 做这件事，数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。TVHub 选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
 
-想用 TMDB：申请 Key 后填进 `wrangler.toml` 的 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时首页四块改为「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
+想用 TMDB：申请 Key 后填进 Worker 变量 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时首页四块改为「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
 
-榜单取不到时首页会自动退回内置的编辑片单（`public/app.js` 里的 `CURATED`），不会出现空白区。
+榜单取不到时首页会自动退回内置的编辑片单，不会出现空白区。
 
 ## API
 
@@ -154,7 +206,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 | `GET /api/board?board=top250&page=1&size=60` | 完整榜单分页（`size` 12–60；返回 `total`、`hasMore` 和带 `rank` 的条目） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
 | `GET /api/tvbox/config?pwd=xxx` | TVBox 订阅配置（需先设置 `TVBOX_PASSWORD`，返回内置片源的 `sites` 列表） |
-| `GET /api/tvbox/import?url=<encodeURIComponent(配置地址)>` | 代取 TVBox 配置并解析出可导入的 CMS 站点（只返回 `type=1`，按域名+路径去重，最多 80 条；只支持单个 `url`，多仓配置需换成具体线路地址） |
+| `GET /api/tvbox/import?url=<encodeURIComponent(配置地址)>` | 代取 TVBox 配置并解析出可导入的 CMS 站点（只返回 `type=1`，按域名+路径去重，最多 80 条） |
 | `GET /api/tvbox/presets` | TVBox 导航站的接口清单（过滤 `category=api`，带上最近一次检测状态；上游固定、无参数，边缘缓存 30 分钟） |
 
 所有接口都做了上游超时（搜索 5 秒、详情 10 秒、清单 8 秒、图片 10 秒、线路探测 5 秒）、响应大小上限（JSON 3MB、清单 1MB、海报 8MB）、私有地址拦截和协议校验。搜索和详情的归一化结果会写进 Cache API：搜索 10 分钟（空结果只缓存 2 分钟，避免冷门词每次都把 26 个上游打一遍）、详情 30 分钟；图片 7 天。缓存键带 `CACHE_SCHEMA` 版本，归一化结构变更时整体失效。同一 isolate 内对同一个缓存键的并发请求只回源一次（浏览器一次搜索会同时打 26 个源）。搜索/详情响应另外带 60 秒 / 5 分钟的浏览器缓存，重复搜索不再回到边缘节点。
@@ -202,39 +254,24 @@ public/styles.css       样式
 public/favicon.svg      站标
 public/vendor/          本地托管的 hls.js light
 scripts/dev-server.mjs  纯 Node 本地开发服务器（模拟 Workers Assets 和 Cache API）
+scripts/smoke.mjs       UI 冒烟（headless Chrome）
+scripts/screenshots.mjs README 截图
 tests/                  node:test：Worker 接口 + 前端纯函数
+docs/screenshots/       README 截图
 .github/workflows/ci.yml CI：语法检查 + 测试
 wrangler.toml           Workers + Static Assets 配置
 ```
 
-## 本地测试
-
-测试不依赖网络，也不需要 `npm install`：`tests/` 里会 stub 上游 `fetch`，直接调用 Worker 的 `fetch` 处理器。
-
-```bash
-npm test        # node --test
-npm run check   # 语法检查
-```
-
-UI 冒烟需要先 `npm install`（只装 `playwright-core`，不下载浏览器），并准备一个本机 Chrome：
-
-```bash
-npm run smoke                  # 自动起 dev server + headless Chrome，走完首页/搜索/详情/片匣/片源/榜单
-CHROME_BIN=/path/to/chrome npm run smoke
-```
-
-它会检查路由是否渲染、详情页换线与选集、收藏按钮，并把 JS 异常当失败；第三方片源的超时/跨域只记为提示，不影响结论。脚本默认用 `8791` 端口，可用 `SMOKE_PORT` 覆盖。
-
 ## 已知限制
 
-- 片源都是第三方采集接口，可用性、画质、广告和内容都不受本项目控制；本站不存储、不转码任何影片。
+- 片源都是第三方采集接口，可用性、画质、广告和内容都不受本项目控制；本项目不存储、不转码任何影片。
 - 部分网页线路是 HTTP，HTTPS 页面里的 iframe 会被浏览器拦截；这类线路会排在直连 m3u8 后面。
-- HTTPS 页面里的 http 直链（m3u8/mp4）会被浏览器按混合内容拦截，排序时已降权并标为「需 https」，不要指望它自动播放。
+- HTTPS 页面里的 http 直链（m3u8/mp4）会被浏览器按混合内容拦截，排序时已降权并标为「需 https」。
 - 网页线路无法可靠判断播放失败，只能提示手动换源；直连 m3u8 的失败会自动换。
 - m3u8 清单代理只解决清单层的 403/跨域；分片请求由浏览器直连源站，如果 CDN 对分片也校验 Referer，仍然会播不了。
-- 片头片尾跳过只对直连 m3u8/mp4 生效，网页 iframe 控制不到播放进度；还得先在能播的线路上把时间点记一次。
-- 线路试播走的是真实播放路径，能抓到清单失效、分片 403/超时和跨域问题；但它会实际拉取首个分片（每条约 1–3MB，最多 8 个片源），移动网络下会多耗一点流量。无 MSE 的浏览器只测到元数据；网页线路不参与，显示「网页」。`/api/probe` 只是服务端 HTTP 可达检查，UI 排序不依赖它。
-- 详情首屏向排序靠前的 8 个片源取播放地址；一条线路都没取到时会自动继续往后试，平时其余片源在片源面板里标为「未取线路」，可以点「取线路」按需加载。
+- 片头片尾跳过只对直连 m3u8/mp4 生效，网页 iframe 控制不到播放进度。
+- 线路试播走真实播放路径，会实际拉取首个分片（每条约 1–3MB，最多 8 个片源），移动网络下会多耗一点流量。无 MSE 的浏览器只测到元数据；网页线路不参与。
+- 详情首屏向排序靠前的 8 个片源取播放地址；一条线路都没取到时会自动继续往后试。
 - 搜索每个源只取第一页（最多 40 条），适合找片，不适合做全量索引。
 - 没有账号体系，换设备/清浏览器数据后收藏和进度会丢失。
 - 没有弹幕。需要的话可以接 [danmu_api](https://github.com/huangxd-/danmu_api)，播放器位置已经留出来了。
@@ -242,13 +279,14 @@ CHROME_BIN=/path/to/chrome npm run smoke
 
 ## 后续优化
 
-按优先级排的想法，不是待办承诺：
-
-1. 公开部署时给 `/api/*` 配一条 Cloudflare 速率限制规则。Worker 内部不适合做全局限流：多个 isolate 内存不共享，统计不准。
-2. `public/app.js` 已按视图拆成 `public/views/*`；`views/detail.js` 已按「页面 / 线路 / 播放器」拆成四个模块（`detail` + `lines` + `line-panel` + `player`，试播原语在 `media-test`）。本地可用 `npm run smoke` 回归主要路由，CI 里跑需要额外安装 chromium，暂未接入。
-3. 搜索由浏览器并发打 26 个源，换来的是渐进渲染和按源缓存命中。如果要降低移动端请求数，可以加一个服务端聚合接口，代价是首屏要等最慢的源。
-4. 片源健康度：把连续超时/失败的源在客户端自动降权或折叠，减少每轮无效请求。
+1. 片源健康度：服务端定时探活所有源，自动降权或摘除连续失败的源，而不是等用户发现搜不到。
+2. 公开部署时给 `/api/*` 配 Cloudflare 速率限制规则。Worker 内部不适合做全局限流：多个 isolate 内存不共享，统计不准。
+3. 搜索目前由浏览器并发打 26 个源，换来渐进渲染和按源缓存命中；如果要降低移动端请求数，可以加服务端聚合接口，代价是首屏要等最慢的源。
 
 ## 声明
 
-本项目只做搜索结果聚合，不提供、不存储、不分发影片文件。影视内容的版权归各自权利人所有，请仅在合法范围内使用。部署到公网前请自行评估所在地法律和平台政策风险。
+本项目只做搜索结果聚合，不提供、不存储、不分发影片文件。`src/sources.js` 中的接口清单是公开采集接口的示例与自测记录，不代表本项目推荐或保证其内容合法性。影视内容的版权归各自权利人所有，请仅在合法范围内使用。部署到公网前请自行评估所在地法律和平台政策风险。
+
+## License
+
+[MIT](LICENSE)
