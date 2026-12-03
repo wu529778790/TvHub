@@ -70,7 +70,7 @@
 - 片头片尾跳过：按片名+年份记住时间点，下一集自动跳过片头、片尾自动切下一集。
 - 收藏：本地收藏片单，不需要账号。
 - 我的片匣入口：桌面端是右上角头像，移动端保持底部「我的」标签；收藏、进度和片源设置都只存在当前浏览器。
-- 设置页（移动端底部标签，仍是 `#/sources`）：片源启停、排序、测速、添加自定义采集接口、从 TVBox 配置导入 CMS 站点、恢复默认；播放偏好可开关自动跳过片头片尾、清除已记录的时间点。
+- 设置页（从「我的片匣」第一屏进入，路由仍是 `#/sources`；电视端顶栏有「片源」直达）：片源启停、排序、测速、添加自定义采集接口、从 TVBox 配置导入 CMS 站点、恢复默认；播放偏好可开关自动跳过片头片尾、清除已记录的时间点。
 - 移动端与详情页：底部标签栏、筛选条件横滑、选集正序/倒序；详情页不放返回按钮，返回交给浏览器或系统手势，从详情返回保留搜索结果位置，从榜单返回保留已加载的页与滚动位置。
 - 图片代理：统一走 `/api/img`，带边缘缓存和大小限制；只放行位图，SVG 等类型直接 415。
 - 轻量部署：一条命令，使用 Workers Static Assets；页面响应带 CSP、nosniff、Referrer-Policy 等安全头。
@@ -136,7 +136,7 @@ npm run check   # 语法检查
 UI 冒烟需要先 `npm install`（只装 `playwright-core`，不下载浏览器），并准备一个本机 Chrome：
 
 ```bash
-npm run smoke                  # 自动起 dev server + headless Chrome，走完首页分类/搜索/详情/片匣/设置/热榜
+npm run smoke                  # 自动起 dev server + headless Chrome，走完首页/榜单/搜索/详情/片匣/设置
 CHROME_BIN=/path/to/chrome npm run smoke
 ```
 
@@ -146,7 +146,7 @@ CHROME_BIN=/path/to/chrome npm run smoke
 
 URL 加 `?tv=1`，或者 UA 里带 `TvHubTV`，页面会切到 1080p 大屏布局：
 
-- 节点只按 `html.tv` 生效，普通网页完全不受影响；TV 模式下隐藏底部标签栏和页脚，卡片字号与网格按 6 列重排。
+- 节点只按 `html.tv` 生效，普通网页完全不受影响；TV 模式下隐藏底部标签栏和页脚，顶栏额外保留「片源」入口，卡片字号与网格按 6 列重排。
 - 遥控器方向键做空间导航，OK/Enter 触发点击，返回键/ Escape 逐层退回；返回列表时会回到上次那张卡片。
 - 播放器上左右键快进/快退 10 秒，空格暂停/继续；播放开始后焦点自动交给 `<video>`，由系统控件接管声音与全屏。
 - TV 模式的片源不走 `/api/sources`，而是读 `/api/config`：按站点上的 `tv` 开关决定默认启用哪些源，`rules.concurrency` 控制搜索并发。社区源带 `api` 时直接当自定义源处理。
@@ -273,7 +273,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 `GET /api/config` 返回一份可以公开的配置，TV 壳、TV 网页模式和社区订阅共用同一份：
 
 - `sites[]` 只给 `id`（内建源）或 `api`（社区源）。内建源的上游地址留在 Worker，不会出现在响应里。
-- `home.boards` 是热榜页的榜单定义，`rules` 是搜索并发、线路数、测速超时等默认值，`shell` 给壳保留最低版本和下载地址。
+- `home.boards` 是榜单页的榜单定义，`rules` 是搜索并发、线路数、测速超时等默认值，`shell` 给壳保留最低版本和下载地址。
 - `lives` / `pars` 先留空，占位给后面的直播和网页解析。
 
 改配置不用发版：在 Cloudflare 控制台建一个 KV 命名空间，绑定为 `TVHUB_CONFIG`，键 `config` 放一份补丁 JSON：
@@ -301,17 +301,17 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 
 临时调试也可以不建 KV，直接在 Worker 变量里填 `TVHUB_CONFIG_JSON`（同一份补丁 JSON，优先级低于 KV）。
 
-## 热榜片单从哪来
+## 榜单片单从哪来
 
-热榜页（顶部导航「热榜」，`#/discover`）的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
+榜单页（顶部导航「榜单」，`#/discover`）的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
 
-热榜页每个 shelf 只取前 12 条做预览，标题右侧和轨道末尾都有「全部 N」入口，点进去是 `#/board/<id>` 完整榜单页，按 60 条一页走 `/api/board`，支持「加载更多」；Top 250 会完整展示 250 条并带排名角标。从榜单点进详情再返回时，已加载的页和滚动位置会一起还原。
+榜单页每个 shelf 只取前 12 条做预览，标题右侧和轨道末尾都有「全部 N」入口，点进去是 `#/board/<id>` 完整榜单页，按 60 条一页走 `/api/board`，支持「加载更多」；Top 250 会完整展示 250 条并带排名角标。从榜单点进详情再返回时，已加载的页和滚动位置会一起还原。
 
 电视盒子上的影视 App 常用 TMDB 做这件事，数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。TvHub 选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
 
-想用 TMDB：申请 Key 后填进 Worker 变量 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时热榜页四块改为「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
+想用 TMDB：申请 Key 后填进 Worker 变量 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时榜单页四块改为「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图。TMDB 拉不到（被墙、Key 失效）时会自动退回豆瓣。
 
-榜单取不到时热榜页会自动退回内置的编辑片单，不会出现空白区。
+榜单取不到时榜单页会自动退回内置的编辑片单，不会出现空白区。
 
 ## 首页分类从哪来
 
@@ -334,7 +334,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 | `GET /api/ping?source=bfzy` | 测速/探活 |
 | `GET /api/probe?u=<encodeURIComponent(播放地址)>&r=bfzy` | 服务端 HTTP 可达检查（`r` 为内置源 id，用于带源站 Referer；只接受视频地址，私有地址会拦截，成功结果缓存 2 分钟；前端排序改用在浏览器里真实试播） |
 | `GET /api/m3u8?u=<encodeURIComponent(清单地址)>&r=bfzy` | m3u8 清单代理（带上源站 Referer，把相对地址改写成源站绝对地址；只接受 m3u8，1MB 上限，不缓存） |
-| `GET /api/discover` | 热榜页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
+| `GET /api/discover` | 榜单页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
 | `GET /api/board?board=top250&page=1&size=60` | 完整榜单分页（`size` 12–60；返回 `total`、`hasMore` 和带 `rank` 的条目） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
 | `GET /api/tvbox/config?pwd=xxx` | TVBox 订阅配置（需先设置 `TVBOX_PASSWORD`，返回内置片源的 `sites` 列表） |
@@ -378,7 +378,7 @@ public/lib/tv.js       电视模式：布局开关、遥控器空间导航、返
 public/lib/shell.js     电视壳桥接：能力检测、原生播放调用、壳事件分发
 public/lib/favorites.js 收藏动作
 public/lib/source-list.js 片源列表加载与持久化
-public/views/home.js    热榜与榜单
+public/views/home.js    榜单页与榜单详情
 public/views/search.js  搜索结果、筛选、排序
 public/views/detail.js  详情页：多源取片、匹配合并、页面骨架、事件绑定
 public/views/lines.js   线路获取、合并、试播编排、自动选线

@@ -193,6 +193,11 @@ svg {
   background: rgba(244, 193, 93, 0.09);
 }
 
+/* 片源管理在网页端收进「我的片匣」，只有电视端留在顶栏 */
+.nav a.nav-sources {
+  display: none;
+}
+
 .header-search-form {
   display: flex;
   align-items: center;
@@ -2044,6 +2049,29 @@ svg {
   margin: 8px 0 0;
   color: var(--dim);
   font-size: 13px;
+}
+
+.lib-settings-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.lib-settings-link:hover {
+  color: var(--text);
+}
+
+.lib-settings-link span {
+  transition: transform 0.16s ease;
+}
+
+.lib-settings-link:hover span {
+  transform: translateX(3px);
 }
 
 .lib-block {

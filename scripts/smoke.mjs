@@ -235,15 +235,17 @@ try {
     await soft('个人头像没有高亮', () =>
       page.waitForFunction(() => document.querySelector('.avatar-btn')?.classList.contains('active'), null, { timeout: 5000 })
     )
+    await soft('我的片匣里没有片源管理入口', () =>
+      page.waitForSelector('a.lib-settings-link[href="#/sources"]', { timeout: 5000 })
+    )
   })
 
   await step(page, '设置页', async () => {
     await hashTo(page, '#/sources')
     await page.waitForFunction(() => document.querySelectorAll('[data-row]').length > 0, null, { timeout: 15000 })
     await page.waitForFunction(() => {
-      const nav = document.querySelector('[data-nav="sources"]')
-      const tab = document.querySelector('[data-tab="sources"]')
-      return nav?.textContent.trim() === '设置' && tab?.textContent.trim() === '设置' && !!document.getElementById('settingsSkipAuto')
+      const nav = document.querySelector('.nav a[data-nav="sources"]')
+      return nav && getComputedStyle(nav).display === 'none' && !!document.getElementById('settingsSkipAuto')
     }, null, { timeout: 5000 })
 
     const skipInput = page.locator('#settingsSkipAuto')
@@ -267,13 +269,17 @@ try {
     await hashTo(page, '#/')
     await page.waitForFunction(() => document.querySelectorAll('.board-card').length > 0, null, { timeout: 20000 })
     const home = await page.evaluate(() => ({
+      h1: document.querySelector('.browse-head h1')?.textContent || '',
       tabs: document.querySelectorAll('.browse-tab').length,
-      active: (document.querySelector('.browse-tab.is-active')?.textContent || '').trim(),
-      nav: [...document.querySelectorAll('.nav a')].map(item => item.textContent.trim())
+      activeTab: (document.querySelector('.browse-tab.is-active')?.textContent || '').trim(),
+      nav: [...document.querySelectorAll('.nav a')].filter(a => getComputedStyle(a).display !== 'none').map(item => item.textContent.trim()),
+      tabbar: [...document.querySelectorAll('.tabbar [data-tab]')].map(item => item.textContent.trim()).filter(Boolean)
     }))
     if (home.tabs !== 5) errors.push('首页分类 tabs 不是 5 个')
-    if (home.active !== '电影') errors.push('首页默认分类不是电影')
-    if (!home.nav.includes('热榜')) errors.push('导航里没有热榜入口')
+    if (home.h1 !== '按分类看片') errors.push('首页 h1 不是站点级文案')
+    if (home.activeTab !== '电影') errors.push('首页默认分类不是电影')
+    if (!home.nav.includes('榜单')) errors.push('导航里没有榜单入口')
+    if (home.tabbar.join('/') !== '首页/榜单/搜索/我的') errors.push('底部导航不是 首页/榜单/搜索/我的')
   })
 
   console.log('')

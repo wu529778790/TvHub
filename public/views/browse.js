@@ -32,9 +32,9 @@ function renderBrowse(categoryId) {
   app.innerHTML = `
     <section class="browse-page">
       <div class="browse-head">
-        <p class="kicker">片库</p>
-        <h1>${esc(category.title)}</h1>
-        <p class="browse-note" id="browseNote">${all.length ? `从 ${Math.min(all.length, PAGE_SOURCES)} 个片源取最新入库，点一张直接找线路` : '先启用片源，再来逛分类'}</p>
+        <p class="kicker">TvHub 片库</p>
+        <h1>按分类看片</h1>
+        <p class="browse-note" id="browseNote">${category.title} · ${all.length ? `从 ${Math.min(all.length, PAGE_SOURCES)} 个片源取最新入库，点一张直接找线路` : '先启用片源，再来逛分类'}</p>
       </div>
 
       <div class="browse-tabs" role="tablist" aria-label="片库分类">
@@ -159,7 +159,7 @@ function renderBrowse(categoryId) {
     }
 
     if (shown) {
-      note.textContent = `${ok} 个片源取到 ${shown} 部${failed ? `（${failed} 个源未响应）` : ''}，继续下滑换一批`
+      note.textContent = `${category.title} · ${ok} 个片源取到 ${shown} 部${failed ? `（${failed} 个源未响应）` : ''}，继续下滑换一批`
     } else if (failed === sources.length) {
       grid.innerHTML = '<div class="empty board-empty"><p>这个分类暂时取不到内容，换一个分类试试。</p></div>'
       hasMore = false

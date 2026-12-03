@@ -54,7 +54,10 @@ function route() {
     link.classList.toggle('active', link.dataset.nav === nav)
   })
 
-  const tab = view === 'library' ? 'library' : view === 'sources' ? 'sources' : view === 'search' ? 'search' : 'home'
+  const tab = view === 'search' ? 'search'
+    : view === 'library' || view === 'sources' ? 'library'
+    : view === 'discover' || view === 'board' ? 'discover'
+    : 'home'
   document.querySelectorAll('.tabbar [data-tab]').forEach(item => {
     const active = item.dataset.tab === tab
     item.classList.toggle('active', active)

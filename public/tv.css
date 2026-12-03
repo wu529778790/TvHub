@@ -132,6 +132,10 @@ html.tv .nav a.active {
   background: rgba(255, 255, 255, 0.1);
 }
 
+html.tv .nav a.nav-sources {
+  display: block;
+}
+
 html.tv .header-search-form {
   flex: 0 0 auto;
   width: 15rem;

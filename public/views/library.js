@@ -17,6 +17,7 @@ function renderLibrary() {
       <div class="page-head">
         <h1>我的片匣</h1>
         <p>收藏和进度只存在这台设备，换个浏览器就看不到了。</p>
+        <a class="lib-settings-link" href="#/sources">片源管理和播放偏好 <span aria-hidden="true">→</span></a>
       </div>
 
       <div class="lib-block">
