@@ -216,6 +216,8 @@ function failureLabel(failure) {
 function playbackStarted() {
   if (!state.player.playing) return false
   if (state.player.kind === 'frame') return true
+  // 电视壳走原生播放器，网页里的 video 元素是隐藏的，只能看壳回报的 ready/进度
+  if (state.player.native) return !!(state.player.nativeReady || (state.player.nativeTime || 0) > 0.2)
   const video = document.getElementById('mediaVideo')
   return !!(video && (video.currentTime > 0.2 || video.readyState >= 2))
 }

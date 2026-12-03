@@ -36,6 +36,17 @@ function initTv() {
   if (!tvMode) return false
   document.documentElement.classList.add('tv')
 
+  // 壳的物理返回键（Android）走这里：网页还能退一层就返回 true，壳据此不退出应用
+  window.__tvhubBack = () => {
+    const hash = location.hash.replace(/^#/, '')
+    if (!hash || hash === '/') return false
+    const active = document.activeElement
+    if (active && active !== document.body && active.blur) active.blur()
+    if (history.length > 1) history.back()
+    else location.hash = '#/'
+    return true
+  }
+
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('focusin', event => {
     const target = event.target

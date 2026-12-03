@@ -5,6 +5,7 @@ import { esc, escAttr, episodeNumber, isRecord } from '../lib/text.js'
 import { groupKey } from '../lib/group.js'
 import { mediaKind, proxyManifestUrl, lineTest, isInsecureLine, lineCaption, shortSourceName, formatClock } from '../lib/media.js'
 import { loadHls } from '../lib/hls.js'
+import { shell, onShellEvent } from '../lib/shell.js'
 import { renderAltSources, updateOverlayLabel, playbackStarted, updatePlayerStage } from './line-panel.js'
 
 export {
@@ -180,9 +181,21 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   }
 }
 
+// 关掉原生播放页并清空原生状态；旧会话的 closed 事件会被 session 过滤掉
+function clearNativeState() {
+  if (state.player.native) shell.stop()
+  state.player.native = false
+  state.player.nativeUrl = ''
+  state.player.nativeReady = false
+  state.player.nativeTime = 0
+  state.player.nativeDuration = 0
+  state.player.nativeSession = ''
+}
+
 function resetPlayerMedia() {
   state.player.token += 1
   clearTimeout(state.player.timer)
+  clearNativeState()
   if (state.player.hls) {
     try { state.player.hls.destroy() } catch {}
     state.player.hls = null
@@ -204,6 +217,11 @@ function resetPlayerMedia() {
 
 async function playMedia(url, options) {
   const token = ++state.player.token
+  // 电视壳：视频交给原生 ExoPlayer，网页只负责选集、进度与换源
+  if (shell.available) {
+    playNative(url, options, token)
+    return
+  }
   const video = document.getElementById('mediaVideo')
   const frame = document.getElementById('mediaFrame')
   if (!video) return
@@ -292,6 +310,47 @@ async function playMedia(url, options) {
   }
 }
 
+// 电视壳原生播放：ExoPlayer 直接吃 m3u8/mp4，避开盒子 WebView 的软解与 HLS 兼容问题。
+// 续播点与片头跳过先在网页算好再交给壳，壳只负责播放与回报进度。
+function playNative(url, options, token) {
+  const resumeTime = Number(options.resumeTime) || 0
+  const points = state.skip.auto !== false ? skipPointsFor(state.group) : null
+  const intro = points && points.intro > 3 ? points.intro : 0
+  const line = state.lines[state.lineIndex]
+  const episode = line && line.episodes[state.episodeIndex]
+  const session = 'n' + token
+
+  state.player.native = true
+  state.player.nativeUrl = url
+  state.player.nativeSession = session
+  state.player.nativeReady = false
+  state.player.nativeTime = 0
+  state.player.nativeDuration = 0
+  state.player.playing = true
+  state.player.kind = state.player.kind || 'hls'
+  updatePlayerStage()
+
+  // 续播点优先；没续播就按片头点起播
+  const startTime = resumeTime > 5 ? resumeTime : intro
+  shell.play({
+    session,
+    url,
+    title: [state.group && state.group.title, episode && episode.name].filter(Boolean).join(' '),
+    startTime: startTime > 0 ? startTime : 0,
+    referer: mediaReferer(url),
+    userAgent: navigator.userAgent
+  })
+  armPlaybackTimeout(token)
+}
+
+function mediaReferer(url) {
+  try {
+    return new URL(url).origin + '/'
+  } catch {
+    return ''
+  }
+}
+
 function playFrame(url, options) {
   const video = document.getElementById('mediaVideo')
   const frame = document.getElementById('mediaFrame')
@@ -365,13 +424,20 @@ function onPlayBlocked() {
 
 function armPlaybackTimeout(token) {
   clearTimeout(state.player.timer)
+  const native = state.player.native
   state.player.timer = setTimeout(() => {
     if (token !== state.player.token || !state.player.playing) return
+    if (native) {
+      // 原生播放器有 ready 或已有进度就说明活着；一直没画面才换源
+      if (state.player.nativeReady || state.player.nativeTime > 0) return
+      failover('播放器没有画面')
+      return
+    }
     const video = document.getElementById('mediaVideo')
     if (video && (video.currentTime > 0 || video.readyState >= 2)) return
     // 一直没有画面和进度就换源；有进展时会由 nudgePlaybackTimeout 重新计时
     failover('线路加载超时')
-  }, 12000)
+  }, native ? 20000 : 12000)
 }
 
 function nudgePlaybackTimeout(token) {
@@ -463,6 +529,7 @@ function stopPlayer() {
   state.player.playing = false
   state.player.token += 1
   clearTimeout(state.player.timer)
+  clearNativeState()
   if (state.player.hls) {
     try { state.player.hls.destroy() } catch {}
     state.player.hls = null
@@ -518,18 +585,32 @@ function saveWatch(episode) {
 }
 
 function onTimeUpdate() {
+  if (!state.group || !state.player.playing) return
+  if (state.player.native) {
+    const time = state.player.nativeTime || 0
+    const duration = state.player.nativeDuration || 0
+    maybeSkipOutroAt(time, duration)
+    saveProgress(time, duration)
+    return
+  }
   const video = document.getElementById('mediaVideo')
-  const group = state.group
-  if (!video || !group || !state.player.playing) return
+  if (!video) return
   maybeSkipOutro(video)
+  saveProgress(video.currentTime || 0, video.duration || 0)
+}
+
+// 进度每 4 秒落一次盘；原生播放的 time 事件频率更高，节流放在这里
+function saveProgress(time, duration) {
+  const group = state.group
+  if (!group) return
   const now = Date.now()
   if (now - (state.player.lastSave || 0) < 4000) return
   state.player.lastSave = now
 
   const record = findWatch(group)
   if (!record) return
-  record.time = video.currentTime || 0
-  record.duration = video.duration || 0
+  record.time = time || 0
+  record.duration = duration || 0
   record.progress = record.duration ? Math.min(1, record.time / record.duration) : 0
   record.updatedAt = Date.now()
   persistWatch()
@@ -545,16 +626,26 @@ function markProgressDone() {
 }
 
 function flushProgress() {
-  const video = document.getElementById('mediaVideo')
+  const play = currentPlayback()
   const group = state.group
-  if (!video || !group || !video.currentTime) return
+  if (!play || !group || !play.time) return
   const record = findWatch(group)
   if (!record) return
-  record.time = video.currentTime || 0
-  record.duration = video.duration || record.duration || 0
+  record.time = play.time || 0
+  record.duration = play.duration || record.duration || 0
   record.progress = record.duration ? Math.min(1, record.time / record.duration) : 0
   record.updatedAt = Date.now()
   persistWatch()
+}
+
+// 当前播放进度：原生播放读壳回传的 time 事件，网页播放读 video 元素
+function currentPlayback() {
+  if (state.player.native) {
+    return { time: state.player.nativeTime || 0, duration: state.player.nativeDuration || 0 }
+  }
+  const video = document.getElementById('mediaVideo')
+  if (!video || video.hidden) return null
+  return { time: video.currentTime || 0, duration: video.duration || 0 }
 }
 
 function skipPointsFor(group) {
@@ -608,21 +699,27 @@ function setSkipPoint(kind) {
 }
 
 function maybeSkipOutro(video) {
+  if (!video.duration || video.paused) return
+  maybeSkipOutroAt(video.currentTime || 0, video.duration)
+}
+
+// 网页播放与原生播放共用：按当前进度判断是否自动跳片尾并切下一集
+function maybeSkipOutroAt(time, duration) {
   const points = skipPointsFor(state.group)
   if (!points || !points.outro || state.skip.auto === false) return
-  if (!video.duration || video.paused) return
+  if (!duration) return
   const line = state.lines[state.lineIndex]
   // 只有还有下一集才自动跳，电影和最后一集留在结尾
   if (!line || state.episodeIndex + 1 >= line.episodes.length) return
   if (points.outro <= (points.intro || 0) + 20) return
-  if (video.duration - points.outro < 4) return
+  if (duration - points.outro < 4) return
 
   if (state.player.outroDone) {
-    if (video.currentTime < points.outro - 5) state.player.outroDone = false
+    if (time < points.outro - 5) state.player.outroDone = false
     return
   }
-  if (video.currentTime < points.outro) return
-  if (video.currentTime > points.outro + 15) {
+  if (time < points.outro) return
+  if (time > points.outro + 15) {
     // 用户自己拖到更后面，说明想看结尾，不强制切集
     state.player.outroDone = true
     return
@@ -631,3 +728,77 @@ function maybeSkipOutro(video) {
   showToast('已跳过片尾')
   nextEpisode()
 }
+
+/* ---------------- 电视壳事件 ---------------- */
+
+// 原生播放器回报：起播、进度、结束、错误、用户退出。
+// session 用来丢弃上一部片的残留事件（切集/换源时旧播放页正在关闭）。
+onShellEvent(event => {
+  if (!event || event.type !== 'player') return
+  if (!state.player.native || event.session !== state.player.nativeSession) return
+
+  const position = Number(event.position) || 0
+  const duration = Number(event.duration) || 0
+
+  if (event.event === 'ready') {
+    state.player.nativeReady = true
+    state.player.nativeTime = position
+    state.player.nativeDuration = duration
+    hideLoading()
+    setMessage('')
+    updatePlayerStage()
+    renderAltSources(state.group)
+    nudgePlaybackTimeout(state.player.token)
+    return
+  }
+
+  if (event.event === 'time') {
+    state.player.nativeTime = position
+    state.player.nativeDuration = duration
+    if (!state.player.playing) return
+    if (position > 0) nudgePlaybackTimeout(state.player.token)
+    onTimeUpdate()
+    return
+  }
+
+  if (event.event === 'ended') {
+    state.player.nativeTime = position
+    state.player.nativeDuration = duration
+    markProgressDone()
+    const line = state.lines[state.lineIndex]
+    if (line && state.episodeIndex + 1 < line.episodes.length) {
+      nextEpisode()
+    } else {
+      showToast('已经是最后一集')
+      shell.stop()
+    }
+    return
+  }
+
+  if (event.event === 'error') {
+    if (!state.player.playing) return
+    failover(event.message ? `播放器错误：${event.message}` : '播放器错误')
+    return
+  }
+
+  if (event.event === 'closed') {
+    // 用户按返回退出原生播放页：存进度、恢复遮罩与焦点
+    state.player.nativeTime = position
+    flushProgress()
+    clearNativeState()
+    state.player.playing = false
+    clearTimeout(state.player.timer)
+    hideLoading()
+    setMessage('')
+    updatePlayerStage()
+    renderAltSources(state.group)
+    const overlay = document.getElementById('playerOverlay')
+    if (overlay) {
+      overlay.classList.remove('is-hidden')
+      try {
+        overlay.focus({ preventScroll: true })
+      } catch {}
+    }
+    updateOverlayLabel()
+  }
+})

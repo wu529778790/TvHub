@@ -151,7 +151,39 @@ URL 加 `?tv=1`，或者 UA 里带 `TvHubTV`，页面会切到 1080p 大屏布�
 - TV 模式的片源不走 `/api/sources`，而是读 `/api/config`：按站点上的 `tv` 开关决定默认启用哪些源，`rules.concurrency` 控制搜索并发。社区源带 `api` 时直接当自定义源处理。
 - 配置里只有内建源的 `id` 和展示用 `host`，上游地址仍然只在 Worker 内部使用。
 
-APK 壳（WebView + ExoPlayer）接入时，把 `?tv=1` 固定在启动 URL 上，或者由壳注入 `window.__TVHUB_TV__ = true` 即可，不需要再改网页端。
+APK 壳（WebView + ExoPlayer）见下节。
+
+### Android 电视端（APK）
+
+`android/` 是一个 WebView + ExoPlayer 的壳，只通过 GitHub Release 分发，不上架应用商店：
+
+- 网页负责搜索、详情、选集、换源与进度；壳只做两件事：整屏跑网页，以及在网页调用 `window.TvHubNative.play()` 时用原生 ExoPlayer 播 m3u8/mp4。视频交给盒子硬解，避开电视 WebView 的软解和 HLS 兼容问题。
+- 壳把 UA 加上 `TvHubTV/1.0`，启动 URL 固定带 `?tv=1`；网页用能力检测（有没有 `TvHubNative.play`）决定走原生播放还是浏览器 `<video>`，不依赖壳版本号。
+- 遥控器：方向键移动焦点，OK 触发点击；播放页左右键 ±10 秒、OK 暂停/继续；返回键先交给网页退一层，网页退不动时退出应用。
+- 壳每秒回传播放进度，网页沿用原有逻辑落盘、自动跳片尾并切下一集；在播放页按返回会先存进度再回详情页。
+
+构建（JDK 17 + Android SDK，`android/local.properties` 里写 `sdk.dir`）：
+
+```bash
+cd android
+JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradlew assembleDebug
+# 产物：android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+换站点不用改代码：`./gradlew assembleDebug -PtvhubUrl="https://example.com/?tv=1"`。
+
+正式签名放 `android/keystore.properties`（已 gitignore，字段 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`）。没有配置时 release 包回退 debug 签名，只够自测；正式分发前必须补上，否则以后换签名会导致老用户无法覆盖安装。
+
+桥接契约：
+
+| 方向 | 接口 | 说明 |
+| --- | --- | --- |
+| 网页 → 壳 | `TvHubNative.getShellInfo()` | 返回 `{name,version,platform,sdk,player,tv}` |
+| 网页 → 壳 | `TvHubNative.play(payload)` | `{session,url,title,startTime,referer,userAgent}` |
+| 网页 → 壳 | `TvHubNative.stop()` | 关闭原生播放页 |
+| 壳 → 网页 | `window.__tvhubShellEvent(json)` | `{type:'player',event:'ready\|time\|ended\|error\|closed',session,url,position,duration,playing,message}` |
+
+`session` 由网页生成并在每次起播时变化，切集/换源时上一部片的残留事件会被丢弃，不会覆盖当前进度。
 
 ## 片源
 
@@ -301,6 +333,8 @@ public/lib/api.js       搜索/详情请求、并发池、图片地址
 public/lib/media.js     媒体地址/线路展示的纯计算（类型、代理清单、测速文案）
 public/lib/hls.js       hls.js 按需加载与预热
 public/lib/nav.js       路由跳转（openTitle / openGroup）
+public/lib/tv.js       电视模式：布局开关、遥控器空间导航、返回层级
+public/lib/shell.js     电视壳桥接：能力检测、原生播放调用、壳事件分发
 public/lib/favorites.js 收藏动作
 public/lib/source-list.js 片源列表加载与持久化
 public/views/home.js    首页与榜单
@@ -318,6 +352,7 @@ public/vendor/          本地托管的 hls.js light
 scripts/dev-server.mjs  纯 Node 本地开发服务器（模拟 Workers Assets 和 Cache API）
 scripts/smoke.mjs       UI 冒烟（headless Chrome）
 scripts/screenshots.mjs README 截图
+android/                Android 电视壳（WebView + ExoPlayer，见「电视模式」）
 tests/                  node:test：Worker 接口 + 前端纯函数
 docs/screenshots/       README 截图
 .github/workflows/ci.yml CI：语法检查 + 测试
