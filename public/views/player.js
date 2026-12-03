@@ -209,8 +209,8 @@ async function playMedia(url, options) {
   const frame = document.getElementById('mediaFrame')
   if (!video) return
 
-  // 自动起播先静音出画面，避免浏览器拦截带声音的自动播放
-  if (options.auto) video.muted = true
+  // 默认带声音；自动起播被浏览器拦下时由 startVideo 退回静音，并在用户下一次操作时恢复
+  if (!options.auto) video.muted = false
 
   video.hidden = false
   if (frame) frame.hidden = true
@@ -241,7 +241,7 @@ async function playMedia(url, options) {
     video.src = sourceUrl
     video.addEventListener('loadedmetadata', applyStartPoint, { once: true })
     video.addEventListener('loadeddata', () => nudgePlaybackTimeout(token), { once: true })
-    video.play().catch(onPlayBlocked)
+    startVideo(video)
     armPlaybackTimeout(token)
     return
   }
@@ -285,7 +285,7 @@ async function playMedia(url, options) {
       if (token !== state.player.token) return
       nudgePlaybackTimeout(token)
       video.addEventListener('loadedmetadata', applyStartPoint, { once: true })
-      video.play().catch(onPlayBlocked)
+      startVideo(video)
     })
     armPlaybackTimeout(token)
   } catch {
@@ -314,6 +314,35 @@ function playFrame(url, options) {
   showLoading()
   updatePlayerStage()
   setMessage('网页线路，若画面空白或卡住，请换一条线路')
+}
+
+// 起播优先带声音。浏览器会拦带声音的自动播放：退一次静音先把画面放出来，
+// 用户下一次点击/按键就把声音打开，而不是一直静音下去。
+function startVideo(video) {
+  const attempt = video.play()
+  if (!attempt || typeof attempt.catch !== 'function') return
+  attempt.catch(error => {
+    const blocked = !!error && (error.name === 'NotAllowedError' || /autoplay|gesture|user/i.test(String(error.message || '')))
+    if (!blocked || video.muted) {
+      onPlayBlocked()
+      return
+    }
+    video.muted = true
+    video.play().catch(onPlayBlocked)
+    showToast('浏览器拦截了带声音的自动播放，先静音播放；点一下页面即可恢复声音')
+    unmuteOnFirstGesture(video)
+  })
+}
+
+function unmuteOnFirstGesture(video) {
+  const resume = () => {
+    document.removeEventListener('pointerdown', resume, true)
+    document.removeEventListener('keydown', resume, true)
+    if (state.player.kind === 'frame') return
+    video.muted = false
+  }
+  document.addEventListener('pointerdown', resume, true)
+  document.addEventListener('keydown', resume, true)
 }
 
 // 浏览器（尤其 iOS 低电量模式）会拦截带声音的自动播放，这时退回「点一下播放」而不是让用户对着黑屏
