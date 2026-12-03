@@ -115,18 +115,43 @@ function renderDetailShell(title, year, meta) {
   const poster = metaPosterUrl(meta)
   const total = enabledSources().length
 
+  // 骨架按真实详情的两栏版式排：播放器 + 操作栏 + 标题区 + 右侧片源面板。
+  // 这样主体回来时是同一套网格尺寸，播放器不会从整屏宽突然缩成两栏。
   app.innerHTML = `
     <section class="detail detail-loading">
-      <div class="player-wrap">
-        <div class="loading-player-shell${poster ? ' has-poster' : ''}">
-          <button type="button" class="back-btn back-btn-float" id="detailBack">← 返回</button>
-          ${poster ? `<img class="loading-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
-          <div class="loading-player-overlay">
-            <span class="spinner"></span>
-            <p id="detailLoadingText">正在 ${total} 个片源里找《${esc(title)}》…</p>
+      <div class="watch-layout">
+        <div class="watch-main">
+          <div class="player-shell loading-player-shell${poster ? ' has-poster' : ''}">
+            ${poster ? `<img class="loading-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
+            <div class="loading-player-overlay">
+              <span class="spinner"></span>
+              <p id="detailLoadingText">正在 ${total} 个片源里找《${esc(title)}》…</p>
+            </div>
+          </div>
+
+          <div class="player-bar" aria-hidden="true">
+            <div class="player-actions">
+              <span class="loading-chip"></span>
+              <span class="loading-chip"></span>
+              <span class="loading-chip"></span>
+              <span class="loading-chip"></span>
+            </div>
+          </div>
+
+          <div class="detail-title" aria-hidden="true">
+            <button type="button" class="back-btn" id="detailBack">← 返回</button>
+            <div class="loading-head-main">
+              <span class="loading-title"></span>
+              <span class="loading-meta"><i></i><i></i><i></i></span>
+            </div>
+            <span class="loading-fav"></span>
           </div>
         </div>
-        <div class="loading-player-bar"><i></i><i></i></div>
+
+        <aside class="source-panel loading-panel" aria-label="片源与线路">
+          <span class="loading-panel-head"></span>
+          ${Array.from({ length: 5 }, () => '<span class="loading-panel-row"></span>').join('')}
+        </aside>
       </div>
     </section>
   `

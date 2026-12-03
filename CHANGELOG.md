@@ -34,6 +34,7 @@
 
 - Worker 约 36KB（gzip 约 10KB），静态资源与接口分离。
 - 所有上游请求带超时、响应大小上限、私有地址拦截；搜索/详情/榜单走 Cache API，并发回源合并。
+- 首页与详情页骨架屏按真实版式排版，数据到位后不再跳版（首页 4 个 shelf、详情两栏播放器 + 片源面板）。
 - 页面响应带 CSP、nosniff、Referrer-Policy、Permissions-Policy。
 - 自定义片源默认不限制域名（自定义源、TVBox 导入开箱可用）；`ALLOWED_SOURCE_HOSTS` 可收紧到指定域名，`*` 等同于不限制。
 - `node:test` 覆盖 Worker 接口与前端纯函数；CI 跑语法检查 + 测试；`npm run smoke` 用 headless Chrome 走主要路由。

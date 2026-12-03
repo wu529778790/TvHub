@@ -123,15 +123,29 @@ function resumeCard(record, index) {
   `
 }
 
+// 骨架屏按默认榜单的 4 个 shelf 铺满，跟真实版式同高，榜单回来时不整页往下跳
+const SKELETON_SHELVES = ['热播剧集', '豆瓣 Top 250', '热门综艺', '动画番剧']
+
 function skeletonShelves() {
-  return `
-    <div class="shelf shelf-skeleton">
-      <div class="shelf-head"><h3>正在取片单…</h3></div>
+  return SKELETON_SHELVES.map((title, row) => `
+    <div class="shelf shelf-skeleton" aria-hidden="true">
+      <div class="shelf-head">
+        <h3>${title}</h3>
+        <div class="shelf-head-side"><span class="skeleton-bar skeleton-more"></span></div>
+      </div>
       <div class="shelf-track">
-        ${Array.from({ length: 8 }, (_, index) => `<span class="skeleton-poster" style="animation-delay:${index * 70}ms"></span>`).join('')}
+        ${Array.from({ length: 8 }, (_, index) => `
+          <span class="skeleton-item">
+            <span class="skeleton-poster" style="animation-delay:${(row * 2 + index) * 50}ms"></span>
+            <span class="skeleton-caption">
+              <span class="skeleton-bar skeleton-name"></span>
+              <span class="skeleton-bar skeleton-sub"></span>
+            </span>
+          </span>
+        `).join('')}
       </div>
     </div>
-  `
+  `).join('')
 }
 
 async function loadDiscover(container) {

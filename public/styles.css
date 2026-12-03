@@ -798,9 +798,20 @@ svg {
 }
 
 .shelf-skeleton .shelf-head h3 {
-  color: var(--dim);
-  font-size: 13px;
-  font-weight: 400;
+  color: var(--muted);
+}
+
+.skeleton-item {
+  display: grid;
+  gap: 6px;
+}
+
+/* 和真实卡片的 片名 + 年份 两行文本同高，榜单回来时下面的内容不会跳 */
+.skeleton-caption {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  height: 40px;
 }
 
 .skeleton-poster {
@@ -810,6 +821,30 @@ svg {
   background: linear-gradient(100deg, rgba(255, 255, 255, 0.05) 20%, rgba(255, 255, 255, 0.1) 40%, rgba(255, 255, 255, 0.05) 60%);
   background-size: 200% 100%;
   animation: shimmer 1.3s linear infinite;
+}
+
+.skeleton-bar {
+  display: block;
+  height: 11px;
+  border-radius: 4px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.05) 20%, rgba(255, 255, 255, 0.09) 40%, rgba(255, 255, 255, 0.05) 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
+.skeleton-name {
+  width: 84%;
+}
+
+.skeleton-sub {
+  width: 56%;
+  height: 9px;
+}
+
+.skeleton-more {
+  width: 62px;
+  height: 12px;
+  border-radius: 6px;
 }
 
 /* ---------- full board ---------- */
@@ -2611,6 +2646,9 @@ svg {
 .detail-loading .loading-back,
 .detail-loading .loading-player-shell,
 .detail-loading .loading-player-bar i,
+.detail-loading .loading-chip,
+.detail-loading .loading-panel-head,
+.detail-loading .loading-panel-row,
 .detail-loading .loading-title,
 .detail-loading .loading-meta i,
 .detail-loading .loading-fav {
@@ -2743,6 +2781,32 @@ svg {
   flex: 0 0 88px;
   height: 38px;
   border-radius: 999px;
+}
+
+.loading-chip {
+  display: block;
+  width: 66px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.loading-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.loading-panel-head {
+  display: block;
+  width: 44%;
+  height: 14px;
+  border-radius: 6px;
+}
+
+.loading-panel-row {
+  display: block;
+  height: 38px;
+  border-radius: 10px;
 }
 
 .detail-loading-text {
