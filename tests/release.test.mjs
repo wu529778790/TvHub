@@ -110,6 +110,18 @@ test('更新检查：返回 apk 直链并判断是否有新版本', async t => {
   assert.equal(stub.calls[0].url, 'https://api.github.com/repos/wu529778790/TvHub/releases/latest')
 })
 
+test('更新检查：配置了 GITHUB_TOKEN 就带上鉴权头，避免共享出口被限流', async t => {
+  installCache()
+  const stub = stubFetch(() => jsonResponse(releasePayload()))
+  t.after(() => {
+    stub.restore()
+    removeCache()
+  })
+
+  await run('/api/tv/latest?current=1.0.0', { GITHUB_TOKEN: '  ghp_test  ' })
+  assert.equal(stub.calls[0].init.headers.Authorization, 'Bearer ghp_test')
+})
+
 test('更新检查：同一版本不再提示，缓存命中后不回源', async t => {
   installCache()
   let calls = 0

@@ -319,16 +319,25 @@ async function handleTvboxPresets(request, env, ctx) {
 // 仓库还没有发布过时返回空结果，客户端按「已是最新」处理，不当成错误。
 const GITHUB_RELEASE_URL = 'https://api.github.com/repos/wu529778790/TvHub/releases/latest'
 const CACHE_RELEASE_TTL = 600
+// 还没有发布过的时候只缓存一分钟：刚发版后客户端能很快看到更新
+const CACHE_RELEASE_EMPTY_TTL = 60
 const TIMEOUT_RELEASE_MS = 8000
 
 async function handleTvLatest(request, env, ctx, url) {
   const current = normalizeVersion(url.searchParams.get('current') || '')
-  const { value, cached } = await cachedJson('tv/latest', CACHE_RELEASE_TTL, async () => {
+  // 匿名调 GitHub API 是按出口 IP 限流的，Worker 出口是共享 IP，容易吃到 403。
+  // 配了 GITHUB_TOKEN 就带上，没配也能用（只是可能偶发限流）。
+  const token = String((env && env.GITHUB_TOKEN) || '').trim()
+  const { value, cached } = await cachedJson('tv/release', CACHE_RELEASE_TTL, async () => {
     let response
     try {
       response = await fetchWithTimeout(GITHUB_RELEASE_URL, {
         // GitHub API 强制要求 UA
-        headers: { 'User-Agent': UA, 'Accept': 'application/vnd.github+json' },
+        headers: {
+          'User-Agent': UA,
+          'Accept': 'application/vnd.github+json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
         redirect: 'follow'
       }, TIMEOUT_RELEASE_MS)
     } catch (error) {
@@ -348,7 +357,7 @@ async function handleTvLatest(request, env, ctx, url) {
       throw new HttpError(502, '发布信息格式异常', 'bad_payload')
     }
     return { ...normalizeRelease(payload), source: 'github' }
-  }, ctx)
+  }, ctx, value => (value && value.source === 'github' ? CACHE_RELEASE_TTL : CACHE_RELEASE_EMPTY_TTL))
 
   const latest = normalizeVersion(value.version)
   return json({
