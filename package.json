@@ -26,6 +26,7 @@
     "node": ">=18"
   },
   "scripts": {
+    "build": "npm run check",
     "dev": "wrangler dev",
     "dev:node": "node scripts/dev-server.mjs",
     "deploy": "wrangler deploy",

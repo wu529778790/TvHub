@@ -1,19 +1,23 @@
-# 本地开发用：复制为 .dev.vars 后按需改。
-# 全部不填也能跑起来，下面每一项都是可选增强。
-# 线上部署把同样的键填在 Cloudflare 控制台 Worker 的 Settings → Variables and Secrets。
+# 本地开发用：复制为 .dev.vars 后，把需要的那一行取消注释再填值。
+# 全部留空也能跑起来，下面每一项都是可选增强。
+#
+# 注意：这里的键必须保持注释状态。Cloudflare 的「Deploy to Cloudflare」按钮会读取
+# .dev.vars.example / .env.example 生成部署表单的密钥必填项，只要出现 KEY= 行，
+# 一键部署时就会要求逐个填写。需要线上变量时，直接在控制台 Worker 的
+# Settings → Variables and Secrets 里加即可。
 
 # 限制「自定义片源」允许的域名，逗号分隔，子域名自动放行。不填 = 不限制
-ALLOWED_SOURCE_HOSTS=
+# ALLOWED_SOURCE_HOSTS=
 
 # 允许跨域读取 API 的站点源，逗号分隔。不填 = 只允许同源
-ALLOWED_ORIGIN=
+# ALLOWED_ORIGIN=
 
 # 设置后才开启 /api/tvbox/config 订阅接口，值作为订阅口令
-TVBOX_PASSWORD=
+# TVBOX_PASSWORD=
 
 # 临时覆盖 /api/config 的补丁 JSON（KV 绑定只能在 wrangler.toml 配）
-TVHUB_CONFIG_JSON=
+# TVHUB_CONFIG_JSON=
 
 # 首页片单改用 TMDB（v3 key 或 v4 Read Access Token，填一个即可）
-TMDB_API_KEY=
-TMDB_TOKEN=
+# TMDB_API_KEY=
+# TMDB_TOKEN=
