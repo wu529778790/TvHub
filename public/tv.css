@@ -89,8 +89,16 @@ html.tv .brand-mark {
   width: 1.5rem;
   height: 1.5rem;
   border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 0.4rem;
   background: rgba(255, 255, 255, 0.08);
   color: var(--tv-text);
+  /* Chromium 83 的 flex 没有 gap，图标和文字的间距只能靠 margin */
+  margin-right: 0.65rem;
+}
+
+html.tv .brand-mark svg {
+  width: 1.05rem;
+  height: 1.05rem;
 }
 
 html.tv .brand-text strong {
@@ -587,10 +595,31 @@ html.tv .watch-layout {
 }
 
 html.tv .source-panel {
-  top: 4rem;
-  max-height: calc(100vh - 4.75rem);
+  top: 3.9rem;
+  max-height: calc(100vh - 5.6rem);
   padding: 0.75rem;
+  border-color: rgba(255, 255, 255, 0.07);
   border-radius: var(--tv-radius);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+html.tv .sp-retest {
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+}
+
+/* 选中的线路和选集都用「半透明白底 + 白字」，选中态和焦点态不会打架 */
+html.tv .sp-line.is-active {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 0.35rem;
+}
+
+html.tv .sp-line-badge {
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.25rem;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
 html.tv .detail-title {
@@ -630,12 +659,30 @@ html.tv .ep-grid {
 
 html.tv .ep-btn {
   padding: 0.45rem 0.25rem;
+  border-color: rgba(255, 255, 255, 0.1);
   border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 0.75rem;
+  color: var(--tv-dim);
+}
+
+html.tv .ep-btn.active {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 600;
+}
+
+html.tv .filter-chip.is-active {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 600;
 }
 
 html.tv .sp-row {
   padding: 0.45rem 0.5rem;
+  border-top-color: rgba(255, 255, 255, 0.07);
   font-size: 0.75rem;
 }
 
@@ -660,14 +707,48 @@ html.tv .lib-block h2 {
   font-size: 1.0625rem;
 }
 
-/* 空状态的虚线框在电视上不必这么高，一屏还要留给下面的区块 */
+/* 空状态收成一条细栏就够了，电视上不需要那么高的虚线框 */
 html.tv .empty {
-  padding: 2.25rem 1rem;
+  padding: 1.1rem 1rem;
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.07);
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--tv-faint);
   font-size: 0.875rem;
+  text-align: center;
 }
 
 html.tv .source-row {
+  padding: 0.6rem 0.9rem;
+  border-color: transparent;
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.045);
   font-size: 0.75rem;
+}
+
+/* 电视上不需要看接口地址，去掉这行一屏能多放好几个片源 */
+html.tv .source-main code {
+  display: none;
+}
+
+html.tv .source-actions button {
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+}
+
+/* 开关用系统绿，和 iOS / Apple TV 的开关一致 */
+html.tv .switch span {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+html.tv .switch input:checked + span {
+  background: #30d158;
+}
+
+html.tv .switch input:checked + span::after {
+  background: #fff;
 }
 
 html.tv .btn {
@@ -786,6 +867,15 @@ html.tv .filter-row > * + *,
 html.tv .ep-head > * + *,
 html.tv .sp-row > * + * {
   margin-left: 0.45rem;
+}
+
+html.tv .section-head > * + *,
+html.tv .shelf-head > * + * {
+  margin-left: 1rem;
+}
+
+html.tv .source-actions > * + * {
+  margin-left: 0.2rem;
 }
 
 html.tv .tv-hero-actions > * + * {
