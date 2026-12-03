@@ -179,6 +179,8 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradl
 
 正式包由 `.github/workflows/android.yml` 出：推 `v1.2.0` 这样的标签会自动用 Secrets 里的签名打包，校验证书不是 `CN=Android Debug` 后，把 `tvhub-1.2.0-universal.apk` 和 `.sha256` 挂到同名 Release；在 Actions 里手动触发（填版本号）只留工作流产物，方便先验构建——没配签名 Secrets 时自动降级成 debug 包，不会建 Release。
 
+发版就是 `git tag v1.2.0 && git push origin v1.2.0`。**产物名 `tvhub-<版本>-universal.apk` 是壳内更新的约定**：`/api/tv/latest` 走 atom 兜底时会按这个格式拼下载直链，改工作流里的命名要同步改 Worker。
+
 需要四个仓库 Secrets：
 
 | Secret | 内容 |
