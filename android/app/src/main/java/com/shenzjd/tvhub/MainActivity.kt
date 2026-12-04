@@ -59,6 +59,8 @@ class MainActivity : Activity() {
     private var downloadId = -1L
     private var currentUrl = ""
     private var localFallbackTried = false
+    // 从原生播放器退回来时不要重置首页滚动位置：用户刚在那一屏挑的片，滚回顶部等于把他扔回开头
+    private var returningFromPlayer = false
 
     // 电视上网络异常时 WebView 要等半分钟才回调错误，先自己盯一个超时，别让用户对着黑屏等
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -208,18 +210,30 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!errorPanel.isShown) {
-            webView.requestFocus()
-            // 从桌面/最近任务重新进来时 WebView 还停在原滚动位置，回到首页要重新从 banner 看起。
-            // 详情页/搜索页不动，避免从播放器返回时把用户跳走。
-            webView.evaluateJavascript(
-                "(function(){try{if(location.hash===''||location.hash==='#/')window.scrollTo(0,0)}catch(e){}return true})()",
-                null
-            )
+            // 从播放器返回保持原样：这里再 requestFocus 会让 WebView 把 DOM 焦点挪到页面首个控件，
+            // 焦点一跳到顶部搜索框，用户就得从头再走一遍。
+            if (returningFromPlayer) {
+                returningFromPlayer = false
+            } else {
+                webView.requestFocus()
+                // 从桌面/最近任务重新进来时 WebView 还停在原滚动位置，回到首页要重新从 banner 看起。
+                // 详情页/搜索页不动。
+                webView.evaluateJavascript(
+                    "(function(){try{if(location.hash===''||location.hash==='#/')window.scrollTo(0,0)}catch(e){}return true})()",
+                    null
+                )
+            }
         }
         if (!updateChecked) {
             updateChecked = true
             checkUpdate()
         }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        // 播放器回来只跳过这一次首页回顶，其它来源（桌面、最近任务）照旧
+        if (requestCode == ShellBridge.REQ_PLAYER) returningFromPlayer = true
     }
 
     override fun onDestroy() {

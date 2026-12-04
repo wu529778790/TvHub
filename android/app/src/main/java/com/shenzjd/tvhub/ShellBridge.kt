@@ -27,12 +27,14 @@ class ShellBridge(private val activity: MainActivity, private val webView: WebVi
 
     /** payload: {url, title, startTime, referer, userAgent}；解析失败直接忽略。 */
     @JavascriptInterface
+    @Suppress("DEPRECATION")
     fun play(payload: String) {
         val json = parse(payload) ?: return
         if (json.optString("url").isBlank()) return
         activity.runOnUiThread {
             val open = PlayerActivity.current
-            if (open != null) open.open(json) else activity.startActivity(PlayerActivity.intentFor(activity, json))
+            if (open != null) open.open(json)
+            else activity.startActivityForResult(PlayerActivity.intentFor(activity, json), REQ_PLAYER)
         }
     }
 
@@ -81,6 +83,8 @@ class ShellBridge(private val activity: MainActivity, private val webView: WebVi
     companion object {
         const val NAME = "TvHubNative"
         const val VERSION = "1.0.0"
+        // 起播播放器带 requestCode，回来时主界面据此判断这次 onResume 是「从播放器返回」
+        const val REQ_PLAYER = 7001
 
         @Volatile
         var current: ShellBridge? = null
