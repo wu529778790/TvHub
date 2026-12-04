@@ -39,7 +39,7 @@ test('分类与榜单：顶层 type 与榜单一一对应', () => {
   // 分类页已并进首页：五个分类都靠首页 tab，四个分类各有对应榜单
   assert.deepEqual(
     CATEGORIES.filter(item => item.board).map(item => item.boardLabel),
-    ['Top 250', '热播', '番剧', '热门']
+    ['Top 250', '热播剧', '番剧', '热门综艺']
   )
   assert.equal(categoryById('short').board, '')
 })

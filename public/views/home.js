@@ -48,7 +48,7 @@ function renderHome() {
           ${CATEGORIES.map((category, index) => `<button type="button" class="browse-tab${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-category="${category.id}">${esc(category.title)}</button>`).join('')}
           <span class="tab-sep" aria-hidden="true"></span>
           <span class="tab-group" aria-hidden="true">排行</span>
-          ${CATEGORIES.filter(category => category.board).map(category => `<button type="button" class="browse-tab" role="tab" aria-selected="false" data-board="${category.board}">${esc(category.boardLabel)}</button>`).join('')}
+          ${CATEGORIES.filter(category => category.board).map(category => `<button type="button" class="browse-tab" role="tab" aria-selected="false" data-board="${category.board}" title="${escAttr(category.boardLabel + '（' + category.title + '榜单）')}">${esc(category.boardLabel)}</button>`).join('')}
         </div>
         <div class="board-grid home-grid" id="homeGrid"></div>
         <div class="board-foot" id="homeGridFoot"></div>

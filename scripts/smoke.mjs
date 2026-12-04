@@ -337,6 +337,7 @@ try {
     const home = await page.evaluate(() => ({
       categories: document.querySelectorAll('#homeTabs [data-category]').length,
       boards: document.querySelectorAll('#homeTabs [data-board]').length,
+      boardLabels: [...document.querySelectorAll('#homeTabs [data-board]')].map(item => item.textContent.trim()),
       cards: document.querySelectorAll('#homeGrid .board-card').length,
       skeletons: document.querySelectorAll('#homeGrid .skeleton-poster').length,
       featured: document.querySelectorAll('.featured-card').length,
@@ -346,6 +347,7 @@ try {
     }))
     if (home.categories !== 5) errors.push('首页分类 tab 不是 5 个')
     if (home.boards !== 4) errors.push('首页排行 tab 不是 4 个')
+    if (home.boardLabels.join('/') !== 'Top 250/热播剧/番剧/热门综艺') errors.push('排行 tab 名称没有带类别：' + home.boardLabels.join('/'))
     if (!home.cards) errors.push('首页分类网格没有内容')
     if (home.skeletons) errors.push('首页分类网格加载后仍有骨架占位')
     if (home.nav.join('/') !== '片源') errors.push('顶栏导航没有清成只剩电视端的片源')
