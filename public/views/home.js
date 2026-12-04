@@ -81,7 +81,7 @@ function renderResumeShelf() {
     <section class="shelf resume-shelf">
       <div class="shelf-head">
         <h2>观看记录</h2>
-        <a class="shelf-more" href="#/library">我的片匣</a>
+        <a class="shelf-more" href="#/library">更多</a>
       </div>
       <div class="board-grid home-grid resume-grid">
         ${watch.map(resumeCard).join('')}
