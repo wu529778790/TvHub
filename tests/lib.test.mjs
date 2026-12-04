@@ -28,7 +28,7 @@ test('前端文本工具：转义与片名归一化', () => {
 })
 
 test('分类与榜单：顶层 type 与榜单一一对应', () => {
-  assert.deepEqual(CATEGORIES.map(item => item.id), ['movie', 'series', 'anime', 'variety', 'short'])
+  assert.deepEqual(CATEGORIES.map(item => item.id), ['movie', 'uhd', 'series', 'anime', 'variety', 'short'])
   assert.equal(categoryById('series').board, 'tvhot')
   assert.equal(categoryById('unknown').id, 'movie')
   assert.equal(categoryForBoard('top250').id, 'movie')
@@ -37,12 +37,13 @@ test('分类与榜单：顶层 type 与榜单一一对应', () => {
   assert.equal(categoryForBoard('variety').id, 'variety')
   assert.equal(categoryForBoard('nope'), null)
 
-  // 分类页已并进首页：五个分类都靠首页 tab，四个分类各有对应榜单
+  // 分类页已并进首页：六个分类都靠首页 tab，四个分类各有对应榜单
   assert.deepEqual(
     CATEGORIES.filter(item => item.board).map(item => item.boardLabel),
     ['Top 250', '热播剧', '番剧', '热门综艺']
   )
   assert.equal(categoryById('short').board, '')
+  assert.equal(categoryById('uhd').title, '4K')
 })
 
 test('前端文本工具：集数、URL 判重', () => {

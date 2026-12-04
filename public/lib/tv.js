@@ -491,8 +491,8 @@ function pickInGroup(active, from, pool, direction) {
   if (step.index < 0) return { handled: true, target: null }
 
   const next = items[step.index]
-  // 网格左右如果跨到了下一行，视觉上就是「行尾」，停住而不是跳到行首
-  if (kind === 'grid' && (direction === 'left' || direction === 'right')) {
+  // 网格或横向一行如果跨到了下一行，视觉上就是「行尾」，停住而不是跳到行首
+  if ((kind === 'grid' || kind === 'row') && (direction === 'left' || direction === 'right')) {
     const rect = next.getBoundingClientRect()
     if (Math.abs(rect.top - from.top) > GROUP_ROW_EPS) return { handled: true, target: null }
   }
