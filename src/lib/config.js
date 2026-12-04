@@ -2,6 +2,7 @@
 // 结构对齐 TVBox 的「空壳 + 配置」模式：sites / home / rules / shell，lives 与 pars 先留空占位。
 import { SOURCES, SOURCES_VERSION } from '../sources.js'
 import { BOARDS } from '../discover.js'
+import { TV_FEATURED } from '../tv-featured.js'
 
 export const CONFIG_SCHEMA_VERSION = 1
 export const CONFIG_KV_KEY = 'config'
@@ -20,6 +21,8 @@ export function buildConfig(patch) {
     home: {
       boards: BOARDS.map(board => ({ id: board.id, title: board.title, note: board.note }))
     },
+    // 电视首屏用公开 TMDB 横图，密钥不进配置；网页端仍走 Worker 的 /api/discover。
+    featured: TV_FEATURED,
     sites: SOURCES.map(toConfigSite),
     rules: { concurrency: 6, maxLines: 8, probeTimeoutMs: 8000, skipIntro: true },
     lives: [],

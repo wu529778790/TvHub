@@ -36,6 +36,7 @@
     "icons": "node scripts/gen-icons.mjs",
     "android:config": "node scripts/gen-android-config.mjs",
     "android:config:check": "node scripts/gen-android-config.mjs --check",
+    "tmdb:featured": "node scripts/refresh-tv-featured.mjs",
     "check": "node --check src/index.js && node --check public/app.js"
   },
   "devDependencies": {

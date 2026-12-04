@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import worker from '../src/index.js'
 import { buildConfig, mergeConfigs, normalizeSubscriptionList, validateConfig } from '../src/lib/config.js'
+import { TV_FEATURED } from '../src/tv-featured.js'
 import { makeCtx, makeRequest } from './helpers.mjs'
 
 async function run(path, env = {}, headers = {}) {
@@ -36,6 +37,18 @@ test('配置：默认配置不包含上游地址', () => {
     assert.ok(site.host.includes('.'))
   }
   assert.deepEqual(validateConfig(config), [])
+})
+
+test('配置：电视精选只有公开 TMDB 图片路径', () => {
+  const featured = buildConfig().featured
+  assert.equal(featured.length, TV_FEATURED.length)
+  assert.ok(featured.length >= 6)
+  for (const item of featured) {
+    assert.match(item.backdrop, /^https:\/\/image\.tmdb\.org\/t\/p\/w1280\//)
+    assert.ok(!item.backdrop.includes('?'))
+    assert.ok(!item.cover || item.cover.startsWith('https://image.tmdb.org/t/p/'))
+    assert.ok(!JSON.stringify(item).match(/api_key|token|bearer/i))
+  }
 })
 
 test('配置：KV 补丁按 key 合并，禁用生效，注入的 api 不会被带出来', async () => {

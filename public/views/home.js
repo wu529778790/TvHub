@@ -19,6 +19,51 @@ let homeActiveIndex = 0
 let homeCopyTimer = 0
 let heroArtFront = 'heroArt'
 
+const TMDB_IMAGE = /^https:\/\/image\.tmdb\.org\/t\/p\//
+
+// 内置 TMDB 横图走 CDN 直连；本地片库图片仍走壳里的 /api/img。
+function featuredImage(item, art) {
+  return art && item.imageDirect ? art : imageUrl(art, item.sourceId)
+}
+
+function configFeatured() {
+  const list = state.config && state.config.featured
+  if (!Array.isArray(list)) return []
+  return list
+    .filter(item => item && item.title && item.backdrop && TMDB_IMAGE.test(item.backdrop))
+    .slice(0, FEATURED_LIMIT)
+    .map(item => Object.assign({}, item, { imageDirect: true }))
+}
+
+function preloadImage(src) {
+  if (!src) return Promise.resolve()
+  return new Promise(resolve => {
+    const image = new Image()
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      image.onload = null
+      image.onerror = null
+      resolve()
+    }
+    image.onload = finish
+    image.onerror = finish
+    image.src = src
+    setTimeout(finish, 5000)
+  })
+}
+
+function hideFeatured(myToken) {
+  if (myToken !== homeToken) return
+  const featured = document.getElementById('homeFeatured')
+  if (featured) {
+    featured.hidden = true
+    featured.classList.remove('is-loading')
+  }
+  document.body.classList.add('home-no-hero')
+}
+
 function renderHome() {
   stopHomeAutoplay()
   clearTimeout(homeCopyTimer)
@@ -26,21 +71,27 @@ function renderHome() {
   heroArtFront = 'heroArt'
   const myToken = ++homeToken
   setTitle('')
-  // 顶栏在首页浮在 banner 上；拿不到 banner 时换回文档流，避免压住分类 tab
-  document.body.classList.add('home-no-hero')
+  // 电视端先用骨架撑住首屏；真实横图没拿到时才退回普通页头
+  const showSkeleton = shell.available
+  document.body.classList.toggle('home-no-hero', !showSkeleton)
   app.innerHTML = `
     <section class="home-page" id="homePage">
-      <div class="home-featured" id="homeFeatured" hidden>
+      <div class="home-featured${showSkeleton ? ' is-loading' : ''}" id="homeFeatured"${showSkeleton ? '' : ' hidden'}>
         <div class="home-hero" id="homeHero">
           <div class="home-hero-art is-visible" id="heroArt" aria-hidden="true"></div>
           <div class="home-hero-art" id="heroArtAlt" aria-hidden="true"></div>
-          <div class="home-hero-scrim" id="heroScrim" role="button" tabindex="0" aria-label="查看当前精选片源"></div>
+          <div class="home-hero-scrim" id="heroScrim" role="button" tabindex="0" data-tv-autofocus data-tv-no-scroll aria-label="查看当前精选片源"></div>
           <div class="home-hero-copy">
             <h1 class="home-hero-title" id="heroTitle"></h1>
             <p class="home-hero-meta" id="heroMeta"></p>
             <button type="button" class="home-hero-btn" id="heroAction">查看片源</button>
           </div>
           <div class="home-featured-track" id="featuredTrack" role="tablist" aria-label="精选"></div>
+          <div class="home-hero-skeleton" aria-hidden="true">
+            <span class="hero-skeleton-title"></span>
+            <span class="hero-skeleton-meta"></span>
+            <div class="hero-skeleton-track"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
         </div>
       </div>
       <div class="home-resume" id="homeResume" hidden></div>
@@ -398,8 +449,10 @@ function localCardItems(items, limit) {
 
 async function loadHomeFeatured(myToken) {
   let picked = []
-  // 原生壳不请求 Worker，省掉 DNS 污染后的无谓等待。
-  if (!shell.available) {
+  // 电视端用配置里的公开 TMDB 横图，不请求 DNS 污染的 Worker；网页端继续走 Worker。
+  if (shell.available) {
+    picked = configFeatured()
+  } else {
     try {
       const data = await getJSON('/api/discover')
       if (myToken !== homeToken) return
@@ -408,7 +461,7 @@ async function loadHomeFeatured(myToken) {
           for (const item of section.items || []) {
             if (!item || !item.backdrop || !item.title) continue
             if (picked.some(row => row.title === item.title)) continue
-            picked.push(item)
+            picked.push(Object.assign({}, item, { imageDirect: true }))
             if (picked.length >= FEATURED_LIMIT) break
           }
           if (picked.length >= FEATURED_LIMIT) break
@@ -423,13 +476,18 @@ async function loadHomeFeatured(myToken) {
     if (myToken !== homeToken) return
     picked = localCardItems(data.items, FEATURED_LIMIT)
   }
-  if (!picked.length) return
+  if (!picked.length) {
+    hideFeatured(myToken)
+    return
+  }
 
   const featured = document.getElementById('homeFeatured')
   const track = document.getElementById('featuredTrack')
   if (!featured || !track || !track.isConnected) return
-  featured.hidden = false
-  document.body.classList.remove('home-no-hero')
+  const first = picked[0]
+  await preloadImage(featuredImage(first, first.backdrop || first.cover))
+  if (myToken !== homeToken || !featured.isConnected) return
+
   track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
   track.addEventListener('click', event => {
     const card = event.target.closest('[data-featured]')
@@ -453,6 +511,9 @@ async function loadHomeFeatured(myToken) {
     document.getElementById('heroAction')?.click()
   })
   selectFeatured(picked, 0, myToken, false)
+  featured.hidden = false
+  featured.classList.remove('is-loading')
+  document.body.classList.remove('home-no-hero')
   startHomeAutoplay(picked, myToken)
 }
 
@@ -476,7 +537,7 @@ function featuredCard(item, index) {
   return `
     <button type="button" class="featured-card${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-featured="${index}" aria-label="${escAttr(item.title)}">
       <span class="featured-banner">
-        ${art ? `<img src="${escAttr(imageUrl(art, item.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span>${esc(firstChar(item.title))}</span>`}
+        ${art ? `<img src="${escAttr(featuredImage(item, art))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span>${esc(firstChar(item.title))}</span>`}
         <span class="featured-progress" aria-hidden="true"></span>
       </span>
     </button>
@@ -557,7 +618,8 @@ function selectFeatured(items, activeIndex, myToken = homeToken, animate = true)
   if (activeIndex === homeActiveIndex && animate) return
   homeActiveIndex = activeIndex
 
-  setHeroArt(item.backdrop ? imageUrl(item.backdrop, item.sourceId) : '', animate)
+  const art = item.backdrop || item.cover
+  setHeroArt(art ? featuredImage(item, art) : '', animate)
   setHeroCopy(item, animate, myToken)
 
   const track = document.getElementById('featuredTrack')

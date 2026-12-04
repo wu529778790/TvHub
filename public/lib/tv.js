@@ -228,7 +228,8 @@ function focusEl(element) {
   } catch {
     element.focus()
   }
-  ensureVisible(element)
+  // 首屏 Banner 这类占满视口的焦点不再做 ensureVisible，否则会被底部留白判断拉走页面
+  if (!element.hasAttribute || !element.hasAttribute('data-tv-no-scroll')) ensureVisible(element)
 }
 
 // 只滚到刚好露出即可：上下保持当前行，横向片单只滚一列的距离。
