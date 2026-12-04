@@ -17,3 +17,6 @@ android/local.properties
 android/keystore.properties
 *.jks
 *.keystore
+
+# 电视端调试截图
+.shots/

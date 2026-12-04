@@ -8,6 +8,8 @@ const PAGE_SOURCES = 8
 const CONCURRENCY = 6
 
 // 首页分类 tab 翻页复用：单页取数 + 合并 + hasMore，口径与片库 loadNext 一致。
+// onPartial：每个源回来就回调一次已合并的结果。缓存命中的源是瞬间返回的，
+// 先把这部分铺到屏幕上，别让一个慢源把整页拖住。
 async function fetchBrowsePage(category, page, options = {}) {
   const sources = enabledSources().slice(0, PAGE_SOURCES)
   const collected = []
@@ -20,6 +22,11 @@ async function fetchBrowsePage(category, page, options = {}) {
         collected.push({ ...item, sourceId: source.id, sourceName: source.name, sourceUrl: source.url || '' })
       }
     } catch {}
+    if (options.onPartial) {
+      try {
+        options.onPartial(mergeItems(collected, new Set()), anyMore)
+      } catch {}
+    }
   })
   return { items: mergeItems(collected, new Set()), hasMore: anyMore }
 }
@@ -82,6 +89,11 @@ function mergeKey(item) {
   return mergeTitle(item) + '|' + String(item.year || '')
 }
 
+// 外部（首页渐进渲染）也要按同一口径去重：片名带年份的变体必须算同一条
+function browseKey(item) {
+  return mergeKey(item)
+}
+
 function betterItem(next, current) {
   if ((next.episodes || 0) !== (current.episodes || 0)) return (next.episodes || 0) > (current.episodes || 0)
   return (next.lines || 0) > (current.lines || 0)
@@ -105,4 +117,4 @@ function browseCard(item, index) {
   `
 }
 
-export { fetchBrowsePage, browseCard, openBrowseCard }
+export { fetchBrowsePage, browseCard, browseKey, openBrowseCard }

@@ -1,9 +1,9 @@
 // 首页（TMDB banner + 精选 + 继续观看 + 分类/排行网格）。
 import { state } from '../lib/store.js'
 import { app, setTitle, showToast } from '../lib/ui.js'
-import { esc, escAttr, firstChar, timeAgo, baseTitle } from '../lib/text.js'
+import { esc, escAttr, firstChar, timeAgo } from '../lib/text.js'
 import { getJSON, imageUrl } from '../lib/api.js'
-import { fetchBrowsePage, browseCard, openBrowseCard } from '../lib/catalog.js'
+import { fetchBrowsePage, browseCard, browseKey, openBrowseCard } from '../lib/catalog.js'
 import { CATEGORIES, categoryForBoard } from '../lib/categories.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
 import { tvMode } from '../lib/tv.js'
@@ -214,6 +214,39 @@ function bindHomeLibrary(myToken) {
   })
 
   switchHomeCategory(CATEGORIES[0].id, myToken)
+  prefetchHomeCategories()
+}
+
+// 网络空闲时把其余分类的第一页悄悄取回来写缓存：下次打开或切 tab 直接命中，
+// 不用对着一屏骨架等。两个 worker 并发够快，又不会把带宽全占满。
+let homePrefetching = false
+let homePrefetched = false
+function prefetchHomeCategories() {
+  if (!tvMode || homePrefetching || homePrefetched) return
+  homePrefetching = true
+  homePrefetched = true
+  const queue = CATEGORIES.filter(category => category.id !== activeHomeCategory())
+  const worker = async () => {
+    while (queue.length) {
+      if (!document.getElementById('homeGrid')) return
+      const category = queue.shift()
+      // 预取只是顺手缓存，不能因为某个源挂住就拖住其余分类：12 秒拿不到就放弃这一页
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 12000)
+      try {
+        await fetchBrowsePage(category.id, 1, { signal: controller.signal })
+      } catch {}
+      clearTimeout(timer)
+      await new Promise(resolve => setTimeout(resolve, 300))
+    }
+  }
+  const run = () => {
+    Promise.all([worker(), worker()]).finally(() => {
+      homePrefetching = false
+    })
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 })
+  else setTimeout(run, 3000)
 }
 
 function activeHomeCategory() {
@@ -247,10 +280,6 @@ function openBoardCard(card) {
     area: card.dataset.boardArea,
     remarks: card.dataset.boardRemarks
   })
-}
-
-function itemKey(item) {
-  return baseTitle(item.name) + '|' + String(item.year || '')
 }
 
 function switchHomeCategory(categoryId, myToken) {
@@ -290,36 +319,59 @@ function switchHomeCategory(categoryId, myToken) {
     document.getElementById('homeMore')?.addEventListener('click', loadNext)
   }
 
+  // 一页要并发问 8 个源，谁先回来谁先上屏：命中缓存的源几乎瞬间返回，
+  // 不能因为剩下一个慢源就让整页停在骨架上。后面回来的源再增量补卡片。
   const loadNext = async () => {
     if (entry.loading || !entry.hasMore || !fresh()) return
     entry.loading = true
     renderFoot()
+    const pageKeys = new Set()
+    const pending = []
+    let scheduled = false
+
+    const flush = () => {
+      scheduled = false
+      if (!pending.length || !fresh()) return
+      const batch = pending.splice(0, pending.length)
+      const firstPage = entry.items.length === 0
+      const start = entry.items.length
+      // 骨架可能已经被遥控器选中：替换前先把焦点位置记下来，换完接到同位置的卡片上
+      const focusIndex = captureSkeletonFocus(grid)
+      entry.items = entry.items.concat(batch)
+      batch.forEach(item => entry.seen.add(browseKey(item)))
+      // 首屏骨架只是占位，真实卡片回来后要整体替换，不能追加在骨架后面
+      if (firstPage) grid.innerHTML = ''
+      grid.insertAdjacentHTML('beforeend', batch.map((item, index) => browseCard(item, start + index)).join(''))
+      restoreSkeletonFocus(grid, focusIndex)
+    }
+
+    const onPartial = merged => {
+      if (!fresh()) return
+      for (const item of merged) {
+        if (pageKeys.size >= HOME_GRID_LIMIT) break
+        const key = browseKey(item)
+        if (entry.seen.has(key) || pageKeys.has(key)) continue
+        pageKeys.add(key)
+        pending.push(item)
+      }
+      if (!pending.length || scheduled) return
+      // 同一帧里几个源一起回来的合并成一次 DOM 写入，别一张一张往里塞
+      scheduled = true
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(flush)
+      else queueMicrotask(flush)
+    }
+
     try {
-      const data = await fetchBrowsePage(category.id, entry.page + 1)
+      const data = await fetchBrowsePage(category.id, entry.page + 1, { onPartial })
       if (!fresh()) {
         entry.loading = false
         return
       }
+      onPartial(data.items)
+      flush()
       entry.page += 1
       entry.hasMore = !!data.hasMore
-      const pageItems = data.items.slice(0, HOME_GRID_LIMIT).filter(item => {
-        const key = itemKey(item)
-        if (entry.seen.has(key)) return false
-        entry.seen.add(key)
-        return true
-      })
-      const firstPage = entry.items.length === 0
-      const focusIndex = captureSkeletonFocus(grid)
-      const freshCards = () => pageItems.map((item, index) => browseCard(item, entry.items.length - pageItems.length + index)).join('')
-      entry.items = entry.items.concat(pageItems)
-      if (pageItems.length) {
-        // 首屏骨架只是占位，真实卡片回来后要整体替换，不能追加在骨架后面
-        if (firstPage) grid.innerHTML = ''
-        grid.insertAdjacentHTML('beforeend', freshCards())
-      } else {
-        renderGrid()
-      }
-      restoreSkeletonFocus(grid, focusIndex)
+      if (!entry.items.length) renderGrid()
       entry.loading = false
       renderFoot()
       // 内容变长后重新观察，短页留在视口里也能继续触发下一页
@@ -429,7 +481,7 @@ function localCardItems(items, limit) {
   const list = []
   for (const item of items || []) {
     if (!item || !item.name || !item.pic) continue
-    const key = itemKey(item)
+    const key = browseKey(item)
     if (seen.has(key)) continue
     seen.add(key)
     list.push({
@@ -700,6 +752,10 @@ function captureSkeletonFocus(container) {
 
 function restoreSkeletonFocus(container, index) {
   if (index < 0) return
+  const active = document.activeElement
+  // 加载期间用户可能把焦点移到 tab 或上方 hero 上了，这时别抢回来；
+  // 只有焦点还停在骨架（或骨架被替换后掉到 body）才往真卡片上接。
+  if (active && active !== document.body && !(active.classList && active.classList.contains('skeleton-poster'))) return
   const target = container.children[Math.min(index, container.children.length - 1)]
   if (target && target.focus) target.focus({ preventScroll: true })
 }

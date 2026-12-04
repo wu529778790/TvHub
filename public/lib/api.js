@@ -1,8 +1,19 @@
 // 站点 API 封装：搜索/详情请求、并发池、片源列表和图片地址。
 import { state } from './store.js'
+import { cacheRead, cacheWrite } from './cache.js'
 
 export const SEARCH_CONCURRENCY = 6
 export { collectItemsProgressive, searchPath, detailPath, getJSON, runPool, enabledSources, posterSrc, imageUrl }
+
+// 内容型接口的本地缓存时长：分类/榜单变化慢，搜索/详情里的线路有时效
+const CACHE_TTL = {
+  browse: 6 * 60 * 60 * 1000,
+  board: 6 * 60 * 60 * 1000,
+  search: 2 * 60 * 60 * 1000,
+  detail: 2 * 60 * 60 * 1000
+}
+// 同一 path 的并发请求只回源一次；命中缓存后的后台刷新也复用它避免重复打
+const inflight = new Map()
 
 async function collectItemsProgressive(keyword, options = {}) {
   const sources = enabledSources()
@@ -51,6 +62,47 @@ function detailPath(entry) {
 }
 
 async function getJSON(path, options = {}) {
+  const ttl = cacheTtlOf(path)
+  if (ttl && !options.force) {
+    const hit = cacheRead(path, ttl)
+    if (hit) {
+      // 先给缓存让页面立刻出画面，数据在后台悄悄换成最新的，下次打开就是新的
+      revalidate(path, ttl)
+      return hit
+    }
+  }
+  const data = await requestJSON(path, options)
+  if (ttl) cacheWrite(path, data)
+  return data
+}
+
+function cacheTtlOf(path) {
+  const match = /^\/api\/(browse|board|search|detail)(\?|$)/.exec(path)
+  return match ? CACHE_TTL[match[1]] : 0
+}
+
+// 带取消信号的请求各自独立（调用方可能随时 abort），其余按 path 合并
+function requestJSON(path, options) {
+  if (options.signal) return fetchJSON(path, options)
+  const running = inflight.get(path)
+  if (running) return running
+  const task = fetchJSON(path, options)
+  inflight.set(path, task)
+  const done = () => {
+    if (inflight.get(path) === task) inflight.delete(path)
+  }
+  task.then(done, done)
+  return task
+}
+
+function revalidate(path, ttl) {
+  if (inflight.has(path)) return
+  requestJSON(path, {}).then(data => {
+    if (data) cacheWrite(path, data)
+  }).catch(() => {})
+}
+
+async function fetchJSON(path, options = {}) {
   const response = await fetch(path, {
     signal: options.signal,
     headers: { Accept: 'application/json' }
