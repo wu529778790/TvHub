@@ -221,20 +221,12 @@ function renderDetailShell(title, year, meta) {
   `
 
   if (tvMode) {
-    // 电视端一屏版式：播放器占满剩余高度，标题区在上方，加载时不留两栏空隙。
+    // 电视端复用直点播放的等待画面：取线路和找源期间是同一个 UI，只换文案，
+    // 不再先闪一个 loading 再换另一个。
     app.innerHTML = `
       <section class="detail detail-loading">
-        <span class="loading-back" aria-hidden="true"></span>
-        ${skeletonPlayer}
-        <div class="detail-info detail-info-skeleton" aria-hidden="true">
-          <span class="skeleton-poster detail-loading-poster"></span>
-          <div class="detail-title">
-            <div class="loading-head-main">
-              <span class="loading-title"></span>
-              <span class="loading-meta"><i></i><i></i><i></i></span>
-            </div>
-            <span class="loading-fav"></span>
-          </div>
+        <div class="tv-direct-loading">
+          ${loadingStageMarkup(title, poster, `正在查找《${esc(title)}》…`, 'detailLoadingText')}
         </div>
       </section>
     `
@@ -881,13 +873,19 @@ function openDirectFallback(group, meta) {
 function showDirectLoading(title, poster) {
   const box = document.createElement('div')
   box.className = 'tv-direct-loading'
-  box.innerHTML = `
+  box.innerHTML = loadingStageMarkup(title, poster, `正在打开《${esc(title)}》`)
+  document.body.appendChild(box)
+  return () => box.remove()
+}
+
+// 电视端统一的等待画面：暗场 + 模糊海报 + 转圈 + 一行文字。
+// 直点播放取线路和详情页找源共用同一套 UI，过程中只换文案，不换画面。
+function loadingStageMarkup(title, poster, note, textId) {
+  return `
     ${poster ? `<img class="tv-direct-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
     <div class="tv-direct-copy">
       <span class="spinner"></span>
-      <p>正在打开《${esc(title)}》</p>
+      <p${textId ? ` id="${textId}"` : ''}>${esc(note)}</p>
     </div>
   `
-  document.body.appendChild(box)
-  return () => box.remove()
 }

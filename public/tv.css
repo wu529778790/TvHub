@@ -820,67 +820,19 @@ html.tv .filter-scroll::-webkit-scrollbar {
 
 /* ---------- 焦点态：遥控器没有 hover，焦点就是唯一反馈 ---------- */
 
-/* Apple TV 的做法是白色光晕 + 轻微放大，比金色描边更干净；电视上要够厚才看得出来 */
-html.tv .shelf-card:focus .shelf-poster,
-html.tv .poster-card:focus .poster-frame {
-  transform: scale(1.06);
-  border-color: transparent;
-  box-shadow:
-    0 0 0 0.16rem rgba(255, 255, 255, 0.96),
-    0 0 1.4rem rgba(255, 255, 255, 0.24),
-    0 1.4rem 2.8rem rgba(0, 0, 0, 0.8);
-}
-
-html.tv .shelf-card:focus .shelf-name,
-html.tv .poster-card:focus .poster-title {
-  color: #fff;
-}
-
-html.tv .shelf-card:focus,
-html.tv .poster-card:focus,
-html.tv .shelf-more-card:focus {
-  outline: none;
-}
-
-html.tv .poster-card:focus .play-hint {
-  opacity: 1;
-  transform: translate(-50%, -50%);
-}
-
-html.tv a:focus,
-html.tv button:focus,
-html.tv input:focus,
-html.tv [tabindex]:focus {
-  outline: 0.13rem solid rgba(255, 255, 255, 0.92);
-  outline-offset: 0.12rem;
-}
-
-html.tv .nav a:focus,
-html.tv .header-search-form button:focus {
-  outline: none;
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
-}
-
-html.tv .ep-btn:focus,
-html.tv .filter-chip:focus,
-html.tv .sp-row:focus,
-html.tv .btn:focus,
-html.tv .source-row:focus {
-  outline: 0.13rem solid rgba(255, 255, 255, 0.92);
-  outline-offset: 0.1rem;
-  color: #fff;
-}
-
-html.tv .ep-btn:focus,
-html.tv .filter-chip:focus {
-  border-color: rgba(255, 255, 255, 0.6);
-  background: rgba(255, 255, 255, 0.16);
-}
-
-html.tv .player-overlay:focus {
-  outline: 0.15rem solid rgba(255, 255, 255, 0.92);
-  outline-offset: -0.35rem;
+/* Apple TV 的焦点语言：不铺底色、不画包边，靠放大和提亮。
+   过渡写在基础态上，焦点移动时元素有跟随的动感。 */
+html.tv .shelf-poster,
+html.tv .poster-frame,
+html.tv .featured-banner,
+html.tv .btn,
+html.tv .ep-btn,
+html.tv .filter-chip,
+html.tv .source-row,
+html.tv .sp-row,
+html.tv .browse-tab,
+html.tv .header-icon {
+  transition: transform 0.24s cubic-bezier(0.25, 0.7, 0.3, 1), color 0.15s ease, opacity 0.18s ease;
 }
 
 html.tv .player-overlay.is-hidden {
@@ -953,6 +905,12 @@ html.tv .site-footer {
   justify-content: center;
   background: #0b0f16;
   overflow: hidden;
+  animation: tvStageIn 0.22s ease;
+}
+
+@keyframes tvStageIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .tv-direct-poster {
@@ -1143,42 +1101,49 @@ html.tv .featured-progress {
   background: rgba(255, 255, 255, 0.9);
 }
 
-/* Apple TV 式选中：可点元素给底色 + 细白边，不做粗框大光晕 */
+/* ---------- Apple TV 式焦点：不铺底色、不加包边，放大 + 提亮 + 轻投影 ---------- */
+
 html.tv a:focus,
 html.tv button:focus,
 html.tv input:focus,
 html.tv [tabindex]:focus {
   outline: none;
-  background-color: rgba(255, 255, 255, 0.14);
-  border-radius: 0.55rem;
-  box-shadow: none;
 }
 
-html.tv .header-icon:focus,
-html.tv .browse-tab:focus,
+/* 海报类：整卡放大并投出阴影，像被拿起来一样 */
+html.tv .shelf-card:focus .shelf-poster,
+html.tv .poster-card:focus .poster-frame,
+html.tv .featured-card:focus .featured-banner {
+  transform: scale(1.07);
+  border-color: transparent;
+  box-shadow: 0 1.4rem 2.8rem rgba(0, 0, 0, 0.65);
+}
+
+html.tv .shelf-card:focus .shelf-name,
+html.tv .poster-card:focus .poster-title {
+  color: #fff;
+}
+
+html.tv .poster-card:focus .play-hint {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
+/* 小控件：轻微放大 + 文字提亮，给遥控器一个明显落点 */
+html.tv .header-icon:focus {
+  opacity: 1;
+  color: #fff;
+  transform: scale(1.15);
+}
+
 html.tv .btn:focus,
 html.tv .ep-btn:focus,
 html.tv .filter-chip:focus,
 html.tv .source-row:focus,
-html.tv .sp-row:focus {
-  background-color: rgba(255, 255, 255, 0.16);
-  outline: 0.055rem solid rgba(255, 255, 255, 0.72);
-  outline-offset: 0.05rem;
-}
-
-html.tv .featured-card:focus,
-html.tv .poster-card:focus,
-html.tv .shelf-card:focus {
-  background-color: rgba(255, 255, 255, 0.14);
-  border-radius: 0.6rem;
-}
-
-html.tv .featured-card:focus .featured-banner,
-html.tv .poster-card:focus .poster-frame,
-html.tv .shelf-card:focus .shelf-poster {
-  transform: scale(1.02);
-  border-color: rgba(255, 255, 255, 0.62);
-  box-shadow: 0 0 0 0.3rem rgba(255, 255, 255, 0.16), 0 0.35rem 1rem rgba(0, 0, 0, 0.55);
+html.tv .sp-row:focus,
+html.tv .browse-tab:focus {
+  color: #fff;
+  transform: scale(1.06);
 }
 
 html.tv .brand:focus,
@@ -1186,6 +1151,7 @@ html.tv .nav a:focus,
 html.tv #heroScrim:focus {
   background: none;
   outline: none;
+  transform: none;
 }
 
 html.tv .brand {
@@ -1210,9 +1176,15 @@ html.tv .sp-line.is-active {
   background: rgba(255, 255, 255, 0.1);
 }
 
+/* 播放遮罩面积太大，不适合放大，用内圈细线提示焦点 */
 html.tv .player-overlay:focus {
-  outline-width: 0.06rem;
-  outline-color: rgba(255, 255, 255, 0.7);
+  outline: 0.06rem solid rgba(255, 255, 255, 0.7);
+  outline-offset: -0.35rem;
+}
+
+/* 轮播条保留「当前在播」的明暗对比即可，不再描边 */
+html.tv .featured-card.is-active .featured-banner {
+  outline: none;
 }
 
 /* 首屏骨架：横图还没到时先给电视一块稳定的暗场 */

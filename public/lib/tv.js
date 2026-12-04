@@ -234,25 +234,56 @@ function focusEl(element) {
   if (!element.hasAttribute || !element.hasAttribute('data-tv-no-scroll')) ensureVisible(element)
 }
 
-// 只滚到刚好露出即可：上下保持当前行，横向片单只滚一列的距离。
+// 只滚到刚好露出即可：上下保持当前行，横向片单只滚一段的距离。
+// 用平滑滚动让页面跟着焦点滑过去，不再一格一格瞬移。
 function ensureVisible(element) {
   const safe = 88
   // 底部多留一截：海报下面的片名和年份也要留在屏幕上，别贴着电视边缘
   const bottomRoom = 64
-  let rect = element.getBoundingClientRect()
+  const rect = element.getBoundingClientRect()
   if (
     rect.top >= safe &&
     rect.bottom <= window.innerHeight - bottomRoom &&
     rect.left >= safe &&
     rect.right <= window.innerWidth - safe
   ) return
-  element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
-  // scrollIntoView 的 nearest 只保证「刚好露出」，这里再补回上下留白
-  rect = element.getBoundingClientRect()
-  if (rect.top < safe) window.scrollBy(0, rect.top - safe)
-  else if (rect.bottom > window.innerHeight - bottomRoom) window.scrollBy(0, rect.bottom - (window.innerHeight - bottomRoom))
+  const behavior = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth'
+
+  // 先滚内部滚动容器（横向片单、选集网格），容器内留白比整页小一点
+  let node = element.parentElement
+  while (node && node !== document.body) {
+    const style = getComputedStyle(node)
+    const box = node.getBoundingClientRect()
+    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+      const delta = rect.top < box.top + 12
+        ? rect.top - (box.top + 12)
+        : rect.bottom > box.bottom - 12 ? rect.bottom - (box.bottom - 12) : 0
+      if (delta) node.scrollBy({ top: delta, behavior })
+    }
+    if (/(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth) {
+      const delta = rect.left < box.left + 12
+        ? rect.left - (box.left + 12)
+        : rect.right > box.right - 12 ? rect.right - (box.right - 12) : 0
+      if (delta) node.scrollBy({ left: delta, behavior })
+    }
+    node = node.parentElement
+  }
+
+  // 再滚文档本身
+  const deltaY = rect.top < safe
+    ? rect.top - safe
+    : rect.bottom > window.innerHeight - bottomRoom ? rect.bottom - (window.innerHeight - bottomRoom) : 0
+  const deltaX = rect.left < safe
+    ? rect.left - safe
+    : rect.right > window.innerWidth - safe ? rect.right - (window.innerWidth - safe) : 0
+  if (deltaY || deltaX) window.scrollBy({ top: deltaY, left: deltaX, behavior })
 }
 
+// 上下键按「行」跳：一行就是一组 top 相近的可聚焦元素。
+// 一按就从当前行直接落到上一行/下一行，行内选横向最近的那个，
+// 页面滚动交给 ensureVisible 的平滑滚动，不再要连按好几次。
 function moveFocus(direction) {
   const active = document.activeElement
   if (!active || active === document.body) {
@@ -262,48 +293,62 @@ function moveFocus(direction) {
   const pool = candidates()
   if (!pool.length) return
   const from = active.getBoundingClientRect()
-  const startX = from.left + from.width / 2
-  const startY = from.top + from.height / 2
 
+  if (direction === 'up' || direction === 'down') {
+    const target = pickRowNeighbor(from, pool, direction)
+    if (target) focusEl(target)
+    return
+  }
+
+  // 左右先在同行内找；同行没有候选时（比如行尾）按距离全局兜底
+  const tolerance = Math.max(from.height * 0.6, 24)
+  const inRow = pool.filter(element => {
+    if (element === active) return false
+    return Math.abs(element.getBoundingClientRect().top - from.top) <= tolerance
+  })
+  const startX = from.left + from.width / 2
   let best = null
   let bestScore = Infinity
-  for (const element of pool) {
+  for (const element of (inRow.length ? inRow : pool)) {
     if (element === active) continue
     const rect = element.getBoundingClientRect()
-    const x = rect.left + rect.width / 2
-    const y = rect.top + rect.height / 2
-    const dx = x - startX
-    const dy = y - startY
-
-    let primary = 0
-    let secondary = 0
-    if (direction === 'left') {
-      if (dx > -4) continue
-      primary = -dx
-      secondary = Math.abs(dy)
-    } else if (direction === 'right') {
-      if (dx < 4) continue
-      primary = dx
-      secondary = Math.abs(dy)
-    } else if (direction === 'up') {
-      if (dy > -4) continue
-      primary = -dy
-      secondary = Math.abs(dx)
-    } else {
-      if (dy < 4) continue
-      primary = dy
-      secondary = Math.abs(dx)
-    }
-
-    // 斜向距离按比例惩罚，保证网格里横竖移动都落在同一条轴线上。
-    const score = primary + secondary * (secondary > primary ? 2.6 : 1.15)
-    if (score < bestScore) {
-      bestScore = score
+    const dx = rect.left + rect.width / 2 - startX
+    if (direction === 'left' ? dx > -4 : dx < 4) continue
+    if (Math.abs(dx) < bestScore) {
+      bestScore = Math.abs(dx)
       best = element
     }
   }
-
   if (best) focusEl(best)
+}
+
+function pickRowNeighbor(from, pool, direction) {
+  const tolerance = Math.max(from.height * 0.6, 24)
+  let rowTop = null
+  for (const element of pool) {
+    const rect = element.getBoundingClientRect()
+    if (direction === 'down') {
+      if (rect.top <= from.top + tolerance) continue
+      if (rowTop === null || rect.top < rowTop) rowTop = rect.top
+    } else {
+      if (rect.top >= from.top - tolerance) continue
+      if (rowTop === null || rect.top > rowTop) rowTop = rect.top
+    }
+  }
+  if (rowTop === null) return null
+  const startX = from.left + from.width / 2
+  let best = null
+  let bestDx = Infinity
+  for (const element of pool) {
+    const rect = element.getBoundingClientRect()
+    if (Math.abs(rect.top - rowTop) > tolerance) continue
+    const dx = Math.abs(rect.left + rect.width / 2 - startX)
+    if (dx < bestDx) {
+      bestDx = dx
+      best = element
+    }
+  }
+  return best
 }
 
 function scheduleFocus(delay, reset = true) {
