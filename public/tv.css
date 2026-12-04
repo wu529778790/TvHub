@@ -427,6 +427,13 @@ html.tv .board-grid {
   gap: 1.5rem var(--tv-row-gap);
 }
 
+/* 网页端骨架靠 aspect-ratio 撑高度，Chromium 83 不认这个属性：
+   这里给它和真实海报一样的高度，首屏和切 tab 时才有一屏稳定的占位 */
+html.tv .skeleton-poster {
+  height: 11.2rem;
+  border-radius: var(--tv-radius);
+}
+
 html.tv .poster-frame {
   border-color: transparent;
   border-radius: var(--tv-radius);

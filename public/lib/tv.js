@@ -315,10 +315,18 @@ function elementKey(element) {
 
 function focusEl(element, options = {}) {
   if (!element) return
+  const previous = document.activeElement
   try {
     element.focus({ preventScroll: true })
   } catch {
     element.focus()
+  }
+  // 首屏是一整屏海报：焦点一进这块区域就把画面送回顶部，展示完整大图。
+  // 横排贴在 hero 底部，只按「最小可见」滚动会停在半截画面——上半是大图下缘、下面露出内容行。
+  const hero = element.closest && element.closest('.home-hero')
+  if (hero && !(previous && previous.closest && previous.closest('.home-hero'))) {
+    window.scrollTo(0, 0)
+    return
   }
   // 首屏 Banner 这类占满视口的焦点不再做 ensureVisible，否则会被底部留白判断拉走页面
   if (!element.hasAttribute || !element.hasAttribute('data-tv-no-scroll')) ensureVisible(element, options)
@@ -379,6 +387,22 @@ function moveFocus(direction, options = {}) {
   if (!active || active === document.body) {
     focusFirst()
     return
+  }
+  // 大图遮罩和底部精选横排是互相覆盖的两层，几何算法会把对方当成重叠过滤掉，
+  // 这里显式串起来：横排按上回大图，大图按下进横排，方向键才不会在首屏卡死。
+  if (direction === 'up' && active.closest && active.closest('.home-featured-track')) {
+    const scrim = document.getElementById('heroScrim')
+    if (scrim) {
+      focusEl(scrim, options)
+      return
+    }
+  }
+  if (direction === 'down' && active.id === 'heroScrim') {
+    const first = document.querySelector('.home-featured-track .featured-card')
+    if (first) {
+      focusEl(first, options)
+      return
+    }
   }
   // 缓存命中的元素可能刚被移除（observer 还没跑），先剔掉脱离文档的
   const pool = candidates().filter(element => element.isConnected)
