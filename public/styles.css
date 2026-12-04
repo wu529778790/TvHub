@@ -1054,6 +1054,11 @@ body.is-home .site-header {
   margin-top: 14px;
 }
 
+/* 哨兵留一点高度，滚到底才能稳定触发下一页 */
+#homeGridFoot {
+  min-height: 44px;
+}
+
 @media (max-width: 900px) {
   .home-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

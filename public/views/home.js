@@ -1,9 +1,9 @@
 // 热榜：公开榜单的货架页（首页已改成片库分类网格）与榜单详情页。
 import { state } from '../lib/store.js'
 import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
-import { esc, escAttr, firstChar, timeAgo } from '../lib/text.js'
+import { esc, escAttr, firstChar, timeAgo, baseTitle } from '../lib/text.js'
 import { getJSON, imageUrl } from '../lib/api.js'
-import { CATEGORIES, fetchBrowseItems, browseCard, openBrowseCard } from './browse.js'
+import { CATEGORIES, fetchBrowsePage, browseCard, openBrowseCard } from './browse.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
 import { goSearch } from './search.js'
 
@@ -67,6 +67,7 @@ function renderHome() {
           ${CATEGORIES.map((category, index) => `<button type="button" class="browse-tab${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-category="${category.id}">${esc(category.title)}</button>`).join('')}
         </div>
         <div class="board-grid home-grid" id="homeGrid"></div>
+        <div class="board-foot" id="homeGridFoot"></div>
       </div>
     </section>
   `
@@ -123,11 +124,11 @@ function resumeCard(record, index) {
   `
 }
 
-// 分类 tab：点哪个分类，下面整片网格切换成该分类。
-// 取过的分类留在内存里，切回不重取；每个分类取第一页合并结果，最多铺 48 张，
-// 「全部」进 #/browse/<分类> 继续翻页。
+// 分类 tab：点哪个分类，下面整片网格切换成该分类；滚到底自动取下一页
+// （与片库同口径）。每个分类已取页数留在缓存里，切回来保留结果和位置。
 const HOME_GRID_LIMIT = 48
 let homeCategoryToken = 0
+let homeMoreObserver = null
 const homeCategoryCache = new Map()
 
 function bindHomeLibrary(myToken) {
@@ -151,11 +152,16 @@ function activeHomeCategory() {
   return document.querySelector('#homeTabs .browse-tab.is-active')?.dataset.category || ''
 }
 
+function itemKey(item) {
+  return baseTitle(item.name) + '|' + String(item.year || '')
+}
+
 function switchHomeCategory(categoryId, myToken) {
   const category = CATEGORIES.find(item => item.id === categoryId) || CATEGORIES[0]
   const tabs = document.getElementById('homeTabs')
   const grid = document.getElementById('homeGrid')
-  if (!tabs || !grid) return
+  const foot = document.getElementById('homeGridFoot')
+  if (!tabs || !grid || !foot) return
 
   tabs.querySelectorAll('[data-category]').forEach(tab => {
     const active = tab.dataset.category === category.id
@@ -163,25 +169,86 @@ function switchHomeCategory(categoryId, myToken) {
     tab.setAttribute('aria-selected', String(active))
   })
 
+  if (homeMoreObserver) {
+    homeMoreObserver.disconnect()
+    homeMoreObserver = null
+  }
   const token = ++homeCategoryToken
-  const render = items => {
-    if (token !== homeCategoryToken || myToken !== homeToken || !grid.isConnected) return
-    grid.innerHTML = items.length
-      ? items.slice(0, HOME_GRID_LIMIT).map(browseCard).join('')
-      : '<div class="empty board-empty"><p>暂时没有内容。</p></div>'
+
+  let entry = homeCategoryCache.get(category.id)
+  if (!entry) {
+    entry = { items: [], page: 0, hasMore: true, loading: false, seen: new Set() }
+    homeCategoryCache.set(category.id, entry)
   }
 
-  if (homeCategoryCache.has(category.id)) {
-    render(homeCategoryCache.get(category.id))
-    return
+  const fresh = () => {
+    if (token !== homeCategoryToken || myToken !== homeToken || !grid.isConnected) return false
+    return true
   }
-  grid.innerHTML = Array.from({ length: 12 }, (_, index) => `<span class="skeleton-poster" style="animation-delay:${index * 40}ms"></span>`).join('')
-  fetchBrowseItems(category.id)
-    .then(items => {
-      homeCategoryCache.set(category.id, items)
-      render(items)
-    })
-    .catch(() => render([]))
+  const renderGrid = () => {
+    grid.innerHTML = entry.items.length
+      ? entry.items.map((item, index) => browseCard(item, index)).join('')
+      : '<div class="empty board-empty"><p>暂时没有内容。</p></div>'
+  }
+  const renderFoot = () => {
+    if (entry.loading) foot.innerHTML = '<span class="board-loading"><span class="spinner"></span>加载更多…</span>'
+    else if (!entry.hasMore) foot.innerHTML = entry.items.length ? '<span class="board-done">已经到底了</span>' : ''
+    else foot.innerHTML = '<button type="button" class="btn btn-small" id="homeMore">加载更多</button>'
+    document.getElementById('homeMore')?.addEventListener('click', loadNext)
+  }
+
+  const loadNext = async () => {
+    if (entry.loading || !entry.hasMore || !fresh()) return
+    entry.loading = true
+    renderFoot()
+    try {
+      const data = await fetchBrowsePage(category.id, entry.page + 1)
+      if (!fresh()) {
+        entry.loading = false
+        return
+      }
+      entry.page += 1
+      entry.hasMore = !!data.hasMore
+      const pageItems = data.items.slice(0, HOME_GRID_LIMIT).filter(item => {
+        const key = itemKey(item)
+        if (entry.seen.has(key)) return false
+        entry.seen.add(key)
+        return true
+      })
+      const freshCards = () => pageItems.map((item, index) => browseCard(item, entry.items.length - pageItems.length + index)).join('')
+      entry.items = entry.items.concat(pageItems)
+      if (pageItems.length) grid.insertAdjacentHTML('beforeend', freshCards())
+      else renderGrid()
+      entry.loading = false
+      renderFoot()
+      // 内容变长后重新观察，短页留在视口里也能继续触发下一页
+      if (homeMoreObserver) {
+        homeMoreObserver.unobserve(foot)
+        homeMoreObserver.observe(foot)
+      }
+    } catch {
+      entry.loading = false
+      entry.hasMore = false
+      if (fresh()) renderFoot()
+    }
+  }
+
+  if (entry.items.length || entry.loading) {
+    renderGrid()
+    renderFoot()
+    if (entry.hasMore && !entry.loading) loadNext()
+  } else {
+    grid.innerHTML = Array.from({ length: 12 }, (_, index) => `<span class="skeleton-poster" style="animation-delay:${index * 40}ms"></span>`).join('')
+    foot.innerHTML = ''
+    loadNext()
+  }
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    homeMoreObserver = new IntersectionObserver(entries => {
+      if (entries.some(item => item.isIntersecting)) loadNext()
+    }, { rootMargin: '400px 0px' })
+    homeMoreObserver.observe(foot)
+  }
 }
 
 async function loadHomeFeatured(myToken) {

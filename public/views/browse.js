@@ -6,7 +6,7 @@ import { baseTitle, esc, escAttr, firstChar } from '../lib/text.js'
 import { enabledSources, getJSON, imageUrl, runPool } from '../lib/api.js'
 import { openTitle } from '../lib/nav.js'
 
-export { renderBrowse, CATEGORIES, fetchBrowseItems, browseCard, openBrowseCard }
+export { renderBrowse, CATEGORIES, fetchBrowsePage, browseCard, openBrowseCard }
 
 const CATEGORIES = [
   { id: 'movie', title: '电影' },
@@ -160,19 +160,21 @@ function renderBrowse(categoryId) {
   loadNext()
 }
 
-// 首页分类货架复用片库的取数与卡片：只取第一页并按片名+年份合并。
-async function fetchBrowseItems(category, options = {}) {
+// 首页分类 tab 翻页复用：单页取数 + 合并 + hasMore，口径与片库 loadNext 一致。
+async function fetchBrowsePage(category, page, options = {}) {
   const sources = enabledSources().slice(0, PAGE_SOURCES)
   const collected = []
+  let anyMore = false
   await runPool(sources, CONCURRENCY, async source => {
     try {
-      const data = await getJSON(browsePath(source, category, 1), { signal: options.signal })
+      const data = await getJSON(browsePath(source, category, page), { signal: options.signal })
+      if (data.hasMore) anyMore = true
       for (const item of data.items || []) {
         collected.push({ ...item, sourceId: source.id, sourceName: source.name })
       }
     } catch {}
   })
-  return mergeItems(collected, new Set())
+  return { items: mergeItems(collected, new Set()), hasMore: anyMore }
 }
 
 function openBrowseCard(card) {
