@@ -1196,6 +1196,26 @@ button.browse-tab {
   margin: 0;
 }
 
+.footer-github a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  text-decoration: none;
+  transition: color 0.18s ease;
+}
+
+.footer-github svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.footer-github a:hover,
+.footer-github a:focus-visible {
+  color: var(--text);
+}
+
 .noscript {
   padding: 40px 0;
   color: var(--bad);
@@ -2534,7 +2554,42 @@ body.drawer-open {
 }
 
 .page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 26px;
+}
+
+.gh-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.gh-link svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+
+.gh-link:hover,
+.gh-link:focus-visible {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html.tv .gh-link {
+  display: none;
 }
 
 .page-head h1 {

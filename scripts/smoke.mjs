@@ -301,6 +301,17 @@ try {
     }, null, { timeout: 5000 })
     await page.waitForFunction(() => document.querySelector('.header-icon')?.classList.contains('active'), null, { timeout: 5000 })
 
+    const github = await page.evaluate(() => {
+      const link = document.querySelector('.gh-link')
+      const footer = document.querySelector('.footer-github a')
+      return {
+        head: !!link && getComputedStyle(link).display !== 'none' && link.href.includes('github.com/wu529778790/TvHub'),
+        footer: !!footer && footer.href.includes('github.com/wu529778790/TvHub')
+      }
+    })
+    if (!github.head) errors.push('设置页没有 GitHub 入口')
+    if (!github.footer) errors.push('页脚没有 GitHub 链接')
+
     const skipInput = page.locator('#settingsSkipAuto')
     const skipSwitch = page.locator('.preference-panel label.switch')
     const originalSkipAuto = await skipInput.isChecked()
