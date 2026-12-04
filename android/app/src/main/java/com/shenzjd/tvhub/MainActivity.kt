@@ -16,6 +16,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -24,12 +25,14 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -41,10 +44,14 @@ class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private lateinit var bridge: ShellBridge
+    private lateinit var localWeb: LocalWeb
     private lateinit var errorPanel: LinearLayout
     private lateinit var errorDetail: TextView
+    private lateinit var splashView: LinearLayout
     private var updateChecked = false
     private var downloadId = -1L
+    private var currentUrl = ""
+    private var localFallbackTried = false
 
     // 电视上网络异常时 WebView 要等半分钟才回调错误，先自己盯一个超时，别让用户对着黑屏等
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -85,6 +92,8 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
         root.setBackgroundColor(BG)
 
+        localWeb = LocalWeb(this, BuildConfig.TVHUB_REMOTE)
+
         webView = WebView(this)
         webView.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -101,6 +110,12 @@ class MainActivity : Activity() {
             cacheMode = WebSettings.LOAD_DEFAULT
             useWideViewPort = true
             loadWithOverviewMode = true
+            // 电视上系统字号可能被放大，CSS 版式按 960×540 设计，别让 textZoom 把布局撑坏
+            textZoom = 100
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            javaScriptCanOpenWindowsAutomatically = false
             // 网页靠这个 UA 标记识别电视壳（无 ?tv=1 参数时也能进电视模式）
             userAgentString = "$userAgentString TvHubTV/1.0"
         }
@@ -117,6 +132,18 @@ class MainActivity : Activity() {
             }
         }
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                localWeb.intercept(request)
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                // 网页线路是 iframe，别把子框架导航丢给系统浏览器
+                if (!request.isForMainFrame) return false
+                val uri = request.url
+                val host = uri.host.orEmpty()
+                if (host == LOCAL_HOST || host == remoteHost()) return false
+                return openExternal(uri)
+            }
+
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 Log.i(TAG, "onPageStarted $url")
                 pageLoaded = false
@@ -127,6 +154,7 @@ class MainActivity : Activity() {
                 Log.i(TAG, "onPageFinished $url")
                 pageLoaded = true
                 mainHandler.removeCallbacks(loadWatchdog)
+                hideSplash()
                 // UA 之外的第二重保险：页面脚本早期就能读到电视标记
                 view.evaluateJavascript("window.__TVHUB_TV__=true", null)
             }
@@ -135,20 +163,31 @@ class MainActivity : Activity() {
                 if (!request.isForMainFrame) return
                 pageLoaded = true
                 mainHandler.removeCallbacks(loadWatchdog)
+                // 本地资源异常时先回退远端站点，避免一个缺文件就让电视完全打不开
+                if (BuildConfig.USE_LOCAL_WEB && !localFallbackTried && request.url.host == LOCAL_HOST) {
+                    localFallbackTried = true
+                    Log.w(TAG, "本地资源加载失败，回退远端站点")
+                    loadRemote()
+                    return
+                }
+                hideSplash()
                 // error.description 在 83 上就是 net::ERR_CONNECTION_TIMED_OUT 这类串，直接给用户看
                 showError(error.description?.toString().orEmpty())
             }
         }
 
         root.addView(webView)
+        splashView = buildSplash()
+        root.addView(splashView)
         errorPanel = buildErrorPanel()
         root.addView(errorPanel)
         setContentView(root)
 
         // loadUrl 之后 onPageStarted 可能迟迟不来（DNS 或 TCP 卡住），看门狗从这一刻就开始盯
         startWatchdog()
-        Log.i(TAG, "loadUrl ${BuildConfig.TVHUB_URL}")
-        webView.loadUrl(BuildConfig.TVHUB_URL)
+        val entry = startUrl()
+        Log.i(TAG, "loadUrl $entry")
+        load(entry)
 
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -192,6 +231,48 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun buildSplash(): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        box.setBackgroundColor(BG)
+        box.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+
+        val title = TextView(this)
+        title.text = "TvHub"
+        title.setTextColor(Color.parseColor("#f5f5f7"))
+        title.textSize = 36f
+        title.gravity = Gravity.CENTER
+        title.letterSpacing = 0.04f
+        box.addView(title)
+
+        val subtitle = TextView(this)
+        subtitle.text = "电视版"
+        subtitle.setTextColor(Color.parseColor("#8f9bb3"))
+        subtitle.textSize = 14f
+        subtitle.gravity = Gravity.CENTER
+        subtitle.setPadding(0, dp(8), 0, 0)
+        box.addView(subtitle)
+
+        val bar = ProgressBar(this)
+        bar.indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#f5c451"))
+        bar.layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { topMargin = dp(28) }
+        box.addView(bar)
+        return box
+    }
+
+    private fun hideSplash() {
+        if (!::splashView.isInitialized) return
+        val view = splashView
+        if (view.parent == null || view.alpha == 0f) return
+        view.animate().alpha(0f).setDuration(160).withEndAction {
+            (view.parent as? ViewGroup)?.removeView(view)
+        }.start()
+    }
+
     private fun buildErrorPanel(): LinearLayout {
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.VERTICAL
@@ -222,7 +303,7 @@ class MainActivity : Activity() {
         hint.textSize = 13f
         hint.gravity = android.view.Gravity.CENTER
         hint.setPadding(64, 26, 64, 0)
-        hint.text = "电视能正常上网也可能是这个域名被电视网络拦掉了，换一个能访问的入口才行"
+        hint.text = "页面已经打包在本地；如果这里打不开，多半是片源接口或当前网络被电视拦住了"
         panel.addView(hint)
 
         val retry = Button(this)
@@ -239,10 +320,40 @@ class MainActivity : Activity() {
     }
 
     private fun showError(detail: String = "") {
+        hideSplash()
         errorDetail.text = detail
         errorPanel.visibility = View.VISIBLE
         errorPanel.requestFocus()
     }
+
+    private fun startUrl(): String =
+        if (BuildConfig.USE_LOCAL_WEB) BuildConfig.TVHUB_URL else BuildConfig.TVHUB_REMOTE + "/?tv=1"
+
+    private fun remoteHost(): String = runCatching { Uri.parse(BuildConfig.TVHUB_REMOTE).host.orEmpty() }.getOrDefault("")
+
+    private fun load(url: String) {
+        currentUrl = url
+        pageLoaded = false
+        errorPanel.visibility = View.GONE
+        webView.loadUrl(url)
+    }
+
+    private fun loadRemote() {
+        errorPanel.visibility = View.GONE
+        load(BuildConfig.TVHUB_REMOTE + "/?tv=1")
+    }
+
+    private fun openExternal(uri: Uri): Boolean {
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (error: Exception) {
+            Toast.makeText(this, "没有可以打开这个链接的应用", Toast.LENGTH_SHORT).show()
+            true
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun startWatchdog() {
         Log.i(TAG, "watchdog armed")
@@ -255,17 +366,14 @@ class MainActivity : Activity() {
         pageLoaded = false
         webView.requestFocus()
         startWatchdog()
-        Log.i(TAG, "loadUrl ${BuildConfig.TVHUB_URL}")
-        webView.loadUrl(BuildConfig.TVHUB_URL)
+        val url = currentUrl.ifBlank { startUrl() }
+        Log.i(TAG, "reload $url")
+        load(url)
     }
 
-    /** 更新检查只认站点同源接口，换域名时跟着 BuildConfig.TVHUB_URL 走。 */
+    /** 更新检查走远端站点；本地资源只是一个壳，不暴露版本接口。 */
     private fun checkUpdate() {
-        val origin = runCatching {
-            val uri = java.net.URI(BuildConfig.TVHUB_URL)
-            if (uri.scheme == null || uri.host == null) null else "${uri.scheme}://${uri.host}" + (if (uri.port > 0) ":${uri.port}" else "")
-        }.getOrNull() ?: return
-        UpdateChecker.check(origin, BuildConfig.VERSION_NAME) { info ->
+        UpdateChecker.check(BuildConfig.TVHUB_REMOTE, BuildConfig.VERSION_NAME) { info ->
             if (isFinishing || isDestroyed) return@check
             if (info == null || !info.updateAvailable || info.apkUrl.isBlank()) return@check
             showUpdateDialog(info)
@@ -302,6 +410,7 @@ class MainActivity : Activity() {
     private companion object {
         val BG: Int = Color.parseColor("#0b0f16")
         const val TAG = "TvHubWeb"
+        const val LOCAL_HOST = "appassets.androidplatform.net"
         const val LOAD_TIMEOUT_MS = 15000L
         const val BACK_SCRIPT =
             "(function(){try{return !!(window.__tvhubBack&&window.__tvhubBack())}catch(e){return false}})()"

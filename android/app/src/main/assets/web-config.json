@@ -1,0 +1,1105 @@
+{
+  "version": 8,
+  "sources": [
+    {
+      "id": "bfzy",
+      "name": "暴风资源",
+      "url": "https://bfzyapi.com/api.php/provide/vod/",
+      "priority": 1,
+      "enabled": true,
+      "note": "m3u8 直连，速度稳定"
+    },
+    {
+      "id": "360zy",
+      "name": "360资源",
+      "url": "https://360zy.com/api.php/provide/vod/",
+      "priority": 2,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "ikun",
+      "name": "iKun资源",
+      "url": "https://ikunzyapi.com/api.php/provide/vod/",
+      "priority": 3,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "hhzy",
+      "name": "豪华资源",
+      "url": "https://hhzyapi.com/api.php/provide/vod",
+      "priority": 3,
+      "enabled": true,
+      "note": "MoonTV 默认源，m3u8 与网页线路"
+    },
+    {
+      "id": "bdzy",
+      "name": "百度云资源",
+      "url": "https://api.apibdzy.com/api.php/provide/vod/",
+      "priority": 4,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "mg",
+      "name": "MG资源",
+      "url": "https://caiji.mgzyapi.com/api.php/provide/vod/",
+      "priority": 5,
+      "enabled": true,
+      "note": "m3u8 直连，另有 mgtv 网页线路，含 4K 片源"
+    },
+    {
+      "id": "wujin",
+      "name": "无尽资源",
+      "url": "https://api.wujinapi.com/api.php/provide/vod/",
+      "priority": 5,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "ruyi",
+      "name": "如意资源",
+      "url": "https://cj.rycjapi.com/api.php/provide/vod/",
+      "priority": 6,
+      "enabled": true,
+      "note": "线路多，更新快"
+    },
+    {
+      "id": "lzcaiji",
+      "name": "量子资源",
+      "url": "https://cj.lzcaiji.com/api.php/provide/vod",
+      "priority": 6,
+      "enabled": true,
+      "note": "MoonTV 默认源，清单可达"
+    },
+    {
+      "id": "xigua",
+      "name": "西瓜资源",
+      "url": "https://caiji.xgzyapi.com/api.php/provide/vod/",
+      "priority": 6,
+      "enabled": true,
+      "note": "m3u8 直连，另有西瓜播放页，以 1080P 为主"
+    },
+    {
+      "id": "aidan",
+      "name": "爱蛋资源",
+      "url": "https://lovedan.net/api.php/provide/vod/",
+      "priority": 7,
+      "enabled": true,
+      "note": "线路多"
+    },
+    {
+      "id": "modu",
+      "name": "魔都资源",
+      "url": "https://www.mdzyapi.com/api.php/provide/vod/",
+      "priority": 8,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "jisu",
+      "name": "极速资源",
+      "url": "https://jszyapi.com/api.php/provide/vod/",
+      "priority": 9,
+      "enabled": true,
+      "note": "m3u8 与网页线路"
+    },
+    {
+      "id": "uku",
+      "name": "优酷资源",
+      "url": "https://api.ukuapi.com/api.php/provide/vod/",
+      "priority": 10,
+      "enabled": true,
+      "note": "网页线路为主"
+    },
+    {
+      "id": "ffzyapi",
+      "name": "非凡新域名",
+      "url": "https://api.ffzyapi.com/api.php/provide/vod",
+      "priority": 10,
+      "enabled": true,
+      "note": "MoonTV 默认源，HTTPS 新域名"
+    },
+    {
+      "id": "hongniu",
+      "name": "红牛资源",
+      "url": "https://www.hongniuzy2.com/api.php/provide/vod/",
+      "priority": 11,
+      "enabled": true,
+      "note": "网页线路为主"
+    },
+    {
+      "id": "guangsu",
+      "name": "光速资源",
+      "url": "https://api.guangsuapi.com/api.php/provide/vod/",
+      "priority": 12,
+      "enabled": true,
+      "note": "网页线路为主"
+    },
+    {
+      "id": "ffzy",
+      "name": "非凡资源",
+      "url": "http://ffzy5.tv/api.php/provide/vod/",
+      "priority": 13,
+      "enabled": true,
+      "note": "老牌采集站"
+    },
+    {
+      "id": "dytt",
+      "name": "电影天堂",
+      "url": "http://caiji.dyttzyapi.com/api.php/provide/vod/",
+      "priority": 14,
+      "enabled": true,
+      "note": "老片资源多"
+    },
+    {
+      "id": "jinying",
+      "name": "金鹰资源",
+      "url": "https://jinyingzy.com/api.php/provide/vod/",
+      "priority": 15,
+      "enabled": true,
+      "note": "m3u8 直连，新片跟进快"
+    },
+    {
+      "id": "iqiyi",
+      "name": "爱奇艺资源",
+      "url": "https://iqiyizyapi.com/api.php/provide/vod/",
+      "priority": 16,
+      "enabled": true,
+      "note": "片库偏少，带片头水印"
+    },
+    {
+      "id": "yzzy",
+      "name": "优质资源",
+      "url": "https://api.yzzy-api.com/inc/apijson.php",
+      "priority": 17,
+      "enabled": true,
+      "note": "十万级片库，m3u8 直连"
+    },
+    {
+      "id": "qilin",
+      "name": "麒麟影音",
+      "url": "https://www.qlys.cc/api.php/provide/vod/",
+      "priority": 18,
+      "enabled": true,
+      "note": "西瓜线路，m3u8 直连"
+    },
+    {
+      "id": "taopian",
+      "name": "淘片资源",
+      "url": "https://taopianapi.com/cjapi/mc/vod/json.html",
+      "priority": 19,
+      "enabled": true,
+      "note": "独立片库，m3u8 与网页线路"
+    },
+    {
+      "id": "xinlang",
+      "name": "新浪资源",
+      "url": "https://api.xinlangapi.com/xinlangapi.php/provide/vod/",
+      "priority": 20,
+      "enabled": true,
+      "note": "与红牛同库，xluuss 独立线路"
+    },
+    {
+      "id": "huya",
+      "name": "虎牙资源",
+      "url": "https://www.huyaapi.com/api.php/provide/vod/",
+      "priority": 21,
+      "enabled": true,
+      "note": "与红牛同库，huyall 独立线路"
+    },
+    {
+      "id": "jingyu",
+      "name": "鲸鱼资源",
+      "url": "https://jyzyapi.com/provide/vod",
+      "priority": 22,
+      "enabled": true,
+      "note": "与金鹰同库，kuktxu 线路，接口挂了可顶上"
+    },
+    {
+      "id": "yzzy2",
+      "name": "优质备用",
+      "url": "https://api.yyzy-tv.vip/inc/apijson.php",
+      "priority": 23,
+      "enabled": true,
+      "note": "与优质资源同库，备用接口"
+    },
+    {
+      "id": "lziapi",
+      "name": "量子（镜像）",
+      "url": "https://cj.lziapi.com/api.php/provide/vod",
+      "priority": 24,
+      "enabled": false,
+      "note": "MoonTV 默认源，与量子资源同内容，默认关闭"
+    },
+    {
+      "id": "ikunm3u8",
+      "name": "iKun m3u8 版",
+      "url": "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/",
+      "priority": 25,
+      "enabled": false,
+      "note": "MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭"
+    },
+    {
+      "id": "fuying4k",
+      "name": "4K路线",
+      "url": "https://kuyingju.cc/api/fuyingapi.php?fy=4k",
+      "priority": 26,
+      "enabled": false,
+      "note": "只返回平台播放页，需要服务端解析器，暂未接入"
+    },
+    {
+      "id": "maoyan",
+      "name": "猫眼资源",
+      "url": "https://api.maoyanapi.top/api.php/provide/vod/",
+      "priority": 27,
+      "enabled": false,
+      "note": "可搜索，播放域名在边缘超时"
+    },
+    {
+      "id": "subo",
+      "name": "速播资源",
+      "url": "https://subocaiji.com/api.php/provide/vod/",
+      "priority": 28,
+      "enabled": false,
+      "note": "可搜索，清单在边缘被拦（444）"
+    },
+    {
+      "id": "zuida",
+      "name": "最大资源",
+      "url": "https://api.zuidapi.com/api.php/provide/vod/",
+      "priority": 29,
+      "enabled": false,
+      "note": "接口忽略关键词，只能取最新"
+    },
+    {
+      "id": "wsyzy",
+      "name": "无水印资源",
+      "url": "https://api.wsyzy.net/api.php/provide/vod/",
+      "priority": 30,
+      "enabled": false,
+      "note": "接口不支持关键词搜索"
+    },
+    {
+      "id": "suoni",
+      "name": "索妮资源",
+      "url": "https://suoniapi.com/api.php/provide/vod/",
+      "priority": 31,
+      "enabled": false,
+      "note": "接口不支持关键词搜索"
+    },
+    {
+      "id": "niuniu",
+      "name": "牛牛资源",
+      "url": "https://api.niuniuzy.me/api.php/provide/vod/",
+      "priority": 32,
+      "enabled": false,
+      "note": "接口不支持关键词搜索"
+    },
+    {
+      "id": "maotai",
+      "name": "茅台资源",
+      "url": "https://caiji.maotaizy.cc/api.php/provide/vod/",
+      "priority": 33,
+      "enabled": false,
+      "note": "接口禁止关键词搜索"
+    },
+    {
+      "id": "dbzy",
+      "name": "豆瓣资源",
+      "url": "https://caiji.dbzy5.com/api.php/provide/vod/",
+      "priority": 34,
+      "enabled": false,
+      "note": "采集域名连接超时"
+    }
+  ],
+  "publicSources": [
+    {
+      "id": "bfzy",
+      "name": "暴风资源",
+      "host": "bfzyapi.com/api.php/provide/vod/",
+      "priority": 1,
+      "enabled": true,
+      "note": "m3u8 直连，速度稳定"
+    },
+    {
+      "id": "360zy",
+      "name": "360资源",
+      "host": "360zy.com/api.php/provide/vod/",
+      "priority": 2,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "ikun",
+      "name": "iKun资源",
+      "host": "ikunzyapi.com/api.php/provide/vod/",
+      "priority": 3,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "hhzy",
+      "name": "豪华资源",
+      "host": "hhzyapi.com/api.php/provide/vod",
+      "priority": 3,
+      "enabled": true,
+      "note": "MoonTV 默认源，m3u8 与网页线路"
+    },
+    {
+      "id": "bdzy",
+      "name": "百度云资源",
+      "host": "api.apibdzy.com/api.php/provide/vod/",
+      "priority": 4,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "mg",
+      "name": "MG资源",
+      "host": "caiji.mgzyapi.com/api.php/provide/vod/",
+      "priority": 5,
+      "enabled": true,
+      "note": "m3u8 直连，另有 mgtv 网页线路，含 4K 片源"
+    },
+    {
+      "id": "wujin",
+      "name": "无尽资源",
+      "host": "api.wujinapi.com/api.php/provide/vod/",
+      "priority": 5,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "ruyi",
+      "name": "如意资源",
+      "host": "cj.rycjapi.com/api.php/provide/vod/",
+      "priority": 6,
+      "enabled": true,
+      "note": "线路多，更新快"
+    },
+    {
+      "id": "lzcaiji",
+      "name": "量子资源",
+      "host": "cj.lzcaiji.com/api.php/provide/vod",
+      "priority": 6,
+      "enabled": true,
+      "note": "MoonTV 默认源，清单可达"
+    },
+    {
+      "id": "xigua",
+      "name": "西瓜资源",
+      "host": "caiji.xgzyapi.com/api.php/provide/vod/",
+      "priority": 6,
+      "enabled": true,
+      "note": "m3u8 直连，另有西瓜播放页，以 1080P 为主"
+    },
+    {
+      "id": "aidan",
+      "name": "爱蛋资源",
+      "host": "lovedan.net/api.php/provide/vod/",
+      "priority": 7,
+      "enabled": true,
+      "note": "线路多"
+    },
+    {
+      "id": "modu",
+      "name": "魔都资源",
+      "host": "www.mdzyapi.com/api.php/provide/vod/",
+      "priority": 8,
+      "enabled": true,
+      "note": "m3u8 直连"
+    },
+    {
+      "id": "jisu",
+      "name": "极速资源",
+      "host": "jszyapi.com/api.php/provide/vod/",
+      "priority": 9,
+      "enabled": true,
+      "note": "m3u8 与网页线路"
+    },
+    {
+      "id": "uku",
+      "name": "优酷资源",
+      "host": "api.ukuapi.com/api.php/provide/vod/",
+      "priority": 10,
+      "enabled": true,
+      "note": "网页线路为主"
+    },
+    {
+      "id": "ffzyapi",
+      "name": "非凡新域名",
+      "host": "api.ffzyapi.com/api.php/provide/vod",
+      "priority": 10,
+      "enabled": true,
+      "note": "MoonTV 默认源，HTTPS 新域名"
+    },
+    {
+      "id": "hongniu",
+      "name": "红牛资源",
+      "host": "www.hongniuzy2.com/api.php/provide/vod/",
+      "priority": 11,
+      "enabled": true,
+      "note": "网页线路为主"
+    },
+    {
+      "id": "guangsu",
+      "name": "光速资源",
+      "host": "api.guangsuapi.com/api.php/provide/vod/",
+      "priority": 12,
+      "enabled": true,
+      "note": "网页线路为主"
+    },
+    {
+      "id": "ffzy",
+      "name": "非凡资源",
+      "host": "ffzy5.tv/api.php/provide/vod/",
+      "priority": 13,
+      "enabled": true,
+      "note": "老牌采集站"
+    },
+    {
+      "id": "dytt",
+      "name": "电影天堂",
+      "host": "caiji.dyttzyapi.com/api.php/provide/vod/",
+      "priority": 14,
+      "enabled": true,
+      "note": "老片资源多"
+    },
+    {
+      "id": "jinying",
+      "name": "金鹰资源",
+      "host": "jinyingzy.com/api.php/provide/vod/",
+      "priority": 15,
+      "enabled": true,
+      "note": "m3u8 直连，新片跟进快"
+    },
+    {
+      "id": "iqiyi",
+      "name": "爱奇艺资源",
+      "host": "iqiyizyapi.com/api.php/provide/vod/",
+      "priority": 16,
+      "enabled": true,
+      "note": "片库偏少，带片头水印"
+    },
+    {
+      "id": "yzzy",
+      "name": "优质资源",
+      "host": "api.yzzy-api.com/inc/apijson.php",
+      "priority": 17,
+      "enabled": true,
+      "note": "十万级片库，m3u8 直连"
+    },
+    {
+      "id": "qilin",
+      "name": "麒麟影音",
+      "host": "www.qlys.cc/api.php/provide/vod/",
+      "priority": 18,
+      "enabled": true,
+      "note": "西瓜线路，m3u8 直连"
+    },
+    {
+      "id": "taopian",
+      "name": "淘片资源",
+      "host": "taopianapi.com/cjapi/mc/vod/json.html",
+      "priority": 19,
+      "enabled": true,
+      "note": "独立片库，m3u8 与网页线路"
+    },
+    {
+      "id": "xinlang",
+      "name": "新浪资源",
+      "host": "api.xinlangapi.com/xinlangapi.php/provide/vod/",
+      "priority": 20,
+      "enabled": true,
+      "note": "与红牛同库，xluuss 独立线路"
+    },
+    {
+      "id": "huya",
+      "name": "虎牙资源",
+      "host": "www.huyaapi.com/api.php/provide/vod/",
+      "priority": 21,
+      "enabled": true,
+      "note": "与红牛同库，huyall 独立线路"
+    },
+    {
+      "id": "jingyu",
+      "name": "鲸鱼资源",
+      "host": "jyzyapi.com/provide/vod",
+      "priority": 22,
+      "enabled": true,
+      "note": "与金鹰同库，kuktxu 线路，接口挂了可顶上"
+    },
+    {
+      "id": "yzzy2",
+      "name": "优质备用",
+      "host": "api.yyzy-tv.vip/inc/apijson.php",
+      "priority": 23,
+      "enabled": true,
+      "note": "与优质资源同库，备用接口"
+    },
+    {
+      "id": "lziapi",
+      "name": "量子（镜像）",
+      "host": "cj.lziapi.com/api.php/provide/vod",
+      "priority": 24,
+      "enabled": false,
+      "note": "MoonTV 默认源，与量子资源同内容，默认关闭"
+    },
+    {
+      "id": "ikunm3u8",
+      "name": "iKun m3u8 版",
+      "host": "ikunzyapi.com/api.php/provide/vod/from/ikm3u8/",
+      "priority": 25,
+      "enabled": false,
+      "note": "MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭"
+    },
+    {
+      "id": "fuying4k",
+      "name": "4K路线",
+      "host": "kuyingju.cc/api/fuyingapi.php",
+      "priority": 26,
+      "enabled": false,
+      "note": "只返回平台播放页，需要服务端解析器，暂未接入"
+    },
+    {
+      "id": "maoyan",
+      "name": "猫眼资源",
+      "host": "api.maoyanapi.top/api.php/provide/vod/",
+      "priority": 27,
+      "enabled": false,
+      "note": "可搜索，播放域名在边缘超时"
+    },
+    {
+      "id": "subo",
+      "name": "速播资源",
+      "host": "subocaiji.com/api.php/provide/vod/",
+      "priority": 28,
+      "enabled": false,
+      "note": "可搜索，清单在边缘被拦（444）"
+    },
+    {
+      "id": "zuida",
+      "name": "最大资源",
+      "host": "api.zuidapi.com/api.php/provide/vod/",
+      "priority": 29,
+      "enabled": false,
+      "note": "接口忽略关键词，只能取最新"
+    },
+    {
+      "id": "wsyzy",
+      "name": "无水印资源",
+      "host": "api.wsyzy.net/api.php/provide/vod/",
+      "priority": 30,
+      "enabled": false,
+      "note": "接口不支持关键词搜索"
+    },
+    {
+      "id": "suoni",
+      "name": "索妮资源",
+      "host": "suoniapi.com/api.php/provide/vod/",
+      "priority": 31,
+      "enabled": false,
+      "note": "接口不支持关键词搜索"
+    },
+    {
+      "id": "niuniu",
+      "name": "牛牛资源",
+      "host": "api.niuniuzy.me/api.php/provide/vod/",
+      "priority": 32,
+      "enabled": false,
+      "note": "接口不支持关键词搜索"
+    },
+    {
+      "id": "maotai",
+      "name": "茅台资源",
+      "host": "caiji.maotaizy.cc/api.php/provide/vod/",
+      "priority": 33,
+      "enabled": false,
+      "note": "接口禁止关键词搜索"
+    },
+    {
+      "id": "dbzy",
+      "name": "豆瓣资源",
+      "host": "caiji.dbzy5.com/api.php/provide/vod/",
+      "priority": 34,
+      "enabled": false,
+      "note": "采集域名连接超时"
+    }
+  ],
+  "config": {
+    "tvhub": 1,
+    "name": "TvHub 官方",
+    "version": 8,
+    "updatedAt": null,
+    "shell": {
+      "min": 0,
+      "latest": null,
+      "apk": null
+    },
+    "home": {
+      "boards": [
+        {
+          "id": "tvhot",
+          "title": "热播剧集",
+          "note": "这几天在追的"
+        },
+        {
+          "id": "top250",
+          "title": "豆瓣 Top 250",
+          "note": "值得反复看"
+        },
+        {
+          "id": "variety",
+          "title": "热门综艺",
+          "note": "下饭用"
+        },
+        {
+          "id": "animation",
+          "title": "动画番剧",
+          "note": "每周等更新"
+        }
+      ]
+    },
+    "sites": [
+      {
+        "key": "bfzy",
+        "name": "暴风资源",
+        "type": "cms",
+        "id": "bfzy",
+        "host": "bfzyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 1,
+        "note": "m3u8 直连，速度稳定"
+      },
+      {
+        "key": "360zy",
+        "name": "360资源",
+        "type": "cms",
+        "id": "360zy",
+        "host": "360zy.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 2,
+        "note": "m3u8 直连"
+      },
+      {
+        "key": "ikun",
+        "name": "iKun资源",
+        "type": "cms",
+        "id": "ikun",
+        "host": "ikunzyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 3,
+        "note": "m3u8 直连"
+      },
+      {
+        "key": "hhzy",
+        "name": "豪华资源",
+        "type": "cms",
+        "id": "hhzy",
+        "host": "hhzyapi.com/api.php/provide/vod",
+        "enabled": true,
+        "tv": true,
+        "weight": 3,
+        "note": "MoonTV 默认源，m3u8 与网页线路"
+      },
+      {
+        "key": "bdzy",
+        "name": "百度云资源",
+        "type": "cms",
+        "id": "bdzy",
+        "host": "api.apibdzy.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 4,
+        "note": "m3u8 直连"
+      },
+      {
+        "key": "mg",
+        "name": "MG资源",
+        "type": "cms",
+        "id": "mg",
+        "host": "caiji.mgzyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 5,
+        "note": "m3u8 直连，另有 mgtv 网页线路，含 4K 片源"
+      },
+      {
+        "key": "wujin",
+        "name": "无尽资源",
+        "type": "cms",
+        "id": "wujin",
+        "host": "api.wujinapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 5,
+        "note": "m3u8 直连"
+      },
+      {
+        "key": "ruyi",
+        "name": "如意资源",
+        "type": "cms",
+        "id": "ruyi",
+        "host": "cj.rycjapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 6,
+        "note": "线路多，更新快"
+      },
+      {
+        "key": "lzcaiji",
+        "name": "量子资源",
+        "type": "cms",
+        "id": "lzcaiji",
+        "host": "cj.lzcaiji.com/api.php/provide/vod",
+        "enabled": true,
+        "tv": true,
+        "weight": 6,
+        "note": "MoonTV 默认源，清单可达"
+      },
+      {
+        "key": "xigua",
+        "name": "西瓜资源",
+        "type": "cms",
+        "id": "xigua",
+        "host": "caiji.xgzyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 6,
+        "note": "m3u8 直连，另有西瓜播放页，以 1080P 为主"
+      },
+      {
+        "key": "aidan",
+        "name": "爱蛋资源",
+        "type": "cms",
+        "id": "aidan",
+        "host": "lovedan.net/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 7,
+        "note": "线路多"
+      },
+      {
+        "key": "modu",
+        "name": "魔都资源",
+        "type": "cms",
+        "id": "modu",
+        "host": "www.mdzyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 8,
+        "note": "m3u8 直连"
+      },
+      {
+        "key": "jisu",
+        "name": "极速资源",
+        "type": "cms",
+        "id": "jisu",
+        "host": "jszyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 9,
+        "note": "m3u8 与网页线路"
+      },
+      {
+        "key": "uku",
+        "name": "优酷资源",
+        "type": "cms",
+        "id": "uku",
+        "host": "api.ukuapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 10,
+        "note": "网页线路为主"
+      },
+      {
+        "key": "ffzyapi",
+        "name": "非凡新域名",
+        "type": "cms",
+        "id": "ffzyapi",
+        "host": "api.ffzyapi.com/api.php/provide/vod",
+        "enabled": true,
+        "tv": true,
+        "weight": 10,
+        "note": "MoonTV 默认源，HTTPS 新域名"
+      },
+      {
+        "key": "hongniu",
+        "name": "红牛资源",
+        "type": "cms",
+        "id": "hongniu",
+        "host": "www.hongniuzy2.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 11,
+        "note": "网页线路为主"
+      },
+      {
+        "key": "guangsu",
+        "name": "光速资源",
+        "type": "cms",
+        "id": "guangsu",
+        "host": "api.guangsuapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 12,
+        "note": "网页线路为主"
+      },
+      {
+        "key": "ffzy",
+        "name": "非凡资源",
+        "type": "cms",
+        "id": "ffzy",
+        "host": "ffzy5.tv/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 13,
+        "note": "老牌采集站"
+      },
+      {
+        "key": "dytt",
+        "name": "电影天堂",
+        "type": "cms",
+        "id": "dytt",
+        "host": "caiji.dyttzyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 14,
+        "note": "老片资源多"
+      },
+      {
+        "key": "jinying",
+        "name": "金鹰资源",
+        "type": "cms",
+        "id": "jinying",
+        "host": "jinyingzy.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 15,
+        "note": "m3u8 直连，新片跟进快"
+      },
+      {
+        "key": "iqiyi",
+        "name": "爱奇艺资源",
+        "type": "cms",
+        "id": "iqiyi",
+        "host": "iqiyizyapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 16,
+        "note": "片库偏少，带片头水印"
+      },
+      {
+        "key": "yzzy",
+        "name": "优质资源",
+        "type": "cms",
+        "id": "yzzy",
+        "host": "api.yzzy-api.com/inc/apijson.php",
+        "enabled": true,
+        "tv": true,
+        "weight": 17,
+        "note": "十万级片库，m3u8 直连"
+      },
+      {
+        "key": "qilin",
+        "name": "麒麟影音",
+        "type": "cms",
+        "id": "qilin",
+        "host": "www.qlys.cc/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 18,
+        "note": "西瓜线路，m3u8 直连"
+      },
+      {
+        "key": "taopian",
+        "name": "淘片资源",
+        "type": "cms",
+        "id": "taopian",
+        "host": "taopianapi.com/cjapi/mc/vod/json.html",
+        "enabled": true,
+        "tv": true,
+        "weight": 19,
+        "note": "独立片库，m3u8 与网页线路"
+      },
+      {
+        "key": "xinlang",
+        "name": "新浪资源",
+        "type": "cms",
+        "id": "xinlang",
+        "host": "api.xinlangapi.com/xinlangapi.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 20,
+        "note": "与红牛同库，xluuss 独立线路"
+      },
+      {
+        "key": "huya",
+        "name": "虎牙资源",
+        "type": "cms",
+        "id": "huya",
+        "host": "www.huyaapi.com/api.php/provide/vod/",
+        "enabled": true,
+        "tv": true,
+        "weight": 21,
+        "note": "与红牛同库，huyall 独立线路"
+      },
+      {
+        "key": "jingyu",
+        "name": "鲸鱼资源",
+        "type": "cms",
+        "id": "jingyu",
+        "host": "jyzyapi.com/provide/vod",
+        "enabled": true,
+        "tv": true,
+        "weight": 22,
+        "note": "与金鹰同库，kuktxu 线路，接口挂了可顶上"
+      },
+      {
+        "key": "yzzy2",
+        "name": "优质备用",
+        "type": "cms",
+        "id": "yzzy2",
+        "host": "api.yyzy-tv.vip/inc/apijson.php",
+        "enabled": true,
+        "tv": true,
+        "weight": 23,
+        "note": "与优质资源同库，备用接口"
+      },
+      {
+        "key": "lziapi",
+        "name": "量子（镜像）",
+        "type": "cms",
+        "id": "lziapi",
+        "host": "cj.lziapi.com/api.php/provide/vod",
+        "enabled": false,
+        "tv": false,
+        "weight": 24,
+        "note": "MoonTV 默认源，与量子资源同内容，默认关闭"
+      },
+      {
+        "key": "ikunm3u8",
+        "name": "iKun m3u8 版",
+        "type": "cms",
+        "id": "ikunm3u8",
+        "host": "ikunzyapi.com/api.php/provide/vod/from/ikm3u8/",
+        "enabled": false,
+        "tv": false,
+        "weight": 25,
+        "note": "MoonTV 默认源，与 iKun 同源的纯 m3u8 接口，默认关闭"
+      },
+      {
+        "key": "fuying4k",
+        "name": "4K路线",
+        "type": "cms",
+        "id": "fuying4k",
+        "host": "kuyingju.cc/api/fuyingapi.php",
+        "enabled": false,
+        "tv": false,
+        "weight": 26,
+        "note": "只返回平台播放页，需要服务端解析器，暂未接入"
+      },
+      {
+        "key": "maoyan",
+        "name": "猫眼资源",
+        "type": "cms",
+        "id": "maoyan",
+        "host": "api.maoyanapi.top/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 27,
+        "note": "可搜索，播放域名在边缘超时"
+      },
+      {
+        "key": "subo",
+        "name": "速播资源",
+        "type": "cms",
+        "id": "subo",
+        "host": "subocaiji.com/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 28,
+        "note": "可搜索，清单在边缘被拦（444）"
+      },
+      {
+        "key": "zuida",
+        "name": "最大资源",
+        "type": "cms",
+        "id": "zuida",
+        "host": "api.zuidapi.com/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 29,
+        "note": "接口忽略关键词，只能取最新"
+      },
+      {
+        "key": "wsyzy",
+        "name": "无水印资源",
+        "type": "cms",
+        "id": "wsyzy",
+        "host": "api.wsyzy.net/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 30,
+        "note": "接口不支持关键词搜索"
+      },
+      {
+        "key": "suoni",
+        "name": "索妮资源",
+        "type": "cms",
+        "id": "suoni",
+        "host": "suoniapi.com/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 31,
+        "note": "接口不支持关键词搜索"
+      },
+      {
+        "key": "niuniu",
+        "name": "牛牛资源",
+        "type": "cms",
+        "id": "niuniu",
+        "host": "api.niuniuzy.me/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 32,
+        "note": "接口不支持关键词搜索"
+      },
+      {
+        "key": "maotai",
+        "name": "茅台资源",
+        "type": "cms",
+        "id": "maotai",
+        "host": "caiji.maotaizy.cc/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 33,
+        "note": "接口禁止关键词搜索"
+      },
+      {
+        "key": "dbzy",
+        "name": "豆瓣资源",
+        "type": "cms",
+        "id": "dbzy",
+        "host": "caiji.dbzy5.com/api.php/provide/vod/",
+        "enabled": false,
+        "tv": false,
+        "weight": 34,
+        "note": "采集域名连接超时"
+      }
+    ],
+    "rules": {
+      "concurrency": 6,
+      "maxLines": 8,
+      "probeTimeoutMs": 8000,
+      "skipIntro": true
+    },
+    "lives": [],
+    "pars": []
+  }
+}

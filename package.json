@@ -34,6 +34,8 @@
     "smoke": "node scripts/smoke.mjs",
     "shots": "node scripts/screenshots.mjs",
     "icons": "node scripts/gen-icons.mjs",
+    "android:config": "node scripts/gen-android-config.mjs",
+    "android:config:check": "node scripts/gen-android-config.mjs --check",
     "check": "node --check src/index.js && node --check public/app.js"
   },
   "devDependencies": {

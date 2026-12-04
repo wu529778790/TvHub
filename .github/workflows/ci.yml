@@ -16,3 +16,5 @@ jobs:
         run: npm run check
       - name: 单元测试
         run: npm test
+      - name: Android 内置片源配置
+        run: npm run android:config:check

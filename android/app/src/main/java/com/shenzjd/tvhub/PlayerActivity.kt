@@ -7,8 +7,12 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
+import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -17,6 +21,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -30,10 +35,20 @@ import org.json.JSONObject
 class PlayerActivity : Activity() {
 
     private var playerView: PlayerView? = null
+    private var infoView: TextView? = null
     private var exo: ExoPlayer? = null
     private val ticker = Handler(Looper.getMainLooper())
     private var announcedReady = false
     private var closed = false
+    private var longPressSeek = false
+    private var seekKeyActive = false
+    private var longSeekDirection = 0
+    private val longSeek = Runnable {
+        if (!seekKeyActive || longSeekDirection == 0) return@Runnable
+        longPressSeek = true
+        seekBy(if (longSeekDirection < 0) -LONG_SEEK_MS else LONG_SEEK_MS)
+        longSeekDirection = 0
+    }
     private var mediaUrl = ""
     private var mediaTitle = ""
     private var mediaSession = ""
@@ -42,6 +57,7 @@ class PlayerActivity : Activity() {
         override fun run() {
             if (closed) return
             emit("time")
+            if (infoView?.isShown == true) updateInfo()
             ticker.postDelayed(this, TICK_MS)
         }
     }
@@ -72,7 +88,7 @@ class PlayerActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val view = PlayerView(this)
-        view.layoutParams = ViewGroup.LayoutParams(
+        view.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
@@ -85,7 +101,23 @@ class PlayerActivity : Activity() {
         view.setBackgroundColor(Color.BLACK)
         view.setShutterBackgroundColor(Color.BLACK)
         playerView = view
-        setContentView(view)
+
+        // 信息层只在按 MENU/INFO 时出现，用来在电视上快速确认分辨率、缓冲和播放状态。
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        root.addView(view)
+        val info = TextView(this)
+        info.setTextColor(Color.WHITE)
+        info.textSize = 14f
+        info.gravity = Gravity.TOP or Gravity.START
+        info.setPadding(dp(32), dp(24), dp(32), dp(16))
+        info.setBackgroundColor(Color.argb(170, 0, 0, 0))
+        info.isFocusable = false
+        info.isClickable = false
+        info.visibility = android.view.View.GONE
+        root.addView(info)
+        infoView = info
+        setContentView(root)
 
         val payload = readPayload(intent)
         if (payload == null || payload.optString("url").isBlank()) {
@@ -104,6 +136,9 @@ class PlayerActivity : Activity() {
         mediaSession = payload.optString("session")
         announcedReady = false
         closed = false
+        longPressSeek = false
+        seekKeyActive = false
+        infoView?.visibility = android.view.View.GONE
 
         releasePlayer()
 
@@ -123,11 +158,19 @@ class PlayerActivity : Activity() {
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
 
+        // 电视盒子换缓冲时容易顿一下：起播缓冲 2.5s，回缓冲 5s，最多吃 60s，别一卡就重新拉流
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 60_000, 2_500, 5_000)
+            .build()
+
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setLoadControl(loadControl)
             .setSeekBackIncrementMs(SEEK_MS)
             .setSeekForwardIncrementMs(SEEK_MS)
             .build()
+        player.setWakeMode(C.WAKE_MODE_NETWORK)
+        player.setHandleAudioBecomingNoisy(true)
         player.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -168,6 +211,117 @@ class PlayerActivity : Activity() {
         close(true)
     }
 
+    /**
+     * 电视遥控器：
+     * - 控制条隐藏时，左右短按 ±10 秒、长按 ±60 秒；OK 播放/暂停；上下唤出控制条
+     * - 控制条显示时，方向键交给 PlayerView 在按钮间移动焦点
+     * - MENU/INFO 切换信息层（标题、分辨率、缓冲、状态）
+     *
+     * 必须在 dispatchKeyEvent 里拦：PlayerView 自己会把第一个方向键吃掉用于唤出控制条。
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
+        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO) {
+            if (event.action == KeyEvent.ACTION_DOWN) toggleInfo()
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && event.action == KeyEvent.ACTION_DOWN) {
+            togglePlayback()
+            return true
+        }
+
+        val controllerVisible = playerView?.isControllerFullyVisible == true
+        if (controllerVisible) return super.dispatchKeyEvent(event)
+
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (event.repeatCount == 0) {
+                        seekKeyActive = true
+                        longPressSeek = false
+                        longSeekDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                        ticker.postDelayed(longSeek, LONG_PRESS_MS)
+                    }
+                    return true
+                }
+                if (event.action == KeyEvent.ACTION_UP) {
+                    ticker.removeCallbacks(longSeek)
+                    if (seekKeyActive && !longPressSeek) {
+                        seekBy(if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -SEEK_MS else SEEK_MS)
+                    }
+                    seekKeyActive = false
+                    longPressSeek = false
+                    longSeekDirection = 0
+                    return true
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (event.action == KeyEvent.ACTION_DOWN) togglePlayback()
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (event.action == KeyEvent.ACTION_DOWN) playerView?.showController()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun togglePlayback() {
+        val player = exo ?: return
+        if (player.isPlaying) {
+            player.pause()
+        } else {
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+            player.play()
+        }
+    }
+
+    private fun seekBy(deltaMs: Long) {
+        val player = exo ?: return
+        val duration = player.duration
+        val target = player.currentPosition + deltaMs
+        player.seekTo(
+            if (duration == C.TIME_UNSET || duration <= 0) target.coerceAtLeast(0)
+            else target.coerceIn(0, duration)
+        )
+    }
+
+    private fun toggleInfo() {
+        val info = infoView ?: return
+        if (info.isShown) {
+            info.visibility = android.view.View.GONE
+        } else {
+            updateInfo()
+            info.visibility = android.view.View.VISIBLE
+        }
+    }
+
+    private fun updateInfo() {
+        val info = infoView ?: return
+        val player = exo ?: return
+        val format = player.videoFormat
+        val width = format?.width ?: 0
+        val height = format?.height ?: 0
+        val duration = player.duration
+        val state = when (player.playbackState) {
+            Player.STATE_BUFFERING -> "缓冲中"
+            Player.STATE_READY -> if (player.playWhenReady) "播放中" else "已暂停"
+            Player.STATE_ENDED -> "已结束"
+            else -> "准备中"
+        }
+        info.text = buildString {
+            append(mediaTitle.ifBlank { "TvHub" })
+            if (width > 0 && height > 0) append("  ").append(width).append('×').append(height)
+            append("  ").append(player.currentPosition / 1000).append("s")
+            if (duration != C.TIME_UNSET && duration > 0) append(" / ").append(duration / 1000).append("s")
+            append("  缓冲 ").append(player.bufferedPercentage).append('%')
+            append("  ").append(state)
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun close(notifyClosed: Boolean) {
         if (closed) return
         closed = true
@@ -184,6 +338,10 @@ class PlayerActivity : Activity() {
 
     private fun releasePlayer() {
         ticker.removeCallbacks(tick)
+        ticker.removeCallbacks(longSeek)
+        seekKeyActive = false
+        longPressSeek = false
+        longSeekDirection = 0
         exo?.let { player ->
             player.removeListener(listener)
             player.release()
@@ -221,6 +379,8 @@ class PlayerActivity : Activity() {
     companion object {
         private const val EXTRA_PAYLOAD = "payload"
         private const val SEEK_MS = 10_000L
+        private const val LONG_SEEK_MS = 60_000L
+        private const val LONG_PRESS_MS = 550L
         private const val TICK_MS = 1000L
 
         @Volatile

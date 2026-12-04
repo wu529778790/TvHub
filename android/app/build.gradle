@@ -3,8 +3,12 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-// 壳打开的站点；换域名时用 -PtvhubUrl=https://xxx/?tv=1 覆盖，不必改代码。
-def tvhubUrl = (project.findProperty('tvhubUrl') ?: 'https://tvhub.shenzjd.workers.dev/?tv=1').toString()
+// 前端静态资源随 APK 打包，壳从 appassets 本地域加载；远端地址只保留给数据接口过渡代理。
+// 换 Worker 域名时用 -PtvhubUrl=https://xxx 覆盖，不必改代码。
+def remoteUrl = (project.findProperty('tvhubUrl') ?: 'https://tvhub.shenzjd.workers.dev').toString()
+def remoteUri = new java.net.URI(remoteUrl)
+def remoteOrigin = "${remoteUri.scheme}://${remoteUri.host}" + (remoteUri.port > 0 ? ":${remoteUri.port}" : '')
+def useLocalWeb = (project.findProperty('tvhubLocal') ?: 'true').toString().toBoolean()
 // CI 按 tag 传：-PversionName=1.2.0 -PversionCode=10200；本地不传就用默认值
 def appVersionName = (project.findProperty('versionName') ?: '1.0.0').toString()
 def appVersionCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
@@ -29,10 +33,20 @@ android {
         // CI 用 tag 覆盖：-PversionName=1.2.0 -PversionCode=10200
         versionCode appVersionCode
         versionName appVersionName
-        buildConfigField 'String', 'TVHUB_URL', "\"${tvhubUrl}\""
+        // 本地入口固定 appassets；远端 Origin 用于尚未本地化的数据接口和更新检查。
+        buildConfigField 'String', 'TVHUB_URL', '"https://appassets.androidplatform.net/index.html"'
+        buildConfigField 'String', 'TVHUB_REMOTE', "\"${remoteOrigin}\""
+        buildConfigField 'boolean', 'USE_LOCAL_WEB', useLocalWeb.toString()
         // 电视盒子基本都是 ARM；x86 只为模拟器调试，不打进正式包
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+    }
+
+    sourceSets {
+        main {
+            // public/ 是唯一前端源，构建时直接打进 assets，不在仓库里复制第二份。
+            assets.srcDir rootProject.file('../public')
         }
     }
 
@@ -81,4 +95,7 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
     implementation 'androidx.media3:media3-ui:1.4.1'
+    // 本地前端：appassets 域 + AssetManager；数据接口用 OkHttp 直接访问上游/过渡 Worker
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }

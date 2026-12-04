@@ -110,9 +110,11 @@ npm run shots   # 重新生成 README 截图
 
 Android 电视壳（WebView + ExoPlayer）只通过 GitHub Release 分发，不上架应用商店：
 
+- 前端资源随 APK 打包，从 `appassets` 本地域加载；`/api/sources`、`/api/config` 由内置配置直接响应，其余数据接口过渡期仍由 Worker 代理，后续逐个改成壳内实现。
 - 网页负责搜索、详情、选集、换源与进度，壳只负责整屏跑网页，并在网页调用 `TvHubNative.play()` 时用原生 ExoPlayer 播 m3u8 / mp4，视频交给盒子硬解。
+- 原生播放器按电视网络调缓冲；遥控器控制条隐藏时左右 ±10 秒、长按 ±60 秒、OK 播放/暂停、上下唤出控制条、MENU/INFO 查看分辨率与缓冲。
 - 启动时问一次 `/api/tv/latest`，有新版本弹窗展示更新说明并直接调起安装器。
-- 构建：`cd android && ./gradlew assembleDebug`，产物在 `android/app/build/outputs/apk/debug/app-debug.apk`；发版就是 `git tag v1.2.0 && git push origin v1.2.0`，工作流自动签名并挂到同名 Release。
+- 构建：`cd android && ./gradlew assembleDebug`；改了 `src/sources.js` 后先跑 `npm run android:config` 重新生成内置配置。产物在 `android/app/build/outputs/apk/debug/app-debug.apk`；发版就是 `git tag v1.2.0 && git push origin v1.2.0`，工作流自动签名并挂到同名 Release。
 
 ## TVBox 订阅
 

@@ -277,7 +277,11 @@ function switchHomeCategory(categoryId, myToken) {
     } catch {
       entry.loading = false
       entry.hasMore = false
-      if (fresh()) renderFoot()
+      if (fresh()) {
+        // 首屏骨架不是真实内容；网络失败时换回空态，别让电视一直停在假海报上
+        if (!entry.items.length) renderGrid()
+        renderFoot()
+      }
     }
   }
 
