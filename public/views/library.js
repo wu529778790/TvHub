@@ -1,4 +1,4 @@
-// 我的片匣：继续观看与收藏片单。
+// 我的片匣：观看记录与收藏片单，两块都用和首页一致的海报网格。
 import { state, persistWatch, persistFavorites } from '../lib/store.js'
 import { app, setTitle } from '../lib/ui.js'
 import { esc, escAttr, firstChar, timeAgo } from '../lib/text.js'
@@ -19,103 +19,103 @@ function renderLibrary() {
         <a class="lib-settings-link" href="#/sources">片源管理和播放偏好 <span aria-hidden="true">→</span></a>
       </div>
 
-      <div class="lib-block">
-        <h2>继续观看</h2>
-        ${watch.length ? `<div class="lib-list">${watch.map((record, index) => watchRow(record, index)).join('')}</div>` : `
-          <div class="empty">
-            <p>还没有观看记录。</p>
-          </div>
-        `}
-      </div>
+      <section class="lib-block">
+        <div class="lib-block-head">
+          <h2>观看记录</h2>
+          ${watch.length ? `<span class="lib-count">${watch.length} 部</span>` : ''}
+        </div>
+        ${watch.length
+          ? `<div class="board-grid home-grid lib-grid" id="watchGrid">${watch.map(watchCard).join('')}</div>`
+          : '<div class="empty"><p>还没有观看记录。</p></div>'}
+      </section>
 
-      <div class="lib-block">
-        <h2>收藏片单</h2>
-        ${favorites.length ? `<div class="poster-grid" id="favoriteGrid">${favorites.map((record, index) => favoriteCard(record, index)).join('')}</div>` : `
-          <div class="empty">
-            <p>还没有收藏。</p>
-          </div>
-        `}
-      </div>
+      <section class="lib-block">
+        <div class="lib-block-head">
+          <h2>收藏</h2>
+          ${favorites.length ? `<span class="lib-count">${favorites.length} 部</span>` : ''}
+        </div>
+        ${favorites.length
+          ? `<div class="board-grid home-grid lib-grid" id="favoriteGrid">${favorites.map(favoriteCard).join('')}</div>`
+          : '<div class="empty"><p>还没有收藏。</p></div>'}
+      </section>
     </section>
   `
 
-  app.querySelectorAll('.lib-row').forEach(row => {
-    row.addEventListener('click', event => {
-      if (event.target.closest('[data-remove-watch]')) return
-      const record = state.watch[Number(row.dataset.index)]
-      if (record) openTitle(record.title, record.year, resumeMeta(record))
-    })
-  })
-
-  app.querySelectorAll('[data-remove-watch]').forEach(button => {
-    button.addEventListener('click', event => {
-      event.stopPropagation()
-      state.watch.splice(Number(button.dataset.removeWatch), 1)
+  const watchGrid = document.getElementById('watchGrid')
+  watchGrid?.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-watch]')
+    if (remove) {
+      state.watch.splice(Number(remove.dataset.removeWatch), 1)
       persistWatch()
       renderLibrary()
-    })
+      return
+    }
+    const card = event.target.closest('[data-watch-index]')
+    if (!card) return
+    const record = state.watch[Number(card.dataset.watchIndex)]
+    if (record) openTitle(record.title, record.year, resumeMeta(record))
   })
 
   const favoriteGrid = document.getElementById('favoriteGrid')
-  if (favoriteGrid) {
-    favoriteGrid.addEventListener('click', event => {
-      const remove = event.target.closest('[data-remove-fav]')
-      if (remove) {
-        state.favorites.splice(Number(remove.dataset.removeFav), 1)
-        persistFavorites()
-        renderLibrary()
-        return
-      }
-      const card = event.target.closest('[data-title]')
-      if (card) {
-        const record = state.favorites[Number(card.dataset.index)]
-        if (!record) return
-        openTitle(record.title, record.year, {
-          title: record.title,
-          year: record.year,
-          poster: record.poster,
-          sourceId: record.sourceId,
-          type: record.type,
-          remarks: record.remarks
-        })
-      }
+  favoriteGrid?.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-fav]')
+    if (remove) {
+      state.favorites.splice(Number(remove.dataset.removeFav), 1)
+      persistFavorites()
+      renderLibrary()
+      return
+    }
+    const card = event.target.closest('[data-fav-index]')
+    if (!card) return
+    const record = state.favorites[Number(card.dataset.favIndex)]
+    if (!record) return
+    openTitle(record.title, record.year, {
+      title: record.title,
+      year: record.year,
+      poster: record.poster,
+      sourceId: record.sourceId,
+      type: record.type,
+      remarks: record.remarks
     })
-  }
+  })
 }
 
-function watchRow(record, index) {
+function watchCard(record, index) {
   const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
+  const ep = record.episodeName || (record.episodeIndex > 0 ? `第 ${record.episodeIndex + 1} 集` : '')
+  const meta = [percent ? `看到 ${percent}%` : '未开始', timeAgo(record.updatedAt)].filter(Boolean).join(' · ')
+  const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
   return `
-    <div class="lib-row" data-index="${index}" role="button" tabindex="0">
-      <div class="lib-thumb">
-        ${record.poster ? `<img src="${escAttr(imageUrl(record.poster, record.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-        <span>${esc(firstChar(record.title))}</span>
-      </div>
-      <div class="lib-main">
-        <h3>${esc(record.title)}</h3>
-        <p>${esc(record.episodeName || '正片')} · ${percent ? percent + '%' : '未开始'} · ${timeAgo(record.updatedAt)}</p>
-      </div>
-      <div class="lib-actions">
-        <button type="button" class="icon-btn" data-remove-watch="${index}" aria-label="移除记录">×</button>
-      </div>
+    <div class="lib-card" data-index="${index}">
+      <button type="button" class="shelf-card" data-watch-index="${index}" aria-label="继续观看《${escAttr(record.title)}》${escAttr(ep)}">
+        <span class="shelf-poster">
+          <span class="shelf-fallback">${esc(firstChar(record.title))}</span>
+          ${image ? `<img src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+          ${ep ? `<span class="shelf-tag">${esc(ep)}</span>` : ''}
+          <span class="resume-progress"><span style="width:${percent}%"></span></span>
+        </span>
+        <span class="shelf-name">${esc(record.title)}</span>
+        <span class="shelf-meta">${esc(meta)}</span>
+      </button>
+      <button type="button" class="lib-remove" data-remove-watch="${index}" aria-label="移除观看记录">×</button>
     </div>
   `
 }
 
 function favoriteCard(record, index) {
   const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
+  const meta = record.year || '年份未知'
   return `
-    <article class="poster-card" data-index="${index}" data-title="${escAttr(record.title)}" data-year="${escAttr(record.year || '')}" tabindex="0" role="link" aria-label="打开 ${escAttr(record.title)}">
-      <div class="poster-frame">
-        <span class="poster-fallback">${esc(firstChar(record.title))}</span>
-        ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-        <div class="poster-shade"></div>
-        <button type="button" class="fav-btn is-on" data-remove-fav="${index}" aria-label="取消收藏">★</button>
-      </div>
-      <div class="poster-info">
-        <h3 class="poster-title">${esc(record.title)}</h3>
-        <p class="poster-sub">${esc(record.year || '年份未知')}</p>
-      </div>
-    </article>
+    <div class="lib-card" data-index="${index}">
+      <button type="button" class="shelf-card" data-fav-index="${index}" aria-label="打开《${escAttr(record.title)}》">
+        <span class="shelf-poster">
+          <span class="shelf-fallback">${esc(firstChar(record.title))}</span>
+          ${image ? `<img src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        </span>
+        <span class="shelf-name">${esc(record.title)}</span>
+        <span class="shelf-meta">${esc(meta)}</span>
+      </button>
+      <button type="button" class="lib-remove" data-remove-fav="${index}" aria-label="取消收藏">×</button>
+    </div>
   `
 }

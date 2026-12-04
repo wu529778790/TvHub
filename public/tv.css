@@ -233,15 +233,6 @@ html.tv .shelf-more svg {
   height: 0.6rem;
 }
 
-/* 一屏正好 6 张：宽度按容器算，换分辨率不会变成 4 张或 8 张 */
-/* 负 margin 抵掉左右内边距，让海报左缘和标题对齐，同时给焦点光晕留出溢出的空间 */
-html.tv .shelf-track {
-  grid-auto-columns: calc((100% - 5 * var(--tv-row-gap)) / 6);
-  gap: var(--tv-row-gap);
-  margin: 0 -0.4rem;
-  padding: 0.15rem 0.4rem 0.9rem;
-}
-
 html.tv .shelf-card {
   gap: 0.4rem;
 }
@@ -707,8 +698,11 @@ html.tv .lib-block {
   margin-top: 1.2rem;
 }
 
-html.tv .lib-block h2 {
+html.tv .lib-block-head {
   margin-bottom: 0.6rem;
+}
+
+html.tv .lib-block h2 {
   font-size: 1.0625rem;
 }
 
@@ -778,7 +772,6 @@ html.tv .btn-ghost {
 }
 
 /* 电视上不显示滚动条，但保留滚动能力 */
-html.tv .shelf-track::-webkit-scrollbar,
 html.tv .ep-grid::-webkit-scrollbar,
 html.tv .source-panel::-webkit-scrollbar,
 html.tv .filter-scroll::-webkit-scrollbar {

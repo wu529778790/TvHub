@@ -575,20 +575,6 @@ html:not(.tv) .nav {
   font-size: 10px;
 }
 
-.shelf-track {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 132px;
-  gap: 12px;
-  overflow-x: auto;
-  padding: 2px 2px 8px;
-  scroll-snap-type: x proximity;
-}
-
-.shelf-track::-webkit-scrollbar {
-  height: 6px;
-}
-
 .shelf-card {
   display: grid;
   gap: 6px;
@@ -2590,105 +2576,73 @@ body.drawer-open {
   margin-top: 34px;
 }
 
-.lib-block h2 {
-  margin: 0 0 16px;
+.lib-block-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.lib-block-head h2 {
+  margin: 0;
   font-family: var(--serif);
   font-size: 24px;
 }
 
-.lib-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.lib-count {
+  color: var(--dim);
+  font-size: 12px;
 }
 
-.lib-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.02);
-  cursor: pointer;
-  transition: 0.18s ease;
+/* 网格本身复用首页的 board-grid / home-grid，只把上边距收掉，标题下面紧接卡片 */
+.lib-grid {
+  margin-top: 0;
 }
 
-.lib-row:hover {
-  border-color: rgba(244, 193, 93, 0.3);
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.lib-thumb {
+.lib-card {
   position: relative;
-  width: 46px;
-  height: 66px;
-  flex-shrink: 0;
-  overflow: hidden;
-  border-radius: 6px;
-  background: linear-gradient(160deg, #262b3a, #12141c);
+  display: grid;
 }
 
-.lib-thumb img {
+.lib-card .shelf-card {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
-.lib-thumb span {
+/* 移除按钮叠在海报右上角，鼠标悬停或键盘聚焦时才出现 */
+.lib-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
   display: grid;
   place-items: center;
-  height: 100%;
-  font-family: var(--serif);
-  font-size: 20px;
-  color: rgba(255, 255, 255, 0.2);
-}
-
-.lib-main {
-  min-width: 0;
-  flex: 1;
-}
-
-.lib-main h3 {
-  margin: 0;
-  overflow: hidden;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(8, 9, 12, 0.72);
+  color: #fff;
   font-size: 14px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.16s ease, background 0.16s ease;
 }
 
-.lib-main p {
-  margin: 3px 0 0;
-  overflow: hidden;
-  color: var(--dim);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.lib-card:hover .lib-remove,
+.lib-card:focus-within .lib-remove {
+  opacity: 1;
 }
 
-.lib-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.lib-remove:hover {
+  background: rgba(255, 94, 94, 0.85);
 }
 
-.icon-btn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dim);
-  font-size: 14px;
-  transition: 0.16s ease;
-}
-
-.icon-btn:hover {
-  color: var(--bad);
-  border-color: rgba(255, 123, 123, 0.35);
+/* 触屏没有 hover，移除按钮常显 */
+@media (hover: none) {
+  .lib-remove {
+    opacity: 1;
+  }
 }
 
 /* ---------- sources ---------- */
@@ -3608,11 +3562,6 @@ body.drawer-open {
     font-size: 18px;
   }
 
-  .shelf-track {
-    grid-auto-columns: 108px;
-    gap: 10px;
-  }
-
   .shelf-head h3 {
     font-size: 15px;
   }
@@ -3811,16 +3760,6 @@ body.drawer-open {
   .source-actions {
     width: 100%;
     justify-content: flex-end;
-  }
-
-  .lib-row {
-    gap: 10px;
-    padding: 10px;
-  }
-
-  .lib-thumb {
-    width: 40px;
-    height: 58px;
   }
 
   .fav-btn {

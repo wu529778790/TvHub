@@ -62,26 +62,46 @@ function renderHome() {
   bindHomeLibrary(myToken)
 }
 
-// 继续观看：本地观看记录铺一排竖版海报卡（样式与分类卡一致），
-// 海报底边叠进度条、右下角集数角标，单击从上次集数和秒数续播。
+// 观看记录：本地记录铺成和下面分类网格同一套列数的海报网格，只占一行，
+// 多出来的记录去「我的片匣」看；海报底边叠进度条、角上叠集数，单击从上次位置续播。
 // 数据都在本机，同步渲染，不依赖任何接口。
+let homeResumeFit = null
+
 function renderResumeShelf() {
   const box = document.getElementById('homeResume')
   if (!box || !box.isConnected) return
+  if (homeResumeFit) {
+    window.removeEventListener('resize', homeResumeFit)
+    homeResumeFit = null
+  }
   const watch = (state.watch || []).filter(record => record && record.title).slice(0, 12)
   if (!watch.length) return
   box.hidden = false
   box.innerHTML = `
     <section class="shelf resume-shelf">
       <div class="shelf-head">
-        <h2>继续观看</h2>
+        <h2>观看记录</h2>
         <a class="shelf-more" href="#/library">我的片匣</a>
       </div>
-      <div class="shelf-track">
+      <div class="board-grid home-grid resume-grid">
         ${watch.map(resumeCard).join('')}
       </div>
     </section>
   `
+
+  const grid = box.querySelector('.resume-grid')
+  // auto-fill 的列数只由容器宽度决定：按列数裁掉多余卡片，首页永远只有一行
+  const fitOneRow = () => {
+    if (!grid || !grid.isConnected) return
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
+    Array.from(grid.children).forEach((card, index) => {
+      card.style.display = index >= cols ? 'none' : ''
+    })
+  }
+  fitOneRow()
+  homeResumeFit = fitOneRow
+  window.addEventListener('resize', fitOneRow)
+
   box.addEventListener('click', event => {
     const card = event.target.closest('[data-resume-index]')
     if (!card) return

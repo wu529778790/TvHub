@@ -276,7 +276,17 @@ try {
 
   await step(page, '我的片匣', async () => {
     await hashTo(page, '#/library')
-    await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('收藏片单'), null, { timeout: 10000 })
+    await page.waitForFunction(() => {
+      const text = document.getElementById('app')?.innerText || ''
+      return text.includes('观看记录') && text.includes('收藏')
+    }, null, { timeout: 10000 })
+    const layout = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.lib-row').length,
+      grids: document.querySelectorAll('.lib-grid').length,
+      headings: [...document.querySelectorAll('.lib-block-head h2')].map(item => item.textContent.trim())
+    }))
+    if (layout.rows) errors.push('我的片匣还在用一行一个的列表')
+    if (layout.headings.join('/') !== '观看记录/收藏') errors.push('我的片匣区块名不是 观看记录 / 收藏')
     await soft('片匣页把右上角的设置入口也高亮了', () =>
       page.waitForFunction(() => !document.querySelector('.header-icon')?.classList.contains('active'), null, { timeout: 5000 })
     )
