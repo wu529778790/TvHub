@@ -1228,3 +1228,16 @@ html.tv .hero-skeleton-track i {
   border-radius: 0.3rem;
   background: rgba(255, 255, 255, 0.06);
 }
+
+/* 电视端不要横向分界线，海报和内容直接过渡；只保留焦点态 */
+html.tv .site-header,
+html.tv .site-header.is-scrolled,
+html.tv .resume-shelf,
+html.tv .browse-tabs,
+html.tv .section,
+html.tv .site-footer,
+html.tv .sp-row,
+html.tv .tvbox-result {
+  border-top: 0;
+  border-bottom: 0;
+}
