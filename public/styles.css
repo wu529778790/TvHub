@@ -2655,6 +2655,16 @@ body.drawer-open {
   gap: 8px;
 }
 
+/* 默认片源有近 40 个，整页排下来会把添加 / 导入 / 播放偏好顶到几千像素之外：
+ * 网页端把列表收进固定高度的滚动区，下面几块保持一屏内可达；电视端仍走整页滚动。 */
+html:not(.tv) .source-list.is-scroll {
+  max-height: min(46vh, 480px);
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
 .source-row {
   display: flex;
   align-items: center;
@@ -2919,7 +2929,7 @@ body.drawer-open {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 112px;
+  max-height: 96px;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -3064,6 +3074,10 @@ body.drawer-open {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.018);
+}
+
+.page-head + .preference-panel {
+  margin-top: 0;
 }
 
 .preference-panel .source-row {

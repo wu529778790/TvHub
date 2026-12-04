@@ -21,6 +21,23 @@ function renderSources() {
         <h1>设置</h1>
       </div>
 
+      <section class="preference-panel" aria-labelledby="playPreferenceTitle">
+        <h2 id="playPreferenceTitle">播放偏好</h2>
+        <div class="source-row preference-row">
+          <label class="switch" aria-label="自动跳过片头片尾">
+            <input type="checkbox" id="settingsSkipAuto"${state.skip.auto !== false ? ' checked' : ''}>
+            <span></span>
+          </label>
+          <div class="source-main">
+            <strong>自动跳过片头片尾</strong>
+            <p id="skipPointCount">已记录 ${skipCount} 部影片的片头或片尾</p>
+          </div>
+          <div class="source-actions">
+            <button type="button" id="clearSkipPoints"${skipCount ? '' : ' disabled'}>清除标记</button>
+          </div>
+        </div>
+      </section>
+
       <div class="settings-section-head">
         <h2>片源管理</h2>
       </div>
@@ -32,18 +49,6 @@ function renderSources() {
           <a class="btn btn-small" href="#/">去搜索</a>
         </div>
       </div>
-
-      ${state.sources.length ? `
-        <div class="source-list">
-          ${sorted.map((source, index) => sourceRow(source, index, sorted.length)).join('')}
-        </div>
-      ` : `
-        <div class="empty">
-          <h2>${state.sourcesError ? '片源列表加载失败' : '还没有片源'}</h2>
-          <p>${esc(state.sourcesError || '可以手动添加一个采集接口。')}</p>
-          <button type="button" class="btn btn-small" id="retrySources">重新加载</button>
-        </div>
-      `}
 
       <form class="add-source" id="addSourceForm">
         <input id="newSourceName" type="text" placeholder="名称，例如 我的片源" maxlength="24">
@@ -64,22 +69,17 @@ function renderSources() {
         <div class="tvbox-result" id="tvboxResult" hidden></div>
       </form>
 
-      <section class="preference-panel" aria-labelledby="playPreferenceTitle">
-        <h2 id="playPreferenceTitle">播放偏好</h2>
-        <div class="source-row preference-row">
-          <label class="switch" aria-label="自动跳过片头片尾">
-            <input type="checkbox" id="settingsSkipAuto"${state.skip.auto !== false ? ' checked' : ''}>
-            <span></span>
-          </label>
-          <div class="source-main">
-            <strong>自动跳过片头片尾</strong>
-            <p id="skipPointCount">已记录 ${skipCount} 部影片的片头或片尾</p>
-          </div>
-          <div class="source-actions">
-            <button type="button" id="clearSkipPoints"${skipCount ? '' : ' disabled'}>清除标记</button>
-          </div>
+      ${state.sources.length ? `
+        <div class="source-list is-scroll">
+          ${sorted.map((source, index) => sourceRow(source, index, sorted.length)).join('')}
         </div>
-      </section>
+      ` : `
+        <div class="empty">
+          <h2>${state.sourcesError ? '片源列表加载失败' : '还没有片源'}</h2>
+          <p>${esc(state.sourcesError || '可以手动添加一个采集接口。')}</p>
+          <button type="button" class="btn btn-small" id="retrySources">重新加载</button>
+        </div>
+      `}
     </section>
   `
 
