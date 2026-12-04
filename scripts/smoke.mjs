@@ -323,7 +323,8 @@ try {
     await hashTo(page, '#/')
     await page.waitForFunction(() => document.querySelectorAll('#homeGrid .board-card').length > 0, null, { timeout: 20000 })
     const home = await page.evaluate(() => ({
-      categories: document.querySelectorAll('#homeTabs .browse-tab').length,
+      categories: document.querySelectorAll('#homeTabs [data-category]').length,
+      boards: document.querySelectorAll('#homeTabs [data-board]').length,
       cards: document.querySelectorAll('#homeGrid .board-card').length,
       skeletons: document.querySelectorAll('#homeGrid .skeleton-poster').length,
       featured: document.querySelectorAll('.featured-card').length,
@@ -332,10 +333,23 @@ try {
       nav: [...document.querySelectorAll('.nav a')].map(item => item.textContent.trim()).filter(Boolean)
     }))
     if (home.categories !== 5) errors.push('首页分类 tab 不是 5 个')
+    if (home.boards !== 4) errors.push('首页排行 tab 不是 4 个')
     if (!home.cards) errors.push('首页分类网格没有内容')
     if (home.skeletons) errors.push('首页分类网格加载后仍有骨架占位')
     if (!home.nav.includes('分类') || home.nav.includes('榜单')) errors.push('桌面导航没有改成分类')
     if (home.tabbar.join('/') !== '首页/分类/搜索/我的') errors.push('底部导航不是 首页/分类/搜索/我的')
+
+    // 排行 tab：点一个榜单，分类选中态让位，网格切到榜单数据
+    await page.locator('#homeTabs [data-board]').first().click()
+    await page.waitForFunction(() => (
+      document.querySelectorAll('#homeTabs [data-board].is-active').length === 1 &&
+      document.querySelectorAll('#homeTabs [data-category].is-active').length === 0
+    ), null, { timeout: 5000 })
+    await soft('首页榜单没有在超时前返回（第三方源慢，不影响冒烟结论）', () =>
+      page.waitForFunction(() => document.querySelectorAll('#homeGrid .board-card').length > 0, null, { timeout: 10000 })
+    )
+    await page.locator('#homeTabs [data-category]').first().click()
+    await page.waitForFunction(() => document.querySelectorAll('#homeTabs [data-category].is-active').length === 1, null, { timeout: 5000 })
 
     // 分类 tab 放大并吸在顶栏下面（body 上的 overflow-x 不能退回 hidden，否则 sticky 失效）
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))

@@ -44,8 +44,11 @@ function renderHome() {
       </div>
       <div class="home-resume" id="homeResume" hidden></div>
       <div class="home-library" id="homeLibrary">
-        <div class="browse-tabs" id="homeTabs" role="tablist" aria-label="分类">
+        <div class="browse-tabs" id="homeTabs" role="tablist" aria-label="分类与排行">
           ${CATEGORIES.map((category, index) => `<button type="button" class="browse-tab${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-category="${category.id}">${esc(category.title)}</button>`).join('')}
+          <span class="tab-sep" aria-hidden="true"></span>
+          <span class="tab-group" aria-hidden="true">排行</span>
+          ${CATEGORIES.filter(category => category.board).map(category => `<button type="button" class="browse-tab" role="tab" aria-selected="false" data-board="${category.board}">${esc(category.boardLabel)}</button>`).join('')}
         </div>
         <div class="board-grid home-grid" id="homeGrid"></div>
         <div class="board-foot" id="homeGridFoot"></div>
@@ -112,6 +115,7 @@ const HOME_GRID_LIMIT = 48
 let homeCategoryToken = 0
 let homeMoreObserver = null
 const homeCategoryCache = new Map()
+const homeBoardCache = new Map()
 
 function bindHomeLibrary(myToken) {
   const tabs = document.getElementById('homeTabs')
@@ -119,19 +123,59 @@ function bindHomeLibrary(myToken) {
   if (!tabs || !grid) return
 
   tabs.addEventListener('click', event => {
+    const boardTab = event.target.closest('[data-board]')
+    if (boardTab) {
+      if (boardTab.classList.contains('is-active')) return
+      switchHomeBoard(boardTab.dataset.board, myToken)
+      return
+    }
     const tab = event.target.closest('[data-category]')
     if (!tab || tab.dataset.category === activeHomeCategory()) return
     switchHomeCategory(tab.dataset.category, myToken)
   })
   grid.addEventListener('click', event => {
-    openBrowseCard(event.target.closest('[data-browse-title]'))
+    const browse = event.target.closest('[data-browse-title]')
+    if (browse) {
+      openBrowseCard(browse)
+      return
+    }
+    openBoardCard(event.target.closest('[data-board-title]'))
   })
 
   switchHomeCategory(CATEGORIES[0].id, myToken)
 }
 
 function activeHomeCategory() {
-  return document.querySelector('#homeTabs .browse-tab.is-active')?.dataset.category || ''
+  return document.querySelector('#homeTabs [data-category].is-active')?.dataset.category || ''
+}
+
+// 分类 tab 和排行 tab 共用一个选中态：同一时间只有一组生效
+function setHomeTabActive(kind, value) {
+  const tabs = document.getElementById('homeTabs')
+  if (!tabs) return
+  tabs.querySelectorAll('[data-category]').forEach(tab => {
+    const active = kind === 'category' && tab.dataset.category === value
+    tab.classList.toggle('is-active', active)
+    tab.setAttribute('aria-selected', String(active))
+  })
+  tabs.querySelectorAll('[data-board]').forEach(tab => {
+    const active = kind === 'board' && tab.dataset.board === value
+    tab.classList.toggle('is-active', active)
+    tab.setAttribute('aria-selected', String(active))
+  })
+}
+
+function openBoardCard(card) {
+  if (!card) return
+  openTitle(card.dataset.boardTitle, card.dataset.boardYear, {
+    title: card.dataset.boardTitle,
+    year: card.dataset.boardYear,
+    poster: card.dataset.boardPoster,
+    rate: Number(card.dataset.boardRate) || 0,
+    type: card.dataset.boardType,
+    area: card.dataset.boardArea,
+    remarks: card.dataset.boardRemarks
+  })
 }
 
 function itemKey(item) {
@@ -145,11 +189,7 @@ function switchHomeCategory(categoryId, myToken) {
   const foot = document.getElementById('homeGridFoot')
   if (!tabs || !grid || !foot) return
 
-  tabs.querySelectorAll('[data-category]').forEach(tab => {
-    const active = tab.dataset.category === category.id
-    tab.classList.toggle('is-active', active)
-    tab.setAttribute('aria-selected', String(active))
-  })
+  setHomeTabActive('category', category.id)
 
   if (homeMoreObserver) {
     homeMoreObserver.disconnect()
@@ -237,6 +277,52 @@ function switchHomeCategory(categoryId, myToken) {
     }, { rootMargin: '400px 0px' })
     homeMoreObserver.observe(foot)
   }
+}
+
+// 排行 tab：取第一页榜单铺进同一个网格，页脚给完整榜单入口
+function switchHomeBoard(boardId, myToken) {
+  const category = categoryForBoard(boardId)
+  const grid = document.getElementById('homeGrid')
+  const foot = document.getElementById('homeGridFoot')
+  if (!category || !grid || !foot) return
+
+  setHomeTabActive('board', boardId)
+  if (homeMoreObserver) {
+    homeMoreObserver.disconnect()
+    homeMoreObserver = null
+  }
+  const token = ++homeCategoryToken
+  const boardHref = '#/browse/' + category.id + '?view=board'
+  const fresh = () => token === homeCategoryToken && myToken === homeToken && grid.isConnected
+
+  const renderItems = items => {
+    grid.innerHTML = items.length
+      ? items.map((item, index) => boardCard(item, index)).join('')
+      : `<div class="empty board-empty"><p>这个榜单暂时没有内容。</p><a class="btn btn-small" href="${boardHref}">去分类页看看</a></div>`
+    foot.innerHTML = `<a class="btn btn-small" href="${boardHref}">查看完整${esc(category.title)}榜单</a>`
+  }
+
+  const cached = homeBoardCache.get(boardId)
+  if (cached) {
+    renderItems(cached.items)
+    return
+  }
+
+  grid.innerHTML = boardSkeleton(12)
+  foot.innerHTML = ''
+
+  getJSON('/api/board?board=' + encodeURIComponent(boardId) + '&page=1&size=60')
+    .then(data => {
+      if (!fresh()) return
+      const items = Array.isArray(data.items) ? data.items : []
+      homeBoardCache.set(boardId, { items })
+      renderItems(items)
+    })
+    .catch(error => {
+      if (!fresh()) return
+      grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单加载失败')}</p><a class="btn btn-small" href="${boardHref}">去分类页看榜单</a></div>`
+      foot.innerHTML = ''
+    })
 }
 
 async function loadHomeFeatured(myToken) {
@@ -462,17 +548,7 @@ function renderBoard(boardId, options = {}) {
   let hasMore = cached ? cached.hasMore : true
 
   grid.addEventListener('click', event => {
-    const card = event.target.closest('[data-board-title]')
-    if (!card) return
-    openTitle(card.dataset.boardTitle, card.dataset.boardYear, {
-      title: card.dataset.boardTitle,
-      year: card.dataset.boardYear,
-      poster: card.dataset.boardPoster,
-      rate: Number(card.dataset.boardRate) || 0,
-      type: card.dataset.boardType,
-      area: card.dataset.boardArea,
-      remarks: card.dataset.boardRemarks
-    })
+    openBoardCard(event.target.closest('[data-board-title]'))
   })
 
   let moreObserver = null

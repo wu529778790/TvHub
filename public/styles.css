@@ -1076,8 +1076,9 @@ body.is-home.home-no-hero .site-header {
   margin-top: 26px;
 }
 
-/* 首页分类 tab：滚到网格时吸在顶栏下面，方便随时切分类 */
-.home-library .browse-tabs {
+/* 首页分类 tab：滚到网格时吸在顶栏下面，方便随时切分类。
+ * 只作用于网页端，电视端的字号和间距仍由 tv.css 决定。 */
+html:not(.tv) .home-library .browse-tabs {
   position: sticky;
   top: var(--header-h);
   z-index: 30;
@@ -1088,15 +1089,34 @@ body.is-home.home-no-hero .site-header {
   backdrop-filter: blur(16px) saturate(1.15);
 }
 
-.home-library .browse-tabs .browse-tab {
+html:not(.tv) .home-library .browse-tabs .browse-tab {
   padding: 12px 20px 14px;
   font-size: 16px;
   font-weight: 600;
 }
 
-.home-library .browse-tabs .browse-tab::after {
+html:not(.tv) .home-library .browse-tabs .browse-tab::after {
   left: 20px;
   right: 20px;
+}
+
+/* 分类和排行分两组：一条竖线加一个「排行」小标签 */
+html:not(.tv) .home-library .browse-tabs .tab-sep {
+  flex-shrink: 0;
+  align-self: center;
+  width: 1px;
+  height: 22px;
+  margin: 0 8px;
+  background: var(--line-strong);
+}
+
+html:not(.tv) .home-library .browse-tabs .tab-group {
+  flex-shrink: 0;
+  align-self: center;
+  margin-right: 2px;
+  color: var(--dim);
+  font-size: 12px;
+  letter-spacing: 0.16em;
 }
 
 .home-grid {
@@ -3560,14 +3580,20 @@ body.drawer-open {
     --header-h: 62px;
   }
 
-  /* 手机上五个分类要一屏排开，字号保持放大、左右内边距收紧 */
-  .home-library .browse-tabs .browse-tab {
+  /* 手机上五个分类要尽量一屏排开，字号保持放大、左右内边距收紧 */
+  html:not(.tv) .home-library .browse-tabs .browse-tab {
     padding: 12px 14px 14px;
   }
 
-  .home-library .browse-tabs .browse-tab::after {
+  html:not(.tv) .home-library .browse-tabs .browse-tab::after {
     left: 14px;
     right: 14px;
+  }
+
+  /* 手机上一排放不下分组标签，横滑时露出半个「排」字更像溢出，直接去掉 */
+  html:not(.tv) .home-library .browse-tabs .tab-sep,
+  html:not(.tv) .home-library .browse-tabs .tab-group {
+    display: none;
   }
 
   .wrap {

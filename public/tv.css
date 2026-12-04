@@ -390,6 +390,12 @@ html.tv .browse-tab::after {
   right: 0.9rem;
 }
 
+/* 首页 tab 里的「排行」分组标签只是网页端的排版，电视上一排能放下，直接去掉 */
+html.tv .home-library .browse-tabs .tab-sep,
+html.tv .home-library .browse-tabs .tab-group {
+  display: none;
+}
+
 html.tv .browse-views {
   margin-top: 0.6rem;
 }
