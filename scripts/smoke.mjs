@@ -287,6 +287,7 @@ try {
     const home = await page.evaluate(() => ({
       categories: document.querySelectorAll('#homeTabs .browse-tab').length,
       cards: document.querySelectorAll('#homeGrid .board-card').length,
+      skeletons: document.querySelectorAll('#homeGrid .skeleton-poster').length,
       featured: document.querySelectorAll('.featured-card').length,
       hero: !document.getElementById('homeFeatured')?.hidden,
       tabbar: [...document.querySelectorAll('.tabbar [data-tab]')].map(item => item.textContent.trim()).filter(Boolean),
@@ -294,6 +295,7 @@ try {
     }))
     if (home.categories !== 5) errors.push('首页分类 tab 不是 5 个')
     if (!home.cards) errors.push('首页分类网格没有内容')
+    if (home.skeletons) errors.push('首页分类网格加载后仍有骨架占位')
     if (!home.nav.includes('分类') || home.nav.includes('榜单')) errors.push('桌面导航没有改成分类')
     if (home.tabbar.join('/') !== '首页/分类/搜索/我的') errors.push('底部导航不是 首页/分类/搜索/我的')
   })

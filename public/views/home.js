@@ -195,10 +195,16 @@ function switchHomeCategory(categoryId, myToken) {
         entry.seen.add(key)
         return true
       })
+      const firstPage = entry.items.length === 0
       const freshCards = () => pageItems.map((item, index) => browseCard(item, entry.items.length - pageItems.length + index)).join('')
       entry.items = entry.items.concat(pageItems)
-      if (pageItems.length) grid.insertAdjacentHTML('beforeend', freshCards())
-      else renderGrid()
+      if (pageItems.length) {
+        // 首屏骨架只是占位，真实卡片回来后要整体替换，不能追加在骨架后面
+        if (firstPage) grid.innerHTML = ''
+        grid.insertAdjacentHTML('beforeend', freshCards())
+      } else {
+        renderGrid()
+      }
       entry.loading = false
       renderFoot()
       // 内容变长后重新观察，短页留在视口里也能继续触发下一页
