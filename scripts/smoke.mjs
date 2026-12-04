@@ -124,15 +124,19 @@ try {
     await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').length > 20, null, { timeout: 20000 })
     const personal = await page.evaluate(() => {
       const link = document.querySelector('.header-icon[data-nav="sources"]')
+      const nav = document.querySelector('.nav')
       return {
         ok: !!link && getComputedStyle(link).display !== 'none' && link.previousElementSibling?.classList.contains('header-search-form'),
         href: link ? link.getAttribute('href') : '',
         label: link ? link.getAttribute('aria-label') : '',
-        oldNav: [...document.querySelectorAll('.nav a')].some(item => item.textContent.trim() === '我的')
+        nav: [...document.querySelectorAll('.nav a')].map(item => item.textContent.trim()),
+        navHidden: !!nav && getComputedStyle(nav).display === 'none'
       }
     })
-    if (!personal.ok || personal.oldNav) errors.push('桌面右上角没有改成一个设置入口')
+    if (!personal.ok) errors.push('桌面右上角没有改成一个设置入口')
     if (personal.href !== '#/sources' || personal.label !== '设置') errors.push('右上角入口不是打开设置页')
+    if (!personal.navHidden) errors.push('网页端顶栏导航没有去掉')
+    if (personal.nav.join('/') !== '片源') errors.push('顶栏导航没有清成只剩电视端的片源')
 
     // 首页顶栏：logo 在左上角、搜索在右上角，且 header 不能被 display:none 藏掉
     const chrome = await page.evaluate(() => {
@@ -285,7 +289,7 @@ try {
     await hashTo(page, '#/sources')
     await page.waitForFunction(() => document.querySelectorAll('[data-row]').length > 0, null, { timeout: 15000 })
     await page.waitForFunction(() => {
-      const nav = document.querySelector('.nav a[data-nav="sources"]')
+      const nav = document.querySelector('.nav')
       return nav && getComputedStyle(nav).display === 'none' && !!document.getElementById('settingsSkipAuto')
     }, null, { timeout: 5000 })
     await page.waitForFunction(() => document.querySelector('.header-icon')?.classList.contains('active'), null, { timeout: 5000 })
@@ -302,27 +306,19 @@ try {
     if (persistedSkipAuto !== originalSkipAuto) await skipSwitch.click()
   })
 
-  await step(page, '分类页', async () => {
-    await hashTo(page, '#/browse/series')
-    await page.waitForSelector('#browseGrid', { timeout: 15000 })
-    const shape = await page.evaluate(() => ({
-      categories: document.querySelectorAll('.browse-tabs .browse-tab').length,
-      views: document.querySelectorAll('.browse-views').length,
-      oldBoard: document.querySelectorAll('#boardGrid').length
+  await step(page, '分类与榜单旧路由回首页', async () => {
+    for (const hash of ['#/browse/movie', '#/browse/series?view=board', '#/discover', '#/board/tvhot']) {
+      await hashTo(page, hash)
+      await page.waitForFunction(() => location.hash === '#/' && !!document.getElementById('homeTabs'), null, { timeout: 5000 })
+    }
+    const stale = await page.evaluate(() => ({
+      browsePage: !!document.querySelector('.browse-page'),
+      categoryTab: [...document.querySelectorAll('.tabbar [data-tab]')].some(item => item.dataset.tab === 'categories'),
+      navCategory: [...document.querySelectorAll('.nav a')].some(item => item.textContent.trim() === '分类')
     }))
-    if (shape.categories !== 5) errors.push('分类页一级分类不是 5 个')
-    if (shape.views) errors.push('分类页还有最新/榜单视图切换')
-    if (shape.oldBoard) errors.push('分类页还在渲染已经删掉的榜单视图')
-  })
-
-  await step(page, '旧榜单路由回首页', async () => {
-    await hashTo(page, '#/discover')
-    await page.waitForFunction(() => location.hash === '#/' && !!document.getElementById('homeTabs'), null, { timeout: 5000 })
-    await hashTo(page, '#/board/tvhot')
-    await page.waitForFunction(() => location.hash === '#/' && !!document.getElementById('homeTabs'), null, { timeout: 5000 })
-    // 旧的书签 #/browse/<分类>?view=board 落到该分类的最新列表
-    await hashTo(page, '#/browse/series?view=board')
-    await page.waitForFunction(() => !!document.getElementById('browseGrid') && !document.querySelector('.browse-views'), null, { timeout: 5000 })
+    if (stale.browsePage) errors.push('分类页标记还在页面上')
+    if (stale.categoryTab) errors.push('底部导航还有分类')
+    if (stale.navCategory) errors.push('顶栏导航还有分类')
   })
 
   await step(page, '首页分类货架', async () => {
@@ -342,8 +338,8 @@ try {
     if (home.boards !== 4) errors.push('首页排行 tab 不是 4 个')
     if (!home.cards) errors.push('首页分类网格没有内容')
     if (home.skeletons) errors.push('首页分类网格加载后仍有骨架占位')
-    if (!home.nav.includes('分类') || home.nav.includes('榜单')) errors.push('桌面导航没有改成分类')
-    if (home.tabbar.join('/') !== '首页/分类/搜索/我的') errors.push('底部导航不是 首页/分类/搜索/我的')
+    if (home.nav.join('/') !== '片源') errors.push('顶栏导航没有清成只剩电视端的片源')
+    if (home.tabbar.join('/') !== '首页/搜索/我的') errors.push('底部导航不是 首页/搜索/我的')
 
     // 排行 tab：点一个榜单，分类选中态让位，网格切到榜单数据
     await page.locator('#homeTabs [data-board]').first().click()

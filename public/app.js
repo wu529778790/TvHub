@@ -4,8 +4,6 @@ import { isRecord, safeDecode } from './lib/text.js'
 import { loadSources } from './lib/source-list.js'
 import { goSearch } from './views/search.js'
 import { renderHome } from './views/home.js'
-import { renderBrowse } from './views/browse.js'
-import { categoryById } from './lib/categories.js'
 import { renderSearch } from './views/search.js'
 import { renderDetailRoute, stopPlayer, flushProgress } from './views/detail.js'
 import { renderLibrary } from './views/library.js'
@@ -31,7 +29,6 @@ function route() {
   const view = parts[0] || 'home'
   const nav = view === 'library' ? 'library'
     : view === 'sources' ? 'sources'
-    : view === 'browse' ? 'categories'
     : 'home'
 
   // 顶部搜索框是全站唯一入口：搜索结果页回填当前关键词，其他页面清空
@@ -59,7 +56,6 @@ function route() {
 
   const tab = view === 'search' ? 'search'
     : view === 'library' || view === 'sources' ? 'library'
-    : view === 'browse' ? 'categories'
     : 'home'
   document.querySelectorAll('.tabbar [data-tab]').forEach(item => {
     const active = item.dataset.tab === tab
@@ -84,12 +80,11 @@ function route() {
     return result
   }
   if (view === 'detail') return renderDetailRoute(parts[1] || '', new URLSearchParams(queryPart || '').get('year') || '')
-  // 旧的榜单页（#/discover、#/board/<id>）已并进首页的排行 tab
-  if (view === 'discover' || view === 'board') {
+  // 分类页和榜单页都已经并进首页（分类 tab + 排行 tab），旧入口统一回首页
+  if (view === 'browse' || view === 'discover' || view === 'board') {
     location.replace('#/')
     return
   }
-  if (view === 'browse') return renderBrowse(categoryById(parts[1] || 'movie').id)
   if (view === 'library') {
     const result = renderLibrary()
     if (restore != null) {

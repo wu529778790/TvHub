@@ -9,7 +9,7 @@ import {
   tvboxKey
 } from '../public/lib/text.js'
 import { buildGroups, groupTypes } from '../public/lib/group.js'
-import { CATEGORIES, categoryById, categoryForBoard, categoryHref, categoryTabs } from '../public/lib/categories.js'
+import { CATEGORIES, categoryById, categoryForBoard } from '../public/lib/categories.js'
 import { resumeMeta } from '../public/lib/nav.js'
 import { mediaKind, formatClock, resumeStubIndex, lineTestTargets } from '../public/lib/media.js'
 import { fallbackQueryOf } from '../src/search-title.js'
@@ -36,12 +36,12 @@ test('分类与榜单：顶层 type 与榜单一一对应', () => {
   assert.equal(categoryForBoard('variety').id, 'variety')
   assert.equal(categoryForBoard('nope'), null)
 
-  assert.equal(categoryHref(categoryById('series')), '#/browse/series')
-  // 分类页只剩「最新」：不再有 最新/榜单 二级视图，榜单只挂在首页 tab 上
-  const seriesNav = categoryTabs(categoryById('series'))
-  assert.match(seriesNav, /href="#\/browse\/series"/)
-  assert.doesNotMatch(seriesNav, /view=board/)
-  assert.doesNotMatch(seriesNav, /browse-views/)
+  // 分类页已并进首页：五个分类都靠首页 tab，四个分类各有对应榜单
+  assert.deepEqual(
+    CATEGORIES.filter(item => item.board).map(item => item.boardLabel),
+    ['Top 250', '热播', '番剧', '热门']
+  )
+  assert.equal(categoryById('short').board, '')
 })
 
 test('前端文本工具：集数、URL 判重', () => {

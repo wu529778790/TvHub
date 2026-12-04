@@ -3,7 +3,7 @@ import { state } from '../lib/store.js'
 import { app, setTitle, showToast } from '../lib/ui.js'
 import { esc, escAttr, firstChar, timeAgo, baseTitle } from '../lib/text.js'
 import { getJSON, imageUrl } from '../lib/api.js'
-import { fetchBrowsePage, browseCard, openBrowseCard } from './browse.js'
+import { fetchBrowsePage, browseCard, openBrowseCard } from '../lib/catalog.js'
 import { CATEGORIES, categoryForBoard } from '../lib/categories.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
 
@@ -292,13 +292,12 @@ function switchHomeBoard(boardId, myToken) {
     homeMoreObserver = null
   }
   const token = ++homeCategoryToken
-  const browseHref = '#/browse/' + category.id
   const fresh = () => token === homeCategoryToken && myToken === homeToken && grid.isConnected
 
   const renderItems = items => {
     grid.innerHTML = items.length
       ? items.map((item, index) => boardCard(item, index)).join('')
-      : `<div class="empty board-empty"><p>这个榜单暂时没有内容。</p><a class="btn btn-small" href="${browseHref}">去分类页看看</a></div>`
+      : '<div class="empty board-empty"><p>这个榜单暂时没有内容。</p></div>'
     foot.innerHTML = ''
   }
 
@@ -320,7 +319,7 @@ function switchHomeBoard(boardId, myToken) {
     })
     .catch(error => {
       if (!fresh()) return
-      grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单加载失败')}</p><a class="btn btn-small" href="${browseHref}">去分类页看看</a></div>`
+      grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单加载失败')}</p></div>`
       foot.innerHTML = ''
     })
 }

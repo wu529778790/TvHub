@@ -169,11 +169,16 @@ svg {
   letter-spacing: 0.3em;
 }
 
+/* 网页端分类页已经并进首页，顶栏只留 logo、搜索和设置；导航只有电视端用 */
 .nav {
   display: flex;
   align-items: center;
   gap: 4px;
   margin-left: 6px;
+}
+
+html:not(.tv) .nav {
+  display: none;
 }
 
 .nav a {
@@ -193,11 +198,6 @@ svg {
 .nav a.active {
   color: var(--accent);
   background: rgba(244, 193, 93, 0.09);
-}
-
-/* 片源管理在网页端收进「我的片匣」，只有电视端留在顶栏 */
-.nav a.nav-sources {
-  display: none;
 }
 
 .header-search-form {
@@ -1125,25 +1125,7 @@ html:not(.tv) .home-library .browse-tabs .tab-group {
   }
 }
 
-/* ---------- browse（首页：按分类逛片源） ---------- */
-
-.browse-page {
-  padding: 30px 0 10px;
-  animation: fade-up 0.35s ease both;
-}
-
-.browse-head h1 {
-  margin: 6px 0 0;
-  font-family: var(--serif);
-  font-size: clamp(30px, 3.6vw, 44px);
-  letter-spacing: 0.02em;
-}
-
-.browse-note {
-  margin: 8px 0 0;
-  color: var(--dim);
-  font-size: 13px;
-}
+/* ---------- 首页分类 / 排行 tab ---------- */
 
 .browse-tabs {
   display: flex;
@@ -3570,17 +3552,13 @@ body.drawer-open {
     gap: 10px;
   }
 
-  .nav {
-    display: none;
-  }
-
   .header-icon {
     display: none;
   }
 
   .tabbar {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     position: fixed;
     right: 0;
     bottom: 0;
