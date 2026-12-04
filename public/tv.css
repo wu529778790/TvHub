@@ -434,6 +434,15 @@ html.tv .skeleton-poster {
   border-radius: var(--tv-radius);
 }
 
+/* 加载中也能用遥控器翻着选，给个焦点轮廓；此时按确认不会有任何动作。
+   用 box-shadow 而不是 outline：全局 focus 规则会把 outline 清成 none */
+html.tv .skeleton-poster:focus {
+  box-shadow:
+    0 0 0 0.12rem var(--accent, #f4c15d),
+    0 0 1.2rem rgba(244, 193, 93, 0.25);
+  transform: scale(1.04);
+}
+
 html.tv .poster-frame {
   border-color: transparent;
   border-radius: var(--tv-radius);

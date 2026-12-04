@@ -309,6 +309,7 @@ function switchHomeCategory(categoryId, myToken) {
         return true
       })
       const firstPage = entry.items.length === 0
+      const focusIndex = captureSkeletonFocus(grid)
       const freshCards = () => pageItems.map((item, index) => browseCard(item, entry.items.length - pageItems.length + index)).join('')
       entry.items = entry.items.concat(pageItems)
       if (pageItems.length) {
@@ -318,6 +319,7 @@ function switchHomeCategory(categoryId, myToken) {
       } else {
         renderGrid()
       }
+      restoreSkeletonFocus(grid, focusIndex)
       entry.loading = false
       renderFoot()
       // 内容变长后重新观察，短页留在视口里也能继续触发下一页
@@ -341,7 +343,7 @@ function switchHomeCategory(categoryId, myToken) {
     renderFoot()
     if (entry.hasMore && !entry.loading) loadNext()
   } else {
-    grid.innerHTML = Array.from({ length: 12 }, (_, index) => `<span class="skeleton-poster" style="animation-delay:${index * 40}ms"></span>`).join('')
+    grid.innerHTML = Array.from({ length: 12 }, (_, index) => `<span class="skeleton-poster" tabindex="0" data-skeleton="1" aria-disabled="true" aria-label="加载中" style="animation-delay:${index * 40}ms"></span>`).join('')
     foot.innerHTML = ''
     loadNext()
   }
@@ -370,10 +372,12 @@ function switchHomeBoard(boardId, myToken) {
   const fresh = () => token === homeCategoryToken && myToken === homeToken && grid.isConnected
 
   const renderItems = items => {
+    const focusIndex = captureSkeletonFocus(grid)
     grid.innerHTML = items.length
       ? items.map((item, index) => boardCard(item, index)).join('')
       : '<div class="empty board-empty"><p>这个榜单暂时没有内容。</p></div>'
     foot.innerHTML = ''
+    restoreSkeletonFocus(grid, focusIndex)
   }
 
   const cached = homeBoardCache.get(boardId)
@@ -682,6 +686,20 @@ function boardCard(item, index) {
 
 function boardSkeleton(count) {
   return Array.from({ length: count }, (_, index) => (
-    `<span class="skeleton-poster board-skeleton" style="animation-delay:${index * 40}ms"></span>`
+    `<span class="skeleton-poster board-skeleton" tabindex="0" data-skeleton="1" aria-disabled="true" aria-label="加载中" style="animation-delay:${index * 40}ms"></span>`
   )).join('')
+}
+
+// 骨架也能被遥控器选中翻页：加载中不该把用户锁在上方，只能点「不能播」。
+// 真实内容回来时把焦点接到同位置的卡片上，否则元素被替换后焦点会掉回顶部。
+function captureSkeletonFocus(container) {
+  const active = document.activeElement
+  if (!active || !active.classList || !active.classList.contains('skeleton-poster')) return -1
+  return Array.prototype.indexOf.call(container.children, active)
+}
+
+function restoreSkeletonFocus(container, index) {
+  if (index < 0) return
+  const target = container.children[Math.min(index, container.children.length - 1)]
+  if (target && target.focus) target.focus({ preventScroll: true })
 }

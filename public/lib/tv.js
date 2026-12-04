@@ -179,6 +179,12 @@ function onKeyDown(event) {
 
   if (handlePlayerKey(event, active)) return
 
+  // 骨架占位可以被遥控器选中翻页，但内容还没回来，确认键什么都不做
+  if ((event.key === 'Enter' || event.key === ' ') && active.hasAttribute && active.hasAttribute('data-skeleton')) {
+    event.preventDefault()
+    return
+  }
+
   // 遥控器 OK 键统一走 click，不依赖浏览器对按钮的默认激活（WebView 里并不总是可靠）。
   if (event.key === 'Enter' && active.matches('button, a[href], [role="button"], [role="link"]')) {
     event.preventDefault()
