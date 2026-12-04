@@ -463,7 +463,9 @@ function renderResults() {
     updatePosterCard(card, group, index)
     fragment.append(card)
   })
-  grid.replaceChildren(fragment)
+  // 电视 WebView 内核较老，没有 Element.replaceChildren。
+  grid.textContent = ''
+  grid.appendChild(fragment)
 }
 
 function fuzzyNoteNode() {

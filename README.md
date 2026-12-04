@@ -110,7 +110,8 @@ npm run shots   # 重新生成 README 截图
 
 Android 电视壳（WebView + ExoPlayer）只通过 GitHub Release 分发，不上架应用商店：
 
-- 前端资源随 APK 打包，从 `appassets` 本地域加载；`/api/sources`、`/api/config`、`/api/search`、`/api/detail`、`/api/browse`、`/api/img`、`/api/m3u8`、`/api/probe`、`/api/ping` 都由壳内直接实现，榜单 / 发现 / TVBox / 更新检查仍透传 Worker。
+- 前端资源随 APK 打包，从 `appassets` 本地域加载；`/api/sources`、`/api/config`、`/api/search`、`/api/detail`、`/api/browse`、`/api/img`、`/api/m3u8`、`/api/probe`、`/api/ping` 都由壳内直接实现，TVBox 与更新检查仍透传 Worker。
+- 榜单 / 发现接口在电视上不能依赖 Worker 域名：拿不到时自动改用本地片库 `/api/browse` 生成 Banner 与榜单；搜索结果渲染兼容电视 WebView 的老 DOM API。
 - 片源完整地址放在 `res/raw/tvhub_config.json`，网页侧只读公开配置，不会拿到上游接口地址。
 - 带片源信息的搜索、片库和观看记录卡片在电视壳里不再先进详情页：按键后只取当前片源详情，拿到线路就进全屏原生播放器；当前片源线路全失败才回退多源详情页。TMDB 精选卡仍走详情页。
 - 原生播放器整屏显示视频；控制栏提供播放 / 暂停、上一集 / 下一集、选集、线路、画面比例、倍速、信息。隐藏时左右 ±10 秒、长按 ±60 秒，OK 唤出 / 确认，返回先收面板再收控制栏最后退出；MENU/INFO 查看分辨率与缓冲。

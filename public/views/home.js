@@ -6,6 +6,7 @@ import { getJSON, imageUrl } from '../lib/api.js'
 import { fetchBrowsePage, browseCard, openBrowseCard } from '../lib/catalog.js'
 import { CATEGORIES, categoryForBoard } from '../lib/categories.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
+import { shell } from '../lib/shell.js'
 
 export { renderHome }
 
@@ -334,67 +335,125 @@ function switchHomeBoard(boardId, myToken) {
   grid.innerHTML = boardSkeleton(12)
   foot.innerHTML = ''
 
-  getJSON('/api/board?board=' + encodeURIComponent(boardId) + '&page=1&size=60')
+  ;(async () => {
+    let items = []
+    if (!shell.available) {
+      try {
+        const data = await getJSON('/api/board?board=' + encodeURIComponent(boardId) + '&page=1&size=60')
+        items = Array.isArray(data.items) ? data.items : []
+      } catch {}
+    }
+    if (!items.length) {
+      const data = await fetchBrowseFallback(category.id)
+      items = localCardItems(data.items, 60)
+    }
+    if (!fresh()) return
+    homeBoardCache.set(boardId, { items })
+    renderItems(items)
+  })().catch(error => {
+    if (!fresh()) return
+    grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单加载失败')}</p></div>`
+    foot.innerHTML = ''
+  })
+}
+
+// 榜单、Banner 在电视上不能依赖 Worker：Worker 域名直连会被 DNS 污染。
+// 本地片库接口已经能直连采集站，这里用首页分类的取数结果做兜底。
+function fetchBrowseFallback(categoryId, page = 1) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 12000)
+  return fetchBrowsePage(categoryId, page, { signal: controller.signal })
+    .catch(() => ({ items: [] }))
     .then(data => {
-      if (!fresh()) return
-      const items = Array.isArray(data.items) ? data.items : []
-      homeBoardCache.set(boardId, { items })
-      renderItems(items)
-    })
-    .catch(error => {
-      if (!fresh()) return
-      grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单加载失败')}</p></div>`
-      foot.innerHTML = ''
+      clearTimeout(timer)
+      return data
     })
 }
 
+function localCardItems(items, limit) {
+  const seen = new Set()
+  const list = []
+  for (const item of items || []) {
+    if (!item || !item.name || !item.pic) continue
+    const key = itemKey(item)
+    if (seen.has(key)) continue
+    seen.add(key)
+    list.push({
+      title: item.name,
+      cover: item.pic,
+      backdrop: item.pic,
+      year: item.year,
+      genres: item.type,
+      area: item.area,
+      episodes: item.remarks,
+      sourceId: item.sourceId,
+      sourceName: item.sourceName,
+      sourceUrl: item.sourceUrl,
+      itemId: item.id
+    })
+    if (list.length >= limit) break
+  }
+  return list
+}
+
 async function loadHomeFeatured(myToken) {
-  try {
-    const data = await getJSON('/api/discover')
-    if (myToken !== homeToken || data.provider !== 'tmdb') return
-
-    const picked = []
-    for (const section of data.sections || []) {
-      for (const item of section.items || []) {
-        if (!item || !item.backdrop || !item.title) continue
-        if (picked.some(row => row.title === item.title)) continue
-        picked.push(item)
-        if (picked.length >= FEATURED_LIMIT) break
+  let picked = []
+  // 原生壳不请求 Worker，省掉 DNS 污染后的无谓等待。
+  if (!shell.available) {
+    try {
+      const data = await getJSON('/api/discover')
+      if (myToken !== homeToken) return
+      if (data.provider === 'tmdb') {
+        for (const section of data.sections || []) {
+          for (const item of section.items || []) {
+            if (!item || !item.backdrop || !item.title) continue
+            if (picked.some(row => row.title === item.title)) continue
+            picked.push(item)
+            if (picked.length >= FEATURED_LIMIT) break
+          }
+          if (picked.length >= FEATURED_LIMIT) break
+        }
       }
-      if (picked.length >= FEATURED_LIMIT) break
+    } catch {}
+  }
+  if (myToken !== homeToken) return
+
+  if (!picked.length) {
+    const data = await fetchBrowseFallback('movie')
+    if (myToken !== homeToken) return
+    picked = localCardItems(data.items, FEATURED_LIMIT)
+  }
+  if (!picked.length) return
+
+  const featured = document.getElementById('homeFeatured')
+  const track = document.getElementById('featuredTrack')
+  if (!featured || !track || !track.isConnected) return
+  featured.hidden = false
+  document.body.classList.remove('home-no-hero')
+  track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
+  track.addEventListener('click', event => {
+    const card = event.target.closest('[data-featured]')
+    if (!card) return
+    const index = Number(card.dataset.featured)
+    const item = picked[index]
+    if (!item) return
+    if (index === homeActiveIndex) {
+      stopHomeAutoplay()
+      openFeatured(item)
+      return
     }
-    if (!picked.length) return
-
-    const featured = document.getElementById('homeFeatured')
-    const track = document.getElementById('featuredTrack')
-    if (!featured || !track || !track.isConnected) return
-    featured.hidden = false
-    document.body.classList.remove('home-no-hero')
-    track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
-    track.addEventListener('click', event => {
-      const card = event.target.closest('[data-featured]')
-      if (!card) return
-      const index = Number(card.dataset.featured)
-      const item = picked[index]
-      if (!item) return
-      if (index === homeActiveIndex) {
-        stopHomeAutoplay()
-        openFeatured(item)
-        return
-      }
-      selectFeatured(picked, index, myToken)
-      startHomeAutoplay(picked, myToken)
-    })
-    const scrim = document.getElementById('heroScrim')
-    scrim?.addEventListener('click', () => document.getElementById('heroAction')?.click())
-    scrim?.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' && event.key !== ' ') return
-      event.preventDefault()
-      document.getElementById('heroAction')?.click()
-    })
-    selectFeatured(picked, 0, myToken, false)
+    selectFeatured(picked, index, myToken)
     startHomeAutoplay(picked, myToken)
-  } catch {}
+  })
+  const scrim = document.getElementById('heroScrim')
+  scrim?.addEventListener('click', () => document.getElementById('heroAction')?.click())
+  scrim?.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    document.getElementById('heroAction')?.click()
+  })
+  selectFeatured(picked, 0, myToken, false)
+  startHomeAutoplay(picked, myToken)
 }
 
 function openFeatured(item) {
@@ -404,7 +463,11 @@ function openFeatured(item) {
     poster: item.cover,
     rate: item.rate,
     type: item.genres,
-    area: item.area
+    area: item.area,
+    sourceId: item.sourceId,
+    sourceName: item.sourceName,
+    sourceUrl: item.sourceUrl,
+    itemId: item.itemId
   })
 }
 
@@ -413,7 +476,7 @@ function featuredCard(item, index) {
   return `
     <button type="button" class="featured-card${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-featured="${index}" aria-label="${escAttr(item.title)}">
       <span class="featured-banner">
-        ${art ? `<img src="${escAttr(imageUrl(art))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span>${esc(firstChar(item.title))}</span>`}
+        ${art ? `<img src="${escAttr(imageUrl(art, item.sourceId))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span>${esc(firstChar(item.title))}</span>`}
         <span class="featured-progress" aria-hidden="true"></span>
       </span>
     </button>

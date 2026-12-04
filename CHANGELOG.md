@@ -58,7 +58,8 @@
 - 海报行统一 6 列；焦点从金色描边改成白色光晕 + 放大，滚动时为片名留出安全边距。
 - 进入页面后自动把焦点放到第一张海报，不用先按方向键。
 - 详情、搜索、片库、设置的卡片、按钮、开关、选中态统一成同一套黑白灰；片源行隐去接口地址，一屏能多看两行。
-- 前端资源随 APK 打包，壳从 `appassets` 本地域加载，启动不再等远端 HTML；`/api/sources`、`/api/config`、`/api/search`、`/api/detail`、`/api/browse`、`/api/img`、`/api/m3u8`、`/api/probe`、`/api/ping` 都由壳内直接访问上游，榜单 / 发现 / TVBox / 更新检查仍透传 Worker。
+- 前端资源随 APK 打包，壳从 `appassets` 本地域加载，启动不再等远端 HTML；`/api/sources`、`/api/config`、`/api/search`、`/api/detail`、`/api/browse`、`/api/img`、`/api/m3u8`、`/api/probe`、`/api/ping` 都由壳内直接访问上游，TVBox / 更新检查仍透传 Worker。
+- 电视直连没有代理时 Worker 域名会被 DNS 污染（`2a03:2880::`），`/api/discover`、`/api/board` 不再让首页空白：失败后改用本地 `/api/browse` 的片库结果生成 Banner 与榜单；搜索结果改用 `textContent` + `appendChild`，兼容电视 WebView 缺失的 `replaceChildren`。
 - 完整片源地址从网页可见的 `assets/web-config.json` 移到 `res/raw/tvhub_config.json`，内置缓存、降级搜索、片库类目发现、清单改写与安全校验都留在壳里，网页侧只拿公开配置。
 - 增加原生启动层；本地资源异常自动回退远端站点，外部链接交给系统浏览器。
 - 电视壳里带片源信息的卡片改成「选中即播」：只取当前片源详情就进全屏原生播放器，不再先渲染多源详情页；当前片源线路全失败才回退详情页换源，TMDB 精选卡仍走详情。
