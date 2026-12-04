@@ -1403,11 +1403,6 @@ button.browse-tab {
   min-width: 0;
 }
 
-/* 只有新插入的卡片淡入；重排或更新时复用旧节点，动画不会重放，图片也不会跳 */
-.poster-card.is-new {
-  animation: fade-up 0.32s ease both;
-}
-
 .poster-card:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;

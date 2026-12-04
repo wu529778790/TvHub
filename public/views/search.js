@@ -459,9 +459,6 @@ function renderResults() {
     if (!card) {
       card = createPosterCard(group, index)
       card.dataset.key = key
-      card.classList.add('is-new')
-      // 重排时节点会被移出再插回，动画会重头播；播完就摘掉类，旧卡片不再反复淡入
-      card.addEventListener('animationend', () => card.classList.remove('is-new'), { once: true })
     }
     updatePosterCard(card, group, index)
     fragment.append(card)
@@ -525,7 +522,7 @@ function posterCard(group, index) {
   const favorite = isFavorite(groupKey(group))
   const meta = [group.year, group.type, group.area].filter(Boolean).join(' · ')
   return `
-    <article class="poster-card" data-group="${index}" tabindex="0" role="link" aria-label="打开 ${escAttr(group.title)}" style="animation-delay:${Math.min(index * 18, 220)}ms">
+    <article class="poster-card" data-group="${index}" tabindex="0" role="link" aria-label="打开 ${escAttr(group.title)}">
       <div class="poster-frame">
         <span class="poster-fallback">${esc(firstChar(group.title))}</span>
         ${image ? `<img class="poster-img" src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
