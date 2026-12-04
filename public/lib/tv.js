@@ -194,6 +194,8 @@ function candidates(root) {
     if (element.disabled) continue
     if (element.getAttribute('aria-hidden') === 'true') continue
     if (element.closest('[hidden]')) continue
+    // 明确标成不可聚焦的元素（比如左上角 logo）不要参与遥控器焦点
+    if (element.getAttribute('tabindex') === '-1') continue
     const rect = element.getBoundingClientRect()
     if (rect.width < 4 || rect.height < 4) continue
     const style = getComputedStyle(element)

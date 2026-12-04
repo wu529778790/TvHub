@@ -28,7 +28,7 @@
 
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="#/" aria-label="TvHub 首页">
+      <a class="brand" href="#/" aria-label="TvHub 首页" tabindex="-1">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 64 64" fill="none">
             <rect x="8" y="13" width="48" height="38" rx="8" stroke="currentColor" stroke-width="3.2"/>
@@ -54,6 +54,13 @@
         <input id="globalKeyword" type="search" autocomplete="off" spellcheck="false" placeholder="片名、剧名或演员" aria-label="搜索影视">
         <button type="submit">搜索</button>
       </form>
+
+      <a class="header-icon header-search-icon" href="#/search" aria-label="搜索" title="搜索">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </a>
 
       <a class="header-icon" href="#/sources" data-nav="sources" aria-label="设置" title="设置">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">

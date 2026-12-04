@@ -166,8 +166,45 @@ html.tv .header-search-form button {
   font-size: 0.75rem;
 }
 
-/* 顶栏已经用「片源」直达设置页，遥控器不需要再多一个齿轮入口 */
+/* 电视顶栏只留两个小图标：搜索和设置，不再占一整条输入框 */
+html.tv .nav,
+html.tv .header-search-form {
+  display: none;
+}
+
 html.tv .header-icon {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.55rem;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.55);
+  opacity: 0.72;
+  transition: opacity 0.18s ease, background 0.18s ease;
+}
+
+html.tv .header-icon + .header-icon {
+  margin-left: 0.55rem;
+}
+
+/* 搜索图标作为右侧图标组的起点，把两个图标一起推到右上角 */
+html.tv .header-search-icon {
+  margin-left: auto;
+}
+
+html.tv .header-icon svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+html.tv .header-icon:focus {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.16);
+  outline: none;
+}
+
+html:not(.tv) .header-search-icon {
   display: none;
 }
 
@@ -1106,42 +1143,60 @@ html.tv .featured-progress {
   background: rgba(255, 255, 255, 0.9);
 }
 
-/* 焦点只留一圈细白线，不再放大发光 */
-html.tv .shelf-card:focus .shelf-poster,
-html.tv .poster-card:focus .poster-frame {
-  transform: scale(1.025);
-  border-color: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0.35rem 1rem rgba(0, 0, 0, 0.55);
-  outline: 0.05rem solid rgba(255, 255, 255, 0.72);
-  outline-offset: 0.08rem;
-}
-
+/* Apple TV 式选中：可点元素给底色 + 细白边，不做粗框大光晕 */
 html.tv a:focus,
 html.tv button:focus,
 html.tv input:focus,
 html.tv [tabindex]:focus {
-  outline: 0.055rem solid rgba(255, 255, 255, 0.62);
-  outline-offset: 0.07rem;
+  outline: none;
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 0.55rem;
+  box-shadow: none;
+}
+
+html.tv .header-icon:focus,
+html.tv .browse-tab:focus,
+html.tv .btn:focus,
+html.tv .ep-btn:focus,
+html.tv .filter-chip:focus,
+html.tv .source-row:focus,
+html.tv .sp-row:focus {
+  background-color: rgba(255, 255, 255, 0.16);
+  outline: 0.055rem solid rgba(255, 255, 255, 0.72);
+  outline-offset: 0.05rem;
+}
+
+html.tv .featured-card:focus,
+html.tv .poster-card:focus,
+html.tv .shelf-card:focus {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 0.6rem;
+}
+
+html.tv .featured-card:focus .featured-banner,
+html.tv .poster-card:focus .poster-frame,
+html.tv .shelf-card:focus .shelf-poster {
+  transform: scale(1.02);
+  border-color: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 0 0 0.3rem rgba(255, 255, 255, 0.16), 0 0.35rem 1rem rgba(0, 0, 0, 0.55);
 }
 
 html.tv .brand:focus,
 html.tv .nav a:focus,
-html.tv .header-search-form button:focus,
 html.tv #heroScrim:focus {
+  background: none;
   outline: none;
 }
 
-html.tv .ep-btn:focus,
-html.tv .filter-chip:focus,
-html.tv .sp-row:focus,
-html.tv .btn:focus,
-html.tv .source-row:focus {
-  outline: 0.055rem solid rgba(255, 255, 255, 0.62);
-  outline-offset: 0.07rem;
+html.tv .brand {
+  pointer-events: none;
+  opacity: 0.42;
 }
 
 html.tv .browse-tab.is-active {
   color: #fff;
+  background-color: rgba(255, 255, 255, 0.08);
+  border-radius: 0.5rem;
 }
 
 html.tv .browse-tab.is-active::after {
