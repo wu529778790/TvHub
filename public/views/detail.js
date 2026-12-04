@@ -532,7 +532,7 @@ function tvDetailMarkup(view) {
     </section>
 
     <aside class="detail-drawer" id="sourceDrawer" hidden>
-      <button type="button" class="drawer-scrim" data-close-drawer aria-label="关闭片源面板"></button>
+      <button type="button" class="drawer-scrim" data-close-drawer tabindex="-1" aria-label="关闭片源面板"></button>
       <section class="drawer-panel" role="dialog" aria-modal="true" aria-label="片源与线路">
         <button type="button" class="drawer-close" data-close-drawer aria-label="关闭">×</button>
         <aside class="source-panel" id="altSources" aria-label="片源与线路" data-nav="column">
@@ -542,7 +542,7 @@ function tvDetailMarkup(view) {
     </aside>
 
     <aside class="detail-drawer" id="episodeDrawer" hidden>
-      <button type="button" class="drawer-scrim" data-close-drawer aria-label="关闭选集"></button>
+      <button type="button" class="drawer-scrim" data-close-drawer tabindex="-1" aria-label="关闭选集"></button>
       <section class="drawer-panel" role="dialog" aria-modal="true" aria-label="选集">
         <button type="button" class="drawer-close" data-close-drawer aria-label="关闭">×</button>
         ${episodesMarkup()}

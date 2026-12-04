@@ -262,10 +262,19 @@ function handlePlayerKey(event, active) {
   return false
 }
 
+// 抽屉是模态层：打开时方向键只在层内活动，不能跑到遮罩背后被盖住的卡片上。
+function activeModal() {
+  if (typeof document === 'undefined') return null
+  const drawers = document.querySelectorAll('.detail-drawer:not([hidden])')
+  return drawers.length ? drawers[drawers.length - 1] : null
+}
+
 function candidates(root) {
-  const scope = root || (typeof document !== 'undefined' && document.getElementById('app')) || document
+  const modal = root ? null : activeModal()
+  const scope = root || modal || (typeof document !== 'undefined' && document.getElementById('app')) || document
   // 同一份 DOM 上反复按方向键时直接复用上次结果：这是长按不掉帧的关键。
-  if (!root && !poolDirty && poolCache) return poolCache
+  // 模态层随时会开关，不做跨次缓存。
+  if (!root && !modal && !poolDirty && poolCache) return poolCache
   const list = []
   for (const element of scope.querySelectorAll(SELECTOR)) {
     if (element.disabled) continue
@@ -279,7 +288,7 @@ function candidates(root) {
     if (style.visibility === 'hidden' || style.opacity === '0') continue
     list.push(element)
   }
-  if (!root) {
+  if (!root && !modal) {
     poolCache = list
     poolDirty = false
   }
