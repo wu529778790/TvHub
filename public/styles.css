@@ -1672,21 +1672,8 @@ button.browse-tab {
 
 .detail {
   position: relative;
-  padding: 14px 0 10px;
+  padding: 12px 0 10px;
   animation: fade-up 0.35s ease both;
-}
-
-/* 详情页也进入沉浸模式：顶栏让位给返回按钮和播放器 */
-body.is-detail .site-header {
-  display: none;
-}
-
-/* 桌面上别让 16:9 播放器占满一屏把标题挤到折叠线以下 */
-@media (min-width: 901px) {
-  body.is-detail .detail {
-    max-width: 1100px;
-    margin-inline: auto;
-  }
 }
 
 .detail-back {
@@ -2244,7 +2231,19 @@ body.drawer-open {
   font-weight: 600;
 }
 
-/* ---------- source panel（详情抽屉内） ---------- */
+/* ---------- watch layout / source panel ---------- */
+
+/* 网页端详情：左播放器、右线路与测速面板，选集在播放器下方 */
+.watch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 288px;
+  gap: 16px;
+  align-items: start;
+}
+
+.watch-main {
+  min-width: 0;
+}
 
 .source-panel {
   position: sticky;
@@ -3440,6 +3439,22 @@ body.drawer-open {
 }
 
 /* ---------- responsive ---------- */
+
+@media (max-width: 1160px) {
+  .watch-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 窄屏上先看播放器，片源面板排到下面 */
+  .watch-main {
+    order: -1;
+  }
+
+  .source-panel {
+    position: static;
+    max-height: 320px;
+  }
+}
 
 @media (max-width: 900px) {
   .wrap {

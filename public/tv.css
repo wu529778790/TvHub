@@ -514,6 +514,11 @@ html.tv body.is-detail #app {
   padding-top: 0;
 }
 
+/* 电视播放页是沉浸式的：顶栏让位给标题行和播放器 */
+html.tv body.is-detail .site-header {
+  display: none;
+}
+
 html.tv .detail {
   --tv-detail-w: min(100%, calc((100vh - 9.4rem) * 16 / 9));
   display: flex;

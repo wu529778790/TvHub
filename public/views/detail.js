@@ -4,12 +4,13 @@ import { state, persistSkip, findWatch } from '../lib/store.js'
 import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
 import { esc, escAttr, firstChar, baseTitle, titlesMatch } from '../lib/text.js'
 import { betterItem, buildGroups, groupKey } from '../lib/group.js'
-import { collectItemsProgressive, enabledSources, imageUrl, posterSrc } from '../lib/api.js'
+import { collectItemsProgressive, imageUrl, posterSrc } from '../lib/api.js'
 import { isFavorite, toggleFavorite } from '../lib/favorites.js'
 import { preloadHls } from '../lib/hls.js'
 import { goSearch } from './search.js'
 import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHint, updatePlayerStage } from './line-panel.js'
 import { stopMediaTests } from './media-test.js'
+import { tvMode } from '../lib/tv.js'
 import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine } from './lines.js'
 import {
   renderEpisodes,
@@ -192,40 +193,69 @@ async function resumeFromMeta(title, year, meta) {
 }
 
 function renderDetailShell(title, year, meta) {
-  const info = meta || {}
   const poster = metaPosterUrl(meta)
-  const total = enabledSources().length
 
-  // 骨架按新的单栏详情版式排：返回 + 播放器 + 操作栏 + 海报/标题信息区。
+  // 网页端骨架按两栏版式排：播放器 + 操作栏 + 标题区，右侧预留线路面板，
+  // 主体回来时是同一套网格尺寸，播放器不会从整屏宽突然缩成两栏。
+  const skeletonPlayer = `
+    <div class="player-shell loading-player-shell${poster ? ' has-poster' : ''}">
+      ${poster ? `<img class="loading-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
+      <div class="loading-player-overlay">
+        <span class="spinner"></span>
+        <p id="detailLoadingText">正在查找《${esc(title)}》…</p>
+      </div>
+    </div>
+
+    <div class="player-bar" aria-hidden="true">
+      <div class="player-actions">
+        <span class="loading-chip"></span>
+        <span class="loading-chip"></span>
+        <span class="loading-chip"></span>
+        <span class="loading-chip"></span>
+      </div>
+    </div>
+  `
+
+  if (tvMode) {
+    // 电视端一屏版式：播放器占满剩余高度，标题区在上方，加载时不留两栏空隙。
+    app.innerHTML = `
+      <section class="detail detail-loading">
+        <span class="loading-back" aria-hidden="true"></span>
+        ${skeletonPlayer}
+        <div class="detail-info detail-info-skeleton" aria-hidden="true">
+          <span class="skeleton-poster detail-loading-poster"></span>
+          <div class="detail-title">
+            <div class="loading-head-main">
+              <span class="loading-title"></span>
+              <span class="loading-meta"><i></i><i></i><i></i></span>
+            </div>
+            <span class="loading-fav"></span>
+          </div>
+        </div>
+      </section>
+    `
+    return
+  }
+
   app.innerHTML = `
     <section class="detail detail-loading">
-      <span class="loading-back" aria-hidden="true"></span>
-      <div class="player-shell loading-player-shell${poster ? ' has-poster' : ''}">
-        ${poster ? `<img class="loading-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
-        <div class="loading-player-overlay">
-          <span class="spinner"></span>
-          <p id="detailLoadingText">正在查找《${esc(title)}》…</p>
-        </div>
-      </div>
+      <div class="watch-layout">
+        <div class="watch-main">
+          ${skeletonPlayer}
 
-      <div class="player-bar" aria-hidden="true">
-        <div class="player-actions">
-          <span class="loading-chip"></span>
-          <span class="loading-chip"></span>
-          <span class="loading-chip"></span>
-          <span class="loading-chip"></span>
-        </div>
-      </div>
-
-      <div class="detail-info detail-info-skeleton" aria-hidden="true">
-        <span class="skeleton-poster detail-loading-poster"></span>
-        <div class="detail-title">
-          <div class="loading-head-main">
-            <span class="loading-title"></span>
-            <span class="loading-meta"><i></i><i></i><i></i></span>
+          <div class="detail-title" aria-hidden="true">
+            <div class="loading-head-main">
+              <span class="loading-title"></span>
+              <span class="loading-meta"><i></i><i></i><i></i></span>
+            </div>
+            <span class="loading-fav"></span>
           </div>
-          <span class="loading-fav"></span>
         </div>
+
+        <aside class="source-panel loading-panel" aria-label="片源与线路">
+          <span class="loading-panel-head"></span>
+          ${Array.from({ length: 5 }, () => '<span class="loading-panel-row"></span>').join('')}
+        </aside>
       </div>
     </section>
   `
@@ -380,6 +410,151 @@ function renderNotFound(title, detail) {
   document.getElementById('notFoundBack')?.addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = '#/'))
 }
 
+function playerMarkup(poster, overlayLabel, overlayNote) {
+  return `
+    <div class="player-shell" id="playerShell">
+      <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" tabindex="0" hidden></video>
+      <iframe id="mediaFrame" class="player-media player-frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer" title="视频播放器" hidden></iframe>
+      <div class="player-overlay" id="playerOverlay" tabindex="0" role="button" aria-label="播放">
+        <div class="overlay-inner">
+          <span class="play-big">${ICONS.play}</span>
+          <b id="overlayLabel">${esc(overlayLabel)}</b>
+          <small id="overlayNote">${esc(overlayNote)}</small>
+        </div>
+      </div>
+      <div class="player-message" id="playerMessage"></div>
+      <div class="player-stage" id="playerStage" hidden><i></i><span id="playerStageText"></span></div>
+      <div class="player-loading" id="playerLoading" hidden><span class="spinner"></span></div>
+    </div>
+  `
+}
+
+function controlsMarkup() {
+  return `
+    <div class="player-bar">
+      <div class="player-actions">
+        <button type="button" class="btn btn-small" id="prevEp">上一集</button>
+        <button type="button" class="btn btn-small" id="nextEp">下一集</button>
+        <button type="button" class="btn btn-small btn-ghost" id="skipBtn" aria-expanded="false" aria-controls="skipPanel">片头片尾</button>
+        <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
+      </div>
+    </div>
+
+    <div class="skip-panel" id="skipPanel" hidden>
+      <span class="skip-info" id="skipInfo">片头未设置 · 片尾未设置</span>
+      <div class="skip-actions">
+        <button type="button" class="btn btn-small" id="skipIntro">片头设为此处</button>
+        <button type="button" class="btn btn-small" id="skipOutro">片尾设为此处</button>
+        <label class="skip-auto"><input type="checkbox" id="skipAuto" checked> 自动跳过</label>
+        <button type="button" class="btn btn-small btn-ghost" id="skipClear">清除</button>
+      </div>
+    </div>
+  `
+}
+
+function episodesMarkup() {
+  return `
+    <section class="episodes" id="episodeSection" hidden>
+      <div class="ep-head">
+        <div class="ep-title">
+          <h2>选集</h2>
+          <p id="epMeta"></p>
+        </div>
+        <button type="button" class="btn btn-small btn-ghost" id="epOrder">倒序</button>
+      </div>
+      <div class="ep-grid" id="episodeGrid"></div>
+    </section>
+  `
+}
+
+function detailTitleMarkup(group, remarks, favorite) {
+  return `
+    <div class="detail-title">
+      <div class="detail-title-main">
+        <h1>${esc(group.title)}</h1>
+        <p class="detail-meta" id="detailMeta">${detailMetaBits(group, state.detailMeta)}</p>
+        <p class="detail-remarks" id="detailRemarks"${remarks ? '' : ' hidden'}>${esc(remarks)}</p>
+      </div>
+      <button type="button" class="btn btn-ghost${favorite ? ' is-on' : ''}" id="detailFav">${favorite ? '★ 已收藏' : '☆ 收藏'}</button>
+    </div>
+  `
+}
+
+// 网页端：左播放器、右线路与测速面板，选集在播放器下方。
+function webDetailMarkup(view) {
+  return `
+    <section class="detail">
+      <div class="watch-layout">
+        <div class="watch-main">
+          ${playerMarkup(view.poster, view.overlayLabel, view.overlayNote)}
+          ${controlsMarkup()}
+          ${detailTitleMarkup(view.group, view.remarks, view.favorite)}
+          ${episodesMarkup()}
+        </div>
+        <aside class="source-panel" id="altSources" aria-label="片源与线路"></aside>
+      </div>
+    </section>
+  `
+}
+
+// 电视端：标题与操作在播放器上方，片源和选集走抽屉，一屏放完。
+function tvDetailMarkup(view) {
+  const { group } = view
+  return `
+    <section class="detail">
+      <button type="button" class="detail-back" id="detailBack">← 返回</button>
+
+      <div class="detail-stage">
+        ${playerMarkup(view.poster, view.overlayLabel, view.overlayNote)}
+        ${controlsMarkup()}
+      </div>
+
+      <div class="detail-info">
+        <div class="detail-poster-wrap">
+          ${view.poster
+            ? `<img class="detail-poster" src="${escAttr(view.poster)}" alt="" referrerpolicy="no-referrer">`
+            : `<span class="detail-poster detail-poster-fallback">${esc(firstChar(group.title))}</span>`}
+        </div>
+        <div class="detail-copy">
+          <p class="detail-kicker">片源聚合</p>
+          <div class="detail-title">
+            <div class="detail-title-main">
+              <h1>${esc(group.title)}</h1>
+              <p class="detail-meta" id="detailMeta">${detailMetaBits(group, state.detailMeta)}</p>
+              <p class="detail-remarks" id="detailRemarks"${view.remarks ? '' : ' hidden'}>${esc(view.remarks)}</p>
+            </div>
+          </div>
+          <div class="detail-actions">
+            <button type="button" class="btn btn-primary" id="detailPlay">${esc(view.overlayLabel)}</button>
+            <button type="button" class="btn btn-ghost${view.favorite ? ' is-on' : ''}" id="detailFav">${view.favorite ? '★ 已收藏' : '☆ 收藏'}</button>
+            <button type="button" class="btn btn-ghost" id="detailSourcesBtn">片源</button>
+            <button type="button" class="btn btn-ghost" id="detailEpisodesBtn">选集</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="detail-drawer" id="sourceDrawer" hidden>
+      <button type="button" class="drawer-scrim" data-close-drawer aria-label="关闭片源面板"></button>
+      <section class="drawer-panel" role="dialog" aria-modal="true" aria-label="片源与线路">
+        <button type="button" class="drawer-close" data-close-drawer aria-label="关闭">×</button>
+        <aside class="source-panel" id="altSources" aria-label="片源与线路">
+          <p class="drawer-empty">正在取线路…</p>
+        </aside>
+      </section>
+    </aside>
+
+    <aside class="detail-drawer" id="episodeDrawer" hidden>
+      <button type="button" class="drawer-scrim" data-close-drawer aria-label="关闭选集"></button>
+      <section class="drawer-panel" role="dialog" aria-modal="true" aria-label="选集">
+        <button type="button" class="drawer-close" data-close-drawer aria-label="关闭">×</button>
+        ${episodesMarkup()}
+        <p class="drawer-empty">线路到达后显示选集</p>
+      </section>
+    </aside>
+  `
+}
+
 function showDetail(group, meta, options = {}) {
   setTitle(group.title)
   resetOverlayHint()
@@ -416,117 +591,28 @@ function showDetail(group, meta, options = {}) {
   const poster = posterSrc(group) || metaPosterUrl(state.detailMeta)
   const remarks = group.remarks || (state.detailMeta && state.detailMeta.remarks) || ''
 
-  app.innerHTML = `
-    <section class="detail">
-      <button type="button" class="detail-back" id="detailBack">← 返回</button>
-
-      <div class="detail-stage">
-        <div class="player-shell" id="playerShell">
-          <video id="mediaVideo" class="player-media" controls playsinline preload="metadata" tabindex="0" hidden></video>
-          <iframe id="mediaFrame" class="player-media player-frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer" title="视频播放器" hidden></iframe>
-          <div class="player-overlay" id="playerOverlay" tabindex="0" role="button" aria-label="播放">
-            <div class="overlay-inner">
-              <span class="play-big">${ICONS.play}</span>
-              <b id="overlayLabel">${esc(overlayLabel)}</b>
-              <small id="overlayNote">${esc(overlayNote)}</small>
-            </div>
-          </div>
-          <div class="player-message" id="playerMessage"></div>
-          <div class="player-stage" id="playerStage" hidden><i></i><span id="playerStageText"></span></div>
-          <div class="player-loading" id="playerLoading" hidden><span class="spinner"></span></div>
-        </div>
-
-        <div class="player-bar">
-          <div class="player-actions">
-            <button type="button" class="btn btn-small" id="prevEp">上一集</button>
-            <button type="button" class="btn btn-small" id="nextEp">下一集</button>
-            <button type="button" class="btn btn-small btn-ghost" id="skipBtn" aria-expanded="false" aria-controls="skipPanel">片头片尾</button>
-            <a class="btn btn-small btn-ghost" id="rawLink" target="_blank" rel="noopener noreferrer" hidden>源地址</a>
-          </div>
-        </div>
-
-        <div class="skip-panel" id="skipPanel" hidden>
-          <span class="skip-info" id="skipInfo">片头未设置 · 片尾未设置</span>
-          <div class="skip-actions">
-            <button type="button" class="btn btn-small" id="skipIntro">片头设为此处</button>
-            <button type="button" class="btn btn-small" id="skipOutro">片尾设为此处</button>
-            <label class="skip-auto"><input type="checkbox" id="skipAuto" checked> 自动跳过</label>
-            <button type="button" class="btn btn-small btn-ghost" id="skipClear">清除</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="detail-info">
-        <div class="detail-poster-wrap">
-          ${poster
-            ? `<img class="detail-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">`
-            : `<span class="detail-poster detail-poster-fallback">${esc(firstChar(group.title))}</span>`}
-        </div>
-        <div class="detail-copy">
-          <p class="detail-kicker">片源聚合</p>
-          <div class="detail-title">
-            <div class="detail-title-main">
-              <h1>${esc(group.title)}</h1>
-              <p class="detail-meta" id="detailMeta">${detailMetaBits(group, state.detailMeta)}</p>
-              <p class="detail-remarks" id="detailRemarks"${remarks ? '' : ' hidden'}>${esc(remarks)}</p>
-            </div>
-          </div>
-          <div class="detail-actions">
-            <button type="button" class="btn btn-primary" id="detailPlay">${esc(overlayLabel)}</button>
-            <button type="button" class="btn btn-ghost${isFavorite(groupKey(group)) ? ' is-on' : ''}" id="detailFav">${isFavorite(groupKey(group)) ? '★ 已收藏' : '☆ 收藏'}</button>
-            <button type="button" class="btn btn-ghost" id="detailSourcesBtn">片源</button>
-            <button type="button" class="btn btn-ghost" id="detailEpisodesBtn">选集</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <aside class="detail-drawer" id="sourceDrawer" hidden>
-      <button type="button" class="drawer-scrim" data-close-drawer aria-label="关闭片源面板"></button>
-      <section class="drawer-panel" role="dialog" aria-modal="true" aria-label="片源与线路">
-        <button type="button" class="drawer-close" data-close-drawer aria-label="关闭">×</button>
-        <aside class="source-panel" id="altSources" aria-label="片源与线路">
-          <p class="drawer-empty">正在取线路…</p>
-        </aside>
-      </section>
-    </aside>
-
-    <aside class="detail-drawer" id="episodeDrawer" hidden>
-      <button type="button" class="drawer-scrim" data-close-drawer aria-label="关闭选集"></button>
-      <section class="drawer-panel" role="dialog" aria-modal="true" aria-label="选集">
-        <button type="button" class="drawer-close" data-close-drawer aria-label="关闭">×</button>
-        <section class="episodes" id="episodeSection" hidden>
-          <div class="ep-head">
-            <div class="ep-title">
-              <h2>选集</h2>
-              <p id="epMeta"></p>
-            </div>
-            <button type="button" class="btn btn-small btn-ghost" id="epOrder">倒序</button>
-          </div>
-          <div class="ep-grid" id="episodeGrid"></div>
-        </section>
-        <p class="drawer-empty">线路到达后显示选集</p>
-      </section>
-    </aside>
-  `
+  const favorite = isFavorite(groupKey(group))
+  app.innerHTML = tvMode
+    ? tvDetailMarkup({ group, poster, overlayLabel, overlayNote, remarks, favorite })
+    : webDetailMarkup({ group, poster, overlayLabel, overlayNote, remarks, favorite })
 
   const overlay = document.getElementById('playerOverlay')
   overlay.style.backgroundImage = poster ? `url("${poster}")` : ''
-
   overlay.addEventListener('click', playInitial)
-  document.getElementById('detailFav').addEventListener('click', () => toggleFavorite(group, true))
-  document.getElementById('detailBack').addEventListener('click', () => {
+
+  document.getElementById('detailFav')?.addEventListener('click', () => toggleFavorite(group, true))
+  document.getElementById('detailBack')?.addEventListener('click', () => {
     if (history.length > 1) history.back()
     else location.hash = '#/'
   })
-  document.getElementById('detailPlay').addEventListener('click', () => {
+  document.getElementById('detailPlay')?.addEventListener('click', () => {
     closeDetailDrawers(false)
     playInitial()
   })
-  document.getElementById('detailSourcesBtn').addEventListener('click', event => {
+  document.getElementById('detailSourcesBtn')?.addEventListener('click', event => {
     openDetailDrawer('sources', event.currentTarget)
   })
-  document.getElementById('detailEpisodesBtn').addEventListener('click', event => {
+  document.getElementById('detailEpisodesBtn')?.addEventListener('click', event => {
     openDetailDrawer('episodes', event.currentTarget)
   })
   document.querySelectorAll('[data-close-drawer]').forEach(button => {

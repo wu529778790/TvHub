@@ -176,29 +176,31 @@ try {
   })
 
   await step(page, '详情页结构', async () => {
-    const shape = await page.evaluate(() => ({
-      back: !!document.getElementById('detailBack'),
-      player: !!document.getElementById('mediaVideo'),
-      overlay: !!document.getElementById('playerOverlay'),
-      episodeGrid: !!document.getElementById('episodeGrid'),
-      sourcesPanel: !!document.getElementById('altSources'),
-      actions: ['detailPlay', 'detailFav', 'detailSourcesBtn', 'detailEpisodesBtn'].every(id => !!document.getElementById(id)),
-      favInActions: !!document.querySelector('.detail-actions #detailFav'),
-      drawers: document.querySelectorAll('.detail-drawer').length,
-      drawersClosed: [...document.querySelectorAll('.detail-drawer')].every(drawer => drawer.hidden),
-      infoBelow: (() => {
-        const info = document.querySelector('.detail-info')
-        const player = document.getElementById('playerShell')
-        if (!info || !player) return false
-        return info.getBoundingClientRect().top >= player.getBoundingClientRect().bottom - 1
-      })()
-    }))
-    for (const key of ['back', 'player', 'overlay', 'episodeGrid', 'sourcesPanel', 'actions', 'favInActions']) {
+    const shape = await page.evaluate(() => {
+      const panel = document.getElementById('altSources')
+      const main = document.querySelector('.watch-main')
+      const panelBox = panel ? panel.getBoundingClientRect() : null
+      const mainBox = main ? main.getBoundingClientRect() : null
+      return {
+        player: !!document.getElementById('mediaVideo'),
+        overlay: !!document.getElementById('playerOverlay'),
+        episodeGrid: !!document.getElementById('episodeGrid'),
+        sourcesPanel: !!panel,
+        layout: !!document.querySelector('.watch-layout > .watch-main') && !!document.querySelector('.watch-layout > .source-panel'),
+        favInTitle: !!document.querySelector('.detail-title #detailFav'),
+        episodeBelowPlayer: !!document.querySelector('.watch-main #episodeSection'),
+        back: !!document.getElementById('detailBack'),
+        drawers: document.querySelectorAll('.detail-drawer').length,
+        panelRight: !!panelBox && !!mainBox && panelBox.left >= mainBox.right - 1,
+        headerVisible: getComputedStyle(document.querySelector('.site-header')).display !== 'none'
+      }
+    })
+    for (const key of ['player', 'overlay', 'episodeGrid', 'sourcesPanel', 'layout', 'favInTitle', 'episodeBelowPlayer', 'headerVisible']) {
       if (!shape[key]) errors.push(`详情页缺少 ${key}`)
     }
-    if (!shape.infoBelow) errors.push('网页端详情信息区没有排在播放器下方')
-    if (shape.drawers !== 2) errors.push('详情页抽屉不是片源/选集两个')
-    if (!shape.drawersClosed) errors.push('详情页抽屉默认没有隐藏')
+    if (shape.back) errors.push('网页详情页仍保留返回按钮')
+    if (shape.drawers) errors.push('网页详情页不该出现抽屉')
+    if (!shape.panelRight) errors.push('网页详情页线路面板没有在播放器右侧')
     if (!(await page.locator('.sp-head #retestBtn').count())) errors.push('测速按钮没有放到线路面板标题处')
     if (await page.locator('.player-actions #retestBtn').count()) errors.push('播放器操作栏仍保留测速按钮')
     if (await page.locator('.sp-manage').count()) errors.push('线路面板仍保留管理入口')
@@ -215,21 +217,9 @@ try {
       page.waitForFunction(() => document.querySelectorAll('[data-line]').length >= 2, null, { timeout: 10000 })
     )
 
-    const openDrawer = async (buttonId, drawerId) => {
-      await page.locator(buttonId).click()
-      await page.waitForFunction(id => !document.getElementById(id)?.hidden, drawerId, { timeout: 5000 })
-      if (!(await page.evaluate(() => document.body.classList.contains('drawer-open')))) {
-        errors.push('打开抽屉后页面没有锁定滚动')
-      }
-    }
-
-    // 片源抽屉：打开 → 换线 → 自动关闭
-    await openDrawer('#detailSourcesBtn', 'sourceDrawer')
     const hasLine = await count(page, '[data-line]')
     if (!hasLine) {
       warnings.push('没有可用线路，跳过换线/选集检查')
-      await page.keyboard.press('Escape')
-      await page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
     } else {
       const picked = await page.evaluate(() => {
         const rows = [...document.querySelectorAll('[data-line]')]
@@ -240,9 +230,6 @@ try {
         target.click()
         return target.getAttribute('data-line')
       })
-      await soft('换线后片源抽屉没有自动关闭', () =>
-        page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
-      )
       if (picked != null) {
         await page.waitForFunction(index => {
           const row = document.querySelector(`[data-line="${index}"]`)
@@ -252,24 +239,13 @@ try {
         warnings.push('只有一条线路，跳过换线检查')
       }
 
-      // 选集抽屉：打开 → 点第 2 集 → 自动关闭
       const hasEpisode = await count(page, '[data-ep]')
       if (hasEpisode > 1) {
-        await openDrawer('#detailEpisodesBtn', 'episodeDrawer')
         await page.locator('[data-ep="1"]').click()
         await soft('选集后高亮没有更新', () =>
           page.waitForFunction(() => document.querySelector('.ep-btn.active')?.textContent === '02', null, { timeout: 5000 })
         )
-        await soft('选集后抽屉没有自动关闭', () =>
-          page.waitForFunction(() => document.getElementById('episodeDrawer').hidden, null, { timeout: 5000 })
-        )
       }
-
-      // 片源抽屉：点遮罩关闭 → 重新打开测速
-      await openDrawer('#detailSourcesBtn', 'sourceDrawer')
-      await page.locator('#sourceDrawer .drawer-scrim').click({ position: { x: 10, y: 10 } })
-      await page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
-      await openDrawer('#detailSourcesBtn', 'sourceDrawer')
 
       const retest = page.locator('#retestBtn')
       if (await retest.count() && await retest.isEnabled()) {
@@ -281,10 +257,6 @@ try {
           }, null, { timeout: 5000 })
         )
       }
-      await page.keyboard.press('Escape')
-      await soft('Esc 没有关闭片源抽屉', () =>
-        page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
-      )
     }
 
     if (await count(page, '#detailFav')) {
@@ -408,6 +380,16 @@ try {
     if (!tv.infoAbove) errors.push('电视端标题与操作没有排在播放器上方')
     if (!tv.backHidden) errors.push('电视端仍显示网页端返回按钮')
     if (!tv.posterHidden) errors.push('电视端仍显示网页端竖版海报')
+
+    // 电视端片源/选集走抽屉，网页端是常驻面板，这里只校验电视这套
+    if (await count(page, '#detailSourcesBtn')) {
+      await page.locator('#detailSourcesBtn').click()
+      if (await page.evaluate(() => document.getElementById('sourceDrawer')?.hidden !== false)) {
+        errors.push('电视端片源抽屉打不开')
+      }
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
+    }
   })
 
   console.log('')
