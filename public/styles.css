@@ -1292,6 +1292,13 @@ button.browse-tab {
   margin: 16px 0 22px;
 }
 
+/* 搜索中筛选栏还没内容：先占住高度，第一批发结果时网格不会被整体顶下去 */
+.search-view.is-searching .search-tools.is-placeholder {
+  visibility: hidden;
+  pointer-events: none;
+  min-height: 77px;
+}
+
 .filter-row {
   display: flex;
   align-items: center;
@@ -1394,6 +1401,10 @@ button.browse-tab {
 .poster-card {
   position: relative;
   min-width: 0;
+}
+
+/* 只有新插入的卡片淡入；重排或更新时复用旧节点，动画不会重放，图片也不会跳 */
+.poster-card.is-new {
   animation: fade-up 0.32s ease both;
 }
 
@@ -3655,6 +3666,10 @@ html:not(.tv) .source-list.is-scroll {
 
   .search-tools {
     gap: 8px;
+  }
+
+  .search-view.is-searching .search-tools.is-placeholder {
+    min-height: 74px;
   }
 
   .filter-label {

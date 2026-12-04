@@ -161,6 +161,9 @@ function renderAll() {
   state.groupsAll = buildGroups(state.search.items, state.search.keyword)
   const keywordKey = baseTitle(state.search.keyword)
   state.search.fuzzy = state.groupsAll.length > 0 && state.groupsAll.every(group => relevanceOf(group, keywordKey) >= 3)
+  // 搜索中先给筛选栏占好位置，避免第一批发结果时把网格整体顶下去
+  const view = document.querySelector('.search-view')
+  if (view) view.classList.toggle('is-searching', !state.search.finished)
   renderFilters()
   renderResults()
   renderSearchStatus()
@@ -273,9 +276,15 @@ function renderFilters() {
   if (!bar) return
 
   if (!state.groupsAll.length) {
-    bar.hidden = true
+    // 搜索中先摆一个不可见的占位块，免得结果回来时筛选栏突然插进来把网格顶下去
+    const waiting = state.search && !state.search.finished
+    bar.hidden = !waiting
+    bar.classList.toggle('is-placeholder', !!waiting)
+    if (waiting) bar.innerHTML = ''
     return
   }
+  bar.hidden = false
+  bar.classList.remove('is-placeholder')
 
   const typeCount = new Map()
   const yearCount = new Map()
@@ -342,13 +351,16 @@ function renderResults() {
   if (!grid || !state.search) return
 
   if (!state.groupsAll.length && !state.search.finished) {
-    grid.innerHTML = Array.from({ length: 10 }, () => `
-      <div class="poster-card skeleton-card">
-        <div class="poster-frame"></div>
-        <div class="skeleton-line"></div>
-        <div class="skeleton-line short"></div>
-      </div>
-    `).join('')
+    if (grid.dataset.mode !== 'skeleton') {
+      grid.dataset.mode = 'skeleton'
+      grid.innerHTML = Array.from({ length: 10 }, () => `
+        <div class="poster-card skeleton-card">
+          <div class="poster-frame"></div>
+          <div class="skeleton-line"></div>
+          <div class="skeleton-line short"></div>
+        </div>
+      `).join('')
+    }
     return
   }
 
@@ -370,6 +382,7 @@ function renderResults() {
   state.visibleGroups = groups
 
   if (!groups.length) {
+    grid.dataset.mode = 'empty'
     if (!state.search.total) {
       grid.innerHTML = `
         <div class="empty" style="grid-column:1/-1">
@@ -410,10 +423,83 @@ function renderResults() {
     return
   }
 
-  const fuzzyNote = state.search.fuzzy
-    ? '<div class="fuzzy-note"><b>没有精确匹配</b></div>'
-    : ''
-  grid.innerHTML = fuzzyNote + groups.map((group, index) => posterCard(group, index)).join('')
+  grid.dataset.mode = 'results'
+
+  // 按片名 + 年份复用旧卡片：每个片源回来都重建一遍 innerHTML 的话，
+  // 所有海报会重新淡入一次、图片重新解码，看起来就是整块在跳。
+  const existing = new Map()
+  for (const node of Array.from(grid.children)) {
+    const key = node.dataset && node.dataset.key
+    if (key) existing.set(key, node)
+  }
+
+  const fragment = document.createDocumentFragment()
+  if (state.search.fuzzy) fragment.append(fuzzyNoteNode())
+  groups.forEach((group, index) => {
+    const key = groupKey(group)
+    let card = existing.get(key)
+    if (card) {
+      existing.delete(key)
+      updatePosterCard(card, group, index)
+    } else {
+      card = createPosterCard(group, index)
+      card.dataset.key = key
+      card.classList.add('is-new')
+    }
+    fragment.append(card)
+  })
+  grid.replaceChildren(fragment)
+}
+
+function fuzzyNoteNode() {
+  const node = document.createElement('div')
+  node.className = 'fuzzy-note'
+  const label = document.createElement('b')
+  label.textContent = '没有精确匹配'
+  node.append(label)
+  return node
+}
+
+function createPosterCard(group, index) {
+  const template = document.createElement('template')
+  template.innerHTML = posterCard(group, index).trim()
+  return template.content.firstElementChild
+}
+
+function updatePosterCard(card, group, index) {
+  const meta = [group.year, group.type, group.area].filter(Boolean).join(' · ')
+  card.dataset.group = index
+  card.setAttribute('aria-label', `打开 ${group.title}`)
+  card.querySelector('.poster-title').textContent = group.title
+  card.querySelector('.poster-sub').textContent = meta || '年份未知'
+  card.querySelector('.poster-remarks').textContent = group.remarks || ''
+  card.querySelector('.badge').textContent = `${group.sources.length} 源`
+
+  const image = posterSrc(group)
+  const frame = card.querySelector('.poster-frame')
+  const current = frame.querySelector('.poster-img')
+  if (image) {
+    if (!current) {
+      const img = document.createElement('img')
+      img.className = 'poster-img'
+      img.alt = ''
+      img.loading = 'lazy'
+      img.referrerPolicy = 'no-referrer'
+      img.setAttribute('src', image)
+      frame.insertBefore(img, frame.querySelector('.poster-shade'))
+    } else if (current.getAttribute('src') !== image) {
+      current.setAttribute('src', image)
+    }
+  } else if (current) {
+    current.remove()
+  }
+
+  const favorite = isFavorite(groupKey(group))
+  const fav = card.querySelector('.fav-btn')
+  fav.dataset.fav = index
+  fav.classList.toggle('is-on', favorite)
+  fav.textContent = favorite ? '★' : '☆'
+  fav.setAttribute('aria-label', favorite ? '取消收藏' : '收藏')
 }
 
 function posterCard(group, index) {
