@@ -300,8 +300,9 @@ function moveFocus(direction) {
     return
   }
 
-  // 左右先在同行内找；同行没有候选时（比如行尾）按距离全局兜底
-  const tolerance = Math.max(from.height * 0.6, 24)
+  // 左右先在同行内找（行带取固定小容差，避免串到上方标题行的「查看全部」）；
+  // 同行没有候选时（比如行尾）按距离全局兜底
+  const tolerance = 24
   const inRow = pool.filter(element => {
     if (element === active) return false
     return Math.abs(element.getBoundingClientRect().top - from.top) <= tolerance
@@ -322,30 +323,72 @@ function moveFocus(direction) {
   if (best) focusEl(best)
 }
 
+// 判定候选是否基本叠在当前元素的纵向范围内：轮播条嵌在全屏 banner 底部、
+// 顶栏叠在 banner 上，这类嵌套布局只看 top 差值会误判，用重叠比例排除掉，
+// 保证从 banner 一按「下」就落到下面的第一行内容，分类 tab 也能正常切到。
+function mostlyOverlaps(from, rect) {
+  const overlap = Math.min(from.bottom, rect.bottom) - Math.max(from.top, rect.top)
+  if (overlap <= 0) return false
+  return overlap >= Math.min(from.height, rect.height) * 0.6
+}
+
 function pickRowNeighbor(from, pool, direction) {
-  const tolerance = Math.max(from.height * 0.6, 24)
-  let rowTop = null
+  const edge = 8
+  const rowEps = 24
+  const qualified = []
   for (const element of pool) {
     const rect = element.getBoundingClientRect()
     if (direction === 'down') {
-      if (rect.top <= from.top + tolerance) continue
-      if (rowTop === null || rect.top < rowTop) rowTop = rect.top
+      if (rect.top <= from.top + edge) continue
     } else {
-      if (rect.top >= from.top - tolerance) continue
-      if (rowTop === null || rect.top > rowTop) rowTop = rect.top
+      if (rect.top >= from.top - edge) continue
+    }
+    if (mostlyOverlaps(from, rect)) continue
+    qualified.push({ element, rect })
+  }
+  if (!qualified.length) return null
+
+  // 按 top 聚成行，按远近排序
+  const rows = []
+  for (const item of qualified.slice().sort((a, b) => a.rect.top - b.rect.top)) {
+    const row = rows.find(entry => Math.abs(entry.top - item.rect.top) <= rowEps)
+    if (row) {
+      row.items.push(item)
+      row.top = Math.min(row.top, item.rect.top)
+    } else {
+      rows.push({ top: item.rect.top, items: [item] })
     }
   }
-  if (rowTop === null) return null
+  rows.sort((a, b) => direction === 'down' ? a.top - b.top : b.top - a.top)
+
+  // 顶栏悬浮固定，上移时它总在视口最上方，会抢走本该落到内容行（如轮播条）的焦点：
+  // 若最近的行是顶栏、且更远处还有贴近视口顶部的内容行，优先内容行；
+  // 顶栏仍可从轮播条继续按上来到达。
+  if (direction === 'up' && rows.length > 1) {
+    const nearest = rows[0]
+    const next = rows[1]
+    if (nearest.items.every(item => item.element.closest('.site-header')) &&
+      next && next.top < 130) {
+      rows.shift()
+    }
+  }
+
+  // 下键跳过「只放得下小链接的行」（比如片单标题行的「查看全部」），直接落内容行；
+  // 上键不跳，这些链接仍然可以从下方的行按上来到达。
+  const MIN_ROW_HEIGHT = 32
+  let row = rows[0]
+  if (direction === 'down') {
+    row = rows.find(entry => entry.items.some(item => item.rect.height >= MIN_ROW_HEIGHT)) || rows[0]
+  }
+
   const startX = from.left + from.width / 2
   let best = null
   let bestDx = Infinity
-  for (const element of pool) {
-    const rect = element.getBoundingClientRect()
-    if (Math.abs(rect.top - rowTop) > tolerance) continue
-    const dx = Math.abs(rect.left + rect.width / 2 - startX)
+  for (const item of row.items) {
+    const dx = Math.abs(item.rect.left + item.rect.width / 2 - startX)
     if (dx < bestDx) {
       bestDx = dx
-      best = element
+      best = item.element
     }
   }
   return best

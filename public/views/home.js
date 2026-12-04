@@ -6,6 +6,7 @@ import { getJSON, imageUrl } from '../lib/api.js'
 import { fetchBrowsePage, browseCard, openBrowseCard } from '../lib/catalog.js'
 import { CATEGORIES, categoryForBoard } from '../lib/categories.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
+import { tvMode } from '../lib/tv.js'
 import { shell } from '../lib/shell.js'
 
 export { renderHome }
@@ -495,12 +496,34 @@ async function loadHomeFeatured(myToken) {
     const index = Number(card.dataset.featured)
     const item = picked[index]
     if (!item) return
+    if (tvMode) {
+      // 电视端焦点移到哪张卡大图就已经切到哪张，OK 直接开播，不再「先选中再点一次」
+      stopHomeAutoplay()
+      selectFeatured(picked, index, myToken)
+      openFeatured(item)
+      return
+    }
     if (index === homeActiveIndex) {
       stopHomeAutoplay()
       openFeatured(item)
       return
     }
     selectFeatured(picked, index, myToken)
+    startHomeAutoplay(picked, myToken)
+  })
+  // 电视端：焦点在轮播条上左右移动时实时切换大图（Apple TV 行为），
+  // 焦点离开轮播条后恢复自动轮播
+  track.addEventListener('focusin', event => {
+    if (!tvMode) return
+    const card = event.target.closest?.('[data-featured]')
+    if (!card) return
+    const index = Number(card.dataset.featured)
+    if (!picked[index]) return
+    stopHomeAutoplay()
+    selectFeatured(picked, index, myToken)
+  })
+  track.addEventListener('focusout', event => {
+    if (!tvMode || track.contains(event.relatedTarget)) return
     startHomeAutoplay(picked, myToken)
   })
   const scrim = document.getElementById('heroScrim')

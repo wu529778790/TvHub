@@ -1110,13 +1110,15 @@ html.tv [tabindex]:focus {
   outline: none;
 }
 
-/* 海报类：整卡放大并投出阴影，像被拿起来一样 */
+/* 海报类：整卡明显放大 + 白色泛光 + 投影，焦点一眼可辨 */
 html.tv .shelf-card:focus .shelf-poster,
 html.tv .poster-card:focus .poster-frame,
 html.tv .featured-card:focus .featured-banner {
-  transform: scale(1.07);
+  transform: scale(1.12);
   border-color: transparent;
-  box-shadow: 0 1.4rem 2.8rem rgba(0, 0, 0, 0.65);
+  box-shadow:
+    0 0 1.8rem rgba(255, 255, 255, 0.3),
+    0 1.6rem 3rem rgba(0, 0, 0, 0.72);
 }
 
 html.tv .shelf-card:focus .shelf-name,
@@ -1129,11 +1131,11 @@ html.tv .poster-card:focus .play-hint {
   transform: translate(-50%, -50%);
 }
 
-/* 小控件：轻微放大 + 文字提亮，给遥控器一个明显落点 */
+/* 小控件：明显放大 + 文字提亮，给遥控器一个清晰落点 */
 html.tv .header-icon:focus {
   opacity: 1;
   color: #fff;
-  transform: scale(1.15);
+  transform: scale(1.2);
 }
 
 html.tv .btn:focus,
@@ -1143,7 +1145,7 @@ html.tv .source-row:focus,
 html.tv .sp-row:focus,
 html.tv .browse-tab:focus {
   color: #fff;
-  transform: scale(1.06);
+  transform: scale(1.12);
 }
 
 html.tv .brand:focus,
