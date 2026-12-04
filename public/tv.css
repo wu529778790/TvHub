@@ -1121,9 +1121,10 @@ html.tv .featured-card:focus .featured-banner {
     0 1.6rem 3rem rgba(0, 0, 0, 0.72);
 }
 
+/* 焦点落在文案上时改用品牌黄，和「选中」的白字区分开 */
 html.tv .shelf-card:focus .shelf-name,
 html.tv .poster-card:focus .poster-title {
-  color: #fff;
+  color: var(--accent, #f4c15d);
 }
 
 html.tv .poster-card:focus .play-hint {
@@ -1131,7 +1132,7 @@ html.tv .poster-card:focus .play-hint {
   transform: translate(-50%, -50%);
 }
 
-/* 小控件：明显放大 + 文字提亮，给遥控器一个清晰落点 */
+/* 小控件：明显放大 + 文字转品牌黄，给遥控器一个清晰落点 */
 html.tv .header-icon:focus {
   opacity: 1;
   color: #fff;
@@ -1143,9 +1144,23 @@ html.tv .ep-btn:focus,
 html.tv .filter-chip:focus,
 html.tv .source-row:focus,
 html.tv .sp-row:focus,
-html.tv .browse-tab:focus {
-  color: #fff;
+html.tv .browse-tab:focus,
+html.tv .header-search-form button:focus {
+  color: var(--accent, #f4c15d);
   transform: scale(1.12);
+}
+
+/* 白底主按钮上黄字看不清，焦点态仍用深色字 */
+html.tv .btn-primary:focus {
+  color: #000;
+}
+
+/* 选中态的白字优先级高于焦点，这里显式让位给品牌黄 */
+html.tv .browse-tab.is-active:focus,
+html.tv .filter-chip.is-active:focus,
+html.tv .ep-btn.active:focus,
+html.tv .sp-line.is-active:focus {
+  color: var(--accent, #f4c15d);
 }
 
 html.tv .brand:focus,
@@ -1217,26 +1232,6 @@ html.tv .home-featured.is-loading .home-hero-skeleton {
 @keyframes tvHeroShimmer {
   from { background-position: 100% 0; }
   to { background-position: 0 0; }
-}
-
-html.tv .hero-skeleton-title {
-  position: absolute;
-  left: 3rem;
-  bottom: 9.2rem;
-  width: 17rem;
-  height: 2.2rem;
-  border-radius: 0.25rem;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-html.tv .hero-skeleton-meta {
-  position: absolute;
-  left: 3rem;
-  bottom: 8.4rem;
-  width: 9rem;
-  height: 0.45rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
 }
 
 html.tv .hero-skeleton-track {

@@ -89,9 +89,7 @@ function renderHome() {
           </div>
           <div class="home-featured-track" id="featuredTrack" role="tablist" aria-label="精选" data-nav="row"></div>
           <div class="home-hero-skeleton" aria-hidden="true">
-            <span class="hero-skeleton-title"></span>
-            <span class="hero-skeleton-meta"></span>
-            <div class="hero-skeleton-track"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="hero-skeleton-track"><i></i><i></i><i></i><i></i><i></i></div>
           </div>
         </div>
       </div>
