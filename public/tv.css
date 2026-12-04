@@ -64,11 +64,12 @@ html.tv .site-header {
   left: 0;
   z-index: 60;
   border-bottom: 0;
-  background: transparent;
+  /* 首屏横图有亮有暗（辛普森这种整屏黄），顶栏压一层很淡的暗角才稳定可读 */
+  background: linear-gradient(180deg, rgba(6, 8, 12, 0.5) 0%, rgba(6, 8, 12, 0.2) 60%, rgba(6, 8, 12, 0) 100%);
 }
 
 html.tv .site-header.is-scrolled {
-  background: transparent;
+  background: linear-gradient(180deg, rgba(6, 8, 12, 0.5) 0%, rgba(6, 8, 12, 0.2) 60%, rgba(6, 8, 12, 0) 100%);
   border-bottom: 0;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -146,8 +147,9 @@ html.tv .header-search-form {
   height: 2.2rem;
   padding: 0.16rem 0.16rem 0.16rem 0.8rem;
   border-radius: 999px;
-  border-color: rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  /* 深色玻璃：亮海报（辛普森那种整屏黄）上也看得清占位文案 */
+  background: rgba(8, 10, 14, 0.55);
 }
 
 html.tv .header-search-form:focus-within {
@@ -163,7 +165,7 @@ html.tv .header-search-form input {
 }
 
 html.tv .header-search-form input::placeholder {
-  color: var(--tv-faint);
+  color: rgba(255, 255, 255, 0.55);
 }
 
 html.tv .header-search-form .search-icon {
@@ -204,15 +206,20 @@ html.tv a.header-search-icon {
   display: none;
 }
 
+/* 电视端没有底部 tab bar，「我的片匣」只能从顶栏进 */
+html:not(.tv) .header-library-icon {
+  display: none;
+}
+
 html.tv .header-icon {
   display: grid;
   place-items: center;
   width: 2.1rem;
   height: 2.1rem;
   border-radius: 0.55rem;
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 255, 255, 0.55);
-  opacity: 0.72;
+  background: rgba(8, 10, 14, 0.45);
+  color: rgba(255, 255, 255, 0.72);
+  opacity: 0.85;
   transition: opacity 0.18s ease, background 0.18s ease;
   /* 搜索框和设置之间靠 margin，Chromium 83 的 flex 没有 gap */
   margin-left: 1.5rem;
@@ -835,6 +842,16 @@ html.tv .switch input:checked + span::after {
   background: #fff;
 }
 
+/* 遥控器聚焦时，焦点落在整个 label 上；给开关一圈品牌黄，别让它看起来没选中 */
+html.tv .switch:focus {
+  outline: none;
+}
+
+html.tv .switch:focus span {
+  box-shadow: 0 0 0 3px rgba(244, 193, 93, 0.55), 0 0 1.4rem rgba(244, 193, 93, 0.28);
+  transform: scale(1.12);
+}
+
 html.tv .btn {
   padding: 0.45rem 0.9rem;
   border-color: rgba(255, 255, 255, 0.14);
@@ -961,11 +978,13 @@ html.tv .site-footer {
 
 .tv-direct-poster {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  /* 四边各溢出 10%，模糊之后边缘不会露出透明边；不能用百分比 margin 居中，那个百分比按宽度算 */
+  top: -10%;
+  left: -10%;
   width: 120%;
   height: 120%;
-  margin: -60% 0 0 -60%;
+  /* 全局的 img { max-width: 100% } 会把它压回屏宽，右边就露出一条暗边 */
+  max-width: none;
   object-fit: cover;
   opacity: 0.22;
   filter: blur(6px);
@@ -985,11 +1004,51 @@ html.tv .site-footer {
   letter-spacing: 0.02em;
 }
 
+/* 同一块舞台的失败态：换掉转圈，给出原因和「重试 / 返回」，不回详情页 */
+.tv-stage-fail {
+  max-width: 40rem;
+  text-align: center;
+}
+
+.tv-stage-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.tv-direct-copy .tv-stage-reason {
+  margin: 0.7rem 0 0;
+  font-size: 1.1rem;
+  letter-spacing: 0;
+}
+
+.tv-direct-copy .tv-stage-detail {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: #8f9bb3;
+  letter-spacing: 0;
+}
+
+.tv-stage-actions {
+  margin-top: 1.9rem;
+}
+
+/* Chromium 83 没有 flex gap，按钮间距用 margin 写 */
+.tv-stage-actions > * + * {
+  margin-left: 0.9rem;
+}
+
+html.tv .tv-stage-actions .btn {
+  padding: 0.6rem 1.7rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+
 /* ---------- Apple TV 首屏收敛：背景是主角，控件退后 ---------- */
 
 html.tv .site-header {
-  /* 电视端顶栏只留 logo 和搜索，自己完全不挡背景海报 */
-  background: none;
+  /* 电视端顶栏只留 logo 和搜索，暗角只够读字，不挡背景海报 */
   border-bottom: 0;
   /* 往下翻海报时顶栏淡出，别和封面抢视线；焦点回到顶栏再回来 */
   transition: opacity 0.25s ease;
@@ -1128,6 +1187,25 @@ html.tv .poster-card:focus .play-hint {
   transform: translate(-50%, -50%);
 }
 
+/* 海报角上的收藏星标在电视上是死控件（遥控器够不到，收藏走详情页），收起来 */
+html.tv .poster-card .fav-btn {
+  display: none;
+}
+
+/* 片匣卡片角上的移除键：鼠标/触屏才用得上。
+   电视上它压在卡片里，按右键会先落到 × 上而不是下一张海报，直接收起。 */
+html.tv .lib-remove {
+  display: none;
+}
+
+/* 万一还有别的入口把焦点送进来，至少给一圈黄框 */
+html.tv .lib-remove:focus {
+  opacity: 1;
+  outline: 2px solid rgba(244, 193, 93, 0.95);
+  outline-offset: 2px;
+  transform: scale(1.2);
+}
+
 /* 小控件：明显放大 + 文字转品牌黄，给遥控器一个清晰落点 */
 html.tv .header-icon:focus {
   opacity: 1;
@@ -1187,10 +1265,22 @@ html.tv .sp-line.is-active {
   background: rgba(255, 255, 255, 0.1);
 }
 
-/* 播放遮罩面积太大，不适合放大，用内圈细线提示焦点 */
+/* 播放遮罩面积太大，不适合放大：用内圈亮线 + 播放键泛光提示焦点。
+   0.06rem 在电视字号下只有半个像素，等于没有焦点，必须用 px 写死。 */
 html.tv .player-overlay:focus {
-  outline: 0.06rem solid rgba(255, 255, 255, 0.7);
-  outline-offset: -0.35rem;
+  outline: 2px solid rgba(244, 193, 93, 0.95);
+  outline-offset: -8px;
+}
+
+html.tv .player-overlay:focus .play-big {
+  transform: scale(1.08);
+  border-color: var(--accent, #f4c15d);
+  background: rgba(244, 193, 93, 0.26);
+  box-shadow: 0 0 2rem rgba(244, 193, 93, 0.42);
+}
+
+html.tv .player-overlay:focus .overlay-inner b {
+  color: var(--accent, #f4c15d);
 }
 
 /* 轮播条保留「当前在播」的明暗对比即可，不再描边 */
@@ -1357,8 +1447,9 @@ html.tv .tv-search-chip {
 }
 
 html.tv .tv-search-chip:focus {
-  background: rgba(255, 255, 255, 0.92);
-  color: #0b0f16;
+  background: rgba(244, 193, 93, 0.18);
+  color: var(--accent, #f4c15d);
+  box-shadow: inset 0 0 0 2px rgba(244, 193, 93, 0.75);
   transform: scale(1.06);
 }
 

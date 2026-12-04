@@ -9,6 +9,26 @@ export { renderSources }
 
 /* ---------------- sources ---------------- */
 
+// 电视端开关：隐藏的 checkbox 不能聚焦，真正可聚焦的是外层 label。
+// 但 label 被激活时浏览器会把焦点转给 checkbox，焦点就落到一个看不见的元素上；
+// 这里在点击后把焦点还给 label，并同步 aria-checked。
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', event => {
+    const label = event.target && event.target.closest && event.target.closest('.switch')
+    if (!label) return
+    const input = label.querySelector('input')
+    if (!input) return
+    requestAnimationFrame(() => {
+      label.setAttribute('aria-checked', String(!!input.checked))
+      if (document.documentElement.classList.contains('tv') && document.activeElement === input) {
+        try {
+          label.focus({ preventScroll: true })
+        } catch {}
+      }
+    })
+  })
+}
+
 function renderSources() {
   setTitle('设置')
   const enabled = enabledSources()
@@ -28,7 +48,7 @@ function renderSources() {
       <section class="preference-panel" aria-labelledby="playPreferenceTitle">
         <h2 id="playPreferenceTitle">播放偏好</h2>
         <div class="source-row preference-row">
-          <label class="switch" aria-label="自动跳过片头片尾">
+          <label class="switch" role="switch" tabindex="0" aria-checked="${state.skip.auto !== false}" aria-label="自动跳过片头片尾">
             <input type="checkbox" id="settingsSkipAuto"${state.skip.auto !== false ? ' checked' : ''}>
             <span></span>
           </label>
@@ -400,7 +420,7 @@ function sourceRow(source, index, total) {
   const enabled = source.enabled !== false
   return `
     <div class="source-row${enabled ? '' : ' is-off'}" data-row="${escAttr(source.id)}">
-      <label class="switch" aria-label="启用 ${escAttr(source.name)}">
+      <label class="switch" role="switch" tabindex="0" aria-checked="${enabled}" aria-label="启用 ${escAttr(source.name)}">
         <input type="checkbox" data-toggle="${escAttr(source.id)}"${enabled ? ' checked' : ''}>
         <span></span>
       </label>

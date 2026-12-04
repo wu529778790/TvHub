@@ -93,7 +93,9 @@ function initTv() {
   document.addEventListener('focusin', event => {
     const target = event.target
     if (!target || !target.focus) return
-    ensureVisible(target)
+    // 首屏 hero 是整屏画面，横排贴底、大图在上；这里再按「底部留 64px」滚一次
+    // 会白白把大图顶裁掉 28px。hero 内部的焦点不做自动滚动。
+    if (!(target.closest && target.closest('.home-hero'))) ensureVisible(target)
     if (target.closest && target.closest('#app') && target.matches(SELECTOR)) {
       const route = location.hash
       focusMemory.set(route, elementKey(target))
@@ -168,6 +170,14 @@ function onKeyDown(event) {
     return
   }
 
+  // 复选框/单选框不算编辑态（见 isEditable），但 OK/空格仍要能切换
+  if (active && active.tagName === 'INPUT' && (active.type === 'checkbox' || active.type === 'radio') &&
+    (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault()
+    active.click()
+    return
+  }
+
   if (!active || active === document.body || !active.isConnected) {
     const direction = DIRECTIONS[event.key]
     if (direction) {
@@ -175,6 +185,15 @@ function onKeyDown(event) {
       focusFirst()
     }
     return
+  }
+
+  // 全屏等待层（取线路、换源）盖着列表时，方向键和 OK 都不要落到被盖住的卡片上：
+  // 焦点跑了，退出播放器后就回不到原来那张卡；再按一次 OK 还会重复起播
+  if (!activeModal() && document.querySelector('[data-tv-stage]')) {
+    if (DIRECTIONS[event.key] || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      return
+    }
   }
 
   if (handlePlayerKey(event, active)) return
@@ -218,7 +237,16 @@ function isEditable(element) {
   if (!element) return false
   const tag = element.tagName
   // 只读输入框在电视上只是入口（顶栏搜索），不能把方向键锁死在里面
-  if (tag === 'INPUT') return !element.readOnly
+  if (tag === 'INPUT') {
+    if (element.readOnly) return false
+    // 复选框/单选框/按钮型 input 不是文本编辑：方向键要能继续走，
+    // 否则焦点落到开关上就再也出不来（下滑片头片尾的自动跳过开关就是这种）。
+    const type = String(element.type || 'text').toLowerCase()
+    if (type === 'checkbox' || type === 'radio' || type === 'button' ||
+      type === 'submit' || type === 'reset' || type === 'range' ||
+      type === 'file' || type === 'color') return false
+    return true
+  }
   return tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable
 }
 
@@ -277,11 +305,11 @@ function handlePlayerKey(event, active) {
   return false
 }
 
-// 抽屉是模态层：打开时方向键只在层内活动，不能跑到遮罩背后被盖住的卡片上。
+// 抽屉和直通播放的失败舞台是模态层：打开时方向键只在层内活动，不能跑到遮罩背后被盖住的卡片上。
 function activeModal() {
   if (typeof document === 'undefined') return null
-  const drawers = document.querySelectorAll('.detail-drawer:not([hidden])')
-  return drawers.length ? drawers[drawers.length - 1] : null
+  const modals = document.querySelectorAll('.detail-drawer:not([hidden]), [data-tv-stage].is-decision')
+  return modals.length ? modals[modals.length - 1] : null
 }
 
 function candidates(root) {
@@ -299,6 +327,10 @@ function candidates(root) {
     if (element.getAttribute('tabindex') === '-1') continue
     // 0 尺寸基本等于 display:none 或被隐藏父级罩住，先廉价排除再去算样式
     if (!element.offsetWidth || !element.offsetHeight) continue
+    // 海报角上的收藏星标是鼠标/触屏的快捷入口：电视上它太小、没有焦点样式，
+    // 上下键落到上面会出现「画面没有任何焦点」的空按感。收藏走详情页按钮。
+    // 片匣卡片角上的移除键同理，而且它压在卡片里，按右键会先落到 × 上。
+    if (element.matches && (element.matches('.poster-card .fav-btn') || element.matches('.lib-remove'))) continue
     const style = getComputedStyle(element)
     if (style.visibility === 'hidden' || style.opacity === '0') continue
     list.push(element)
@@ -323,8 +355,11 @@ function focusFirst() {
   return true
 }
 
+// 元素的稳定标识：优先用 data-tv-key（比如「哪部片」），其次才是会随内容变化的 aria-label / 文本。
+// 观看记录卡片重铺后集数文案会变，按片名 key 才能把焦点找回同一张卡。
 function elementKey(element) {
-  return element.getAttribute('aria-label') ||
+  return element.getAttribute('data-tv-key') ||
+    element.getAttribute('aria-label') ||
     element.textContent.replace(/\s+/g, ' ').trim().slice(0, 60)
 }
 
@@ -337,10 +372,11 @@ function focusEl(element, options = {}) {
     element.focus()
   }
   // 首屏是一整屏海报：焦点一进这块区域就把画面送回顶部，展示完整大图。
-  // 横排贴在 hero 底部，只按「最小可见」滚动会停在半截画面——上半是大图下缘、下面露出内容行。
+  // 进到 hero 内部（大图 ↔ 底部横排）不再做 ensureVisible：
+  // 横排本来就贴着 hero 底边，按「底部留 64px」算会白白往下滚 28px，把大图顶部裁掉。
   const hero = element.closest && element.closest('.home-hero')
-  if (hero && !(previous && previous.closest && previous.closest('.home-hero'))) {
-    window.scrollTo(0, 0)
+  if (hero) {
+    if (!(previous && previous.closest && previous.closest('.home-hero'))) window.scrollTo(0, 0)
     return
   }
   // 首屏 Banner 这类占满视口的焦点不再做 ensureVisible，否则会被底部留白判断拉走页面
@@ -413,7 +449,9 @@ function moveFocus(direction, options = {}) {
     }
   }
   if (direction === 'down' && active.id === 'heroScrim') {
-    const first = document.querySelector('.home-featured-track .featured-card')
+    // 落到轮播条当前正在展示的那张，而不是第一张：否则按下键会顺手把大图换掉
+    const first = document.querySelector('.home-featured-track .featured-card.is-active') ||
+      document.querySelector('.home-featured-track .featured-card')
     if (first) {
       focusEl(first, options)
       return
@@ -435,20 +473,27 @@ function moveFocus(direction, options = {}) {
       return
     }
   }
-  // 顶栏元素不在页面焦点池里（池只扫 #app），左右在搜索框和设置之间显式连通
-  if (direction === 'right' && active.id === 'globalKeyword') {
-    const gear = document.querySelector('.site-header .header-icon:not(.header-search-icon)')
-    if (gear) {
-      focusEl(gear, options)
-      return
-    }
+  // 顶栏元素不在页面焦点池里（池只扫 #app），左右在搜索框和图标之间显式串起来：
+  // 搜索框 → 我的片匣 → 设置，反向同理。
+  const headerInput = document.querySelector('.site-header .header-search-form input')
+  const headerIcons = Array.from(document.querySelectorAll('.site-header .header-icon'))
+    .filter(element => element.offsetWidth && element.offsetHeight)
+  const iconIndex = headerIcons.indexOf(active)
+  if (direction === 'right' && active === headerInput && headerIcons[0]) {
+    focusEl(headerIcons[0], options)
+    return
   }
-  if (direction === 'left' && active.closest && active.closest('.site-header')) {
-    const input = document.querySelector('.site-header .header-search-form input')
-    if (input) {
-      focusEl(input, options)
-      return
-    }
+  if (direction === 'right' && iconIndex >= 0 && headerIcons[iconIndex + 1]) {
+    focusEl(headerIcons[iconIndex + 1], options)
+    return
+  }
+  if (direction === 'left' && iconIndex > 0) {
+    focusEl(headerIcons[iconIndex - 1], options)
+    return
+  }
+  if (direction === 'left' && iconIndex === 0 && headerInput) {
+    focusEl(headerInput, options)
+    return
   }
   // 缓存命中的元素可能刚被移除（observer 还没跑），先剔掉脱离文档的
   const pool = candidates().filter(element => element.isConnected)
@@ -635,7 +680,9 @@ function pickRowNeighbor(from, pool, direction) {
 
   // 下键跳过「只放得下小链接的行」（比如片单标题行的「查看全部」），直接落内容行；
   // 上键不跳，这些链接仍然可以从下方的行按上来到达。
-  const MIN_ROW_HEIGHT = 32
+  // 搜索页的类型/年份 chips 只有 30px 出头，阈值太高会被整行跳过，
+  // 从顶栏按下就落到海报上（还会先滚动），所以留到 28px。
+  const MIN_ROW_HEIGHT = 28
   let row = rows[0]
   if (direction === 'down') {
     row = rows.find(entry => entry.items.some(item => item.rect.height >= MIN_ROW_HEIGHT)) || rows[0]

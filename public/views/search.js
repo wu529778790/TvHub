@@ -133,6 +133,21 @@ function renderSearch(keyword, options = {}) {
   })
 
   paintSearch(true)
+
+  // 电视端进入搜索结果页时，焦点固定在顶栏搜索框（固定元素，不产生滚动），
+  // 不要自动落到第一张海报：第一行海报比可视区高，聚焦会触发 ensureVisible
+  // 向下滚 40 多像素，把「搜索结果」标题顶到固定顶栏下面，看起来像页面自己跳走了。
+  // 方向键交给用户自己决定；重复搜同一个词（reuse）也一样，避免从详情返回时又跳一次。
+  if (tvMode) {
+    const input = document.getElementById('globalKeyword')
+    if (input) {
+      try {
+        input.focus({ preventScroll: true })
+      } catch {
+        input.focus()
+      }
+    }
+  }
 }
 
 function startSearch(keyword) {
