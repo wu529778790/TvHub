@@ -84,7 +84,10 @@ svg {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -1;
   pointer-events: none;
   background:
@@ -429,7 +432,10 @@ html:not(.tv) .nav {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -1;
   background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 9px);
   opacity: 0.5;
@@ -610,7 +616,10 @@ html:not(.tv) .nav {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: grid;
   place-items: center;
   color: rgba(255, 255, 255, 0.22);
@@ -862,7 +871,10 @@ body.is-home.home-no-hero .site-header {
 
 .home-hero-art {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background-position: center 28%;
   background-size: cover;
   opacity: 0;
@@ -876,7 +888,10 @@ body.is-home.home-no-hero .site-header {
 
 .home-hero-scrim {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   cursor: pointer;
   background:
     linear-gradient(90deg, rgba(6, 7, 10, 0.9) 0%, rgba(6, 7, 10, 0.5) 45%, rgba(6, 7, 10, 0.05) 100%),
@@ -1433,7 +1448,10 @@ button.browse-tab {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1445,7 +1463,10 @@ button.browse-tab {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: grid;
   place-items: center;
   font-family: var(--serif);
@@ -1460,7 +1481,10 @@ button.browse-tab {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 40%, rgba(0, 0, 0, 0.62));
   opacity: 0.85;
   transition: opacity 0.25s ease;
@@ -1908,7 +1932,10 @@ body.drawer-open {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   border: 0;
@@ -1925,7 +1952,10 @@ body.drawer-open {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 5;
   display: grid;
   place-items: center;
@@ -1943,7 +1973,10 @@ body.drawer-open {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: radial-gradient(60% 60% at 50% 45%, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.78));
 }
 
@@ -2075,7 +2108,10 @@ body.drawer-open {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 3;
   display: grid;
   place-items: center;
@@ -2257,7 +2293,10 @@ body.drawer-open {
 /* 详情抽屉：片源和选集按需出现，不再和主画面常驻分栏 */
 .detail-drawer {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 90;
   display: flex;
   justify-content: flex-end;
@@ -2271,7 +2310,10 @@ body.drawer-open {
 
 .drawer-scrim {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   border: 0;
   background: transparent;
   cursor: default;
@@ -3238,7 +3280,10 @@ html:not(.tv) .source-list.is-scroll {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -3252,7 +3297,10 @@ html:not(.tv) .source-list.is-scroll {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: radial-gradient(70% 70% at 50% 45%, rgba(8, 9, 12, 0.2), rgba(8, 9, 12, 0.86));
 }
 
@@ -3262,7 +3310,10 @@ html:not(.tv) .source-list.is-scroll {
   right: 0;
   bottom: 0;
   left: 0;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 2;
   display: grid;
   place-content: center;

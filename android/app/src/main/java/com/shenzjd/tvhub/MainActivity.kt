@@ -200,7 +200,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (!errorPanel.isShown) webView.requestFocus()
+        if (!errorPanel.isShown) {
+            webView.requestFocus()
+            // 从桌面/最近任务重新进来时 WebView 还停在原滚动位置，回到首页要重新从 banner 看起。
+            // 详情页/搜索页不动，避免从播放器返回时把用户跳走。
+            webView.evaluateJavascript(
+                "(function(){try{if(location.hash===''||location.hash==='#/')window.scrollTo(0,0)}catch(e){}return true})()",
+                null
+            )
+        }
         if (!updateChecked) {
             updateChecked = true
             checkUpdate()

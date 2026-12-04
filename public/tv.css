@@ -414,13 +414,15 @@ html.tv .home-page {
 }
 
 html.tv .home-hero {
-  min-height: 100vh;
+  /* 顶栏把内容整体下移了，首屏再按 100vh 会把精选卡片顶出视口 */
+  min-height: calc(100vh - var(--tv-header));
   border-radius: 0;
 }
 
 html.tv .home-hero-copy {
   left: max(2rem, calc((100vw - 1240px) / 2 + 2rem));
-  bottom: 10rem;
+  /* 精选卡片占底部约 13rem，标题必须抬到卡片上方，别压在海报上 */
+  bottom: 16rem;
 }
 
 html.tv .home-hero-title {

@@ -538,14 +538,7 @@ function setHeroCopy(item, animate, myToken) {
     title.textContent = item.title
     meta.textContent = [item.year, item.rate ? `★ ${item.rate.toFixed(1)}` : '', item.kind === 'tv' ? '剧集' : '电影']
       .filter(Boolean).join(' · ')
-    action.onclick = () => openTitle(item.title, item.year, {
-      title: item.title,
-      year: item.year,
-      poster: item.cover,
-      rate: item.rate,
-      type: item.genres,
-      area: item.area
-    })
+    action.onclick = () => openFeatured(item)
     copy.classList.remove('is-changing')
   }
 
@@ -564,7 +557,7 @@ function selectFeatured(items, activeIndex, myToken = homeToken, animate = true)
   if (activeIndex === homeActiveIndex && animate) return
   homeActiveIndex = activeIndex
 
-  setHeroArt(item.backdrop ? imageUrl(item.backdrop) : '', animate)
+  setHeroArt(item.backdrop ? imageUrl(item.backdrop, item.sourceId) : '', animate)
   setHeroCopy(item, animate, myToken)
 
   const track = document.getElementById('featuredTrack')
