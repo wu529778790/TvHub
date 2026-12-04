@@ -14,6 +14,7 @@ export {
   lineQualityLabel,
   lineCaption,
   lineTestState,
+  markLineVerified,
   qualityLabelOf,
   hlsErrorText,
   formatClock,
@@ -97,12 +98,12 @@ function lineTest(line) {
   return Object.prototype.hasOwnProperty.call(state.tests, url) ? state.tests[url] : undefined
 }
 
-// 试播通过的排前面，失败的最后；同档按首片加载时间排
+// 试播通过的排前面，失败的最后；超时算「没测出来」，排在未测速之前、确定失败之后
 function lineTestRank(line) {
   const test = lineTest(line)
   if (!test) return 50000
-  if (!test.ok) return 0
-  return 100000 - Math.min(test.ms, 30000)
+  if (!test.ok) return test.soft ? 40000 : 0
+  return 100000 - Math.min(test.ms || 4000, 30000)
 }
 
 function qualityLabelOf(height) {
@@ -122,10 +123,29 @@ function lineTestState(line) {
   if (url && state.testing.has(url)) return { text: '试播中…', tone: 'busy' }
   const test = lineTest(line)
   if (!test) return { text: '未测速', tone: '' }
-  if (!test.ok) return { text: test.reason || '无法播放', tone: 'bad' }
+  if (!test.ok) {
+    // 超时只是没测出来，点击照样能播，别写成「失败」吓走用户
+    if (test.soft) return { text: '未确认', tone: 'warn', hint: `${test.reason || '试播超时'}，可直接点开试播` }
+    return { text: test.reason || '无法播放', tone: 'bad' }
+  }
+  if (test.manual) {
+    const quality = qualityLabelOf(test.height)
+    return { text: (quality ? quality + ' · ' : '') + '可播放', tone: 'ok' }
+  }
   const quality = qualityLabelOf(test.height)
   const text = (quality ? quality + ' · ' : '') + test.ms + 'ms'
   return { text, tone: test.ms < 1200 ? 'ok' : test.ms < 3000 ? 'warn' : 'bad' }
+}
+
+// 用户手动点开并真的出画面了：把之前的超时/失败结果改写成已验证，面板别再挂着红字
+function markLineVerified(url, height) {
+  if (!url) return
+  const test = state.tests[url]
+  if (test && test.ok) {
+    if (height) test.height = Number(height) || test.height
+    return
+  }
+  state.tests[url] = { ok: true, ms: 0, height: Number(height) || 0, manual: true, at: Date.now() }
 }
 
 function lineQualityLabel(name) {
@@ -153,6 +173,9 @@ function lineCaption(line) {
 
 function hlsErrorText(details) {
   const value = String(details || '')
+  if (/manifestLoadTimeOut/i.test(value)) return '清单加载超时'
+  if (/levelLoadTimeOut/i.test(value)) return '子清单加载超时'
+  if (/fragLoadTimeOut/i.test(value)) return '分片加载超时'
   if (/manifestParsing|levelParsing/i.test(value)) return '清单格式异常'
   if (/manifestLoad/i.test(value)) return '清单加载失败'
   if (/levelLoad/i.test(value)) return '子清单加载失败'

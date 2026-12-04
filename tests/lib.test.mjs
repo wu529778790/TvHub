@@ -11,7 +11,8 @@ import {
 import { buildGroups, groupTypes } from '../public/lib/group.js'
 import { CATEGORIES, categoryById, categoryForBoard } from '../public/lib/categories.js'
 import { resumeMeta } from '../public/lib/nav.js'
-import { mediaKind, formatClock, resumeStubIndex, lineTestTargets } from '../public/lib/media.js'
+import { mediaKind, formatClock, resumeStubIndex, lineTestTargets, lineTestState, lineTestRank, markLineVerified } from '../public/lib/media.js'
+import { state } from '../public/lib/store.js'
 import { fallbackQueryOf } from '../src/search-title.js'
 import { rewriteManifest } from '../src/lib/manifest.js'
 import { assertPublicUrl } from '../src/lib/url.js'
@@ -173,6 +174,37 @@ test('测速覆盖全部可试线路并跳过已测线路', () => {
     tested: { [lines[0].episodes[0].url]: { ok: true } }
   })
   assert.equal(skipTested.length, 9)
+})
+
+test('试播超时不算死线路，点开播放后改判可播放', () => {
+  const line = { episodes: [{ name: '第1集', url: 'https://cdn.example.com/a.m3u8' }] }
+  const url = line.episodes[0].url
+  const untested = { episodes: [{ name: '第1集', url: 'https://cdn.example.com/b.m3u8' }] }
+  state.tests = {}
+
+  state.tests[url] = { ok: false, soft: true, reason: '试播超时', ms: 12000 }
+  const soft = lineTestState(line)
+  assert.equal(soft.text, '未确认')
+  assert.equal(soft.tone, 'warn')
+  assert.ok(soft.hint.includes('试播超时'))
+
+  state.tests[url] = { ok: false, reason: '分片加载失败', ms: 900 }
+  assert.equal(lineTestState(line).tone, 'bad')
+  assert.equal(lineTestState(line).text, '分片加载失败')
+  assert.ok(lineTestRank(line) === 0)
+
+  state.tests[url] = { ok: false, soft: true, reason: '试播超时', ms: 12000 }
+  assert.ok(lineTestRank(untested) > lineTestRank(line))
+  assert.ok(lineTestRank(line) > 0)
+
+  markLineVerified(url, 720)
+  assert.equal(lineTestState(line).text, '720p · 可播放')
+  assert.equal(lineTestState(line).tone, 'ok')
+
+  markLineVerified(url, 1080)
+  assert.equal(lineTestState(line).text, '1080p · 可播放')
+
+  state.tests = {}
 })
 
 test('时间格式：一小时以内不显示小时位', () => {

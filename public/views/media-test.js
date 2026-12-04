@@ -8,6 +8,16 @@ export { stopMediaTests, registerMediaTest, probeMedia }
 
 const activeMediaTests = new Set()
 
+// 试播只负责排个大概：慢和「探测失败」要分开，超时不能当成不能播
+const PROBE_IDLE_MS = 12000
+const PROBE_BUDGET_MS = 24000
+
+function softError(message) {
+  const error = new Error(message)
+  error.soft = true
+  return error
+}
+
 function stopMediaTests() {
   state.testToken += 1
   state.testing.clear()
@@ -27,7 +37,8 @@ async function probeMedia(url, token, sourceId) {
   const Hls = await loadHls().catch(() => null)
   if (token !== state.testToken) throw new Error('已取消')
   if (Hls && Hls.isSupported()) return testHlsPlayback(Hls, url, token, sourceId)
-  return testNativeVideo(proxyManifestUrl(url, sourceId), token)
+  // 原生 HLS（Safari）：清单代理失败时同样回退直连一次
+  return testNativeVideo(proxyManifestUrl(url, sourceId), token, url)
 }
 
 function makeTestVideo() {
@@ -46,21 +57,25 @@ function testHlsPlayback(Hls, url, token, sourceId) {
   return new Promise((resolve, reject) => {
     const video = makeTestVideo()
     const started = performance.now()
+    const proxyUrl = proxyManifestUrl(url, sourceId)
+    let usingProxy = proxyUrl !== url
+    let retriedDirect = false
+
+    // 和正式播放保持同一套超时与重试：试播比播放更严，正常线路会被误判成失败
     const hls = new Hls({
       enableWorker: true,
       lowLatencyMode: false,
-      manifestLoadingTimeOut: 7000,
+      manifestLoadingTimeOut: 8000,
       manifestLoadingMaxRetry: 0,
-      levelLoadingTimeOut: 7000,
-      levelLoadingMaxRetry: 0,
-      fragLoadingTimeOut: 8000,
-      fragLoadingMaxRetry: 0,
+      levelLoadingTimeOut: 8000,
+      levelLoadingMaxRetry: 1,
+      fragLoadingTimeOut: 12000,
+      fragLoadingMaxRetry: 1,
       maxBufferLength: 4,
       maxMaxBufferLength: 8
     })
     let settled = false
-    const timer = setTimeout(() => finish(new Error('试播超时')), 9000)
-    const unregister = registerMediaTest(() => finish(new Error('已取消')))
+    let timer = null
     const finish = (error, data) => {
       if (settled) return
       settled = true
@@ -72,10 +87,29 @@ function testHlsPlayback(Hls, url, token, sourceId) {
       if (error) reject(error)
       else resolve(data)
     }
+    const unregister = registerMediaTest(() => finish(new Error('已取消')))
+    // 每次有进展就重新计时，慢但能播的线路不该被判死；总时长仍有上限，别堵住后面的线路
+    const arm = () => {
+      clearTimeout(timer)
+      const left = PROBE_BUDGET_MS - (performance.now() - started)
+      timer = setTimeout(() => finish(softError('试播超时')), Math.max(1500, Math.min(PROBE_IDLE_MS, left)))
+    }
+    arm()
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data || !data.fatal) return
-      finish(new Error(hlsErrorText(data.details)))
+      const details = String(data.details || '')
+      // 清单代理遇到不兼容写法时和正式播放一样回退直连一次
+      if (usingProxy && !retriedDirect && /^(?:manifest|level)(?:Load|Parsing)/i.test(details)) {
+        retriedDirect = true
+        usingProxy = false
+        hls.loadSource(url)
+        arm()
+        return
+      }
+      const text = hlsErrorText(details)
+      finish(/timeout/i.test(details) ? softError(text) : new Error(text))
     })
+    hls.on(Hls.Events.LEVEL_LOADED, arm)
     hls.on(Hls.Events.FRAG_LOADED, () => {
       const height = video.videoHeight ||
         (hls.levels && hls.levels[0] && hls.levels[0].height) || 0
@@ -83,20 +117,21 @@ function testHlsPlayback(Hls, url, token, sourceId) {
     })
     hls.once(Hls.Events.MANIFEST_PARSED, () => {
       if (settled) return
+      arm()
       video.play().catch(() => {})
     })
-    hls.loadSource(proxyManifestUrl(url, sourceId))
+    hls.loadSource(proxyUrl)
     hls.attachMedia(video)
   })
 }
 
-function testNativeVideo(src, token) {
+function testNativeVideo(src, token, fallbackSrc) {
   return new Promise((resolve, reject) => {
     const video = makeTestVideo()
     const started = performance.now()
     let settled = false
-    const timer = setTimeout(() => finish(new Error('试播超时')), 8000)
-    const unregister = registerMediaTest(() => finish(new Error('已取消')))
+    let retried = !fallbackSrc || fallbackSrc === src
+    const timer = setTimeout(() => finish(softError('试播超时')), 15000)
     const finish = (error, data) => {
       if (settled) return
       settled = true
@@ -107,10 +142,22 @@ function testNativeVideo(src, token) {
       if (error) reject(error)
       else resolve(data)
     }
+    const unregister = registerMediaTest(() => finish(new Error('已取消')))
     video.addEventListener('loadedmetadata', () => {
       finish(null, { ms: performance.now() - started, height: video.videoHeight || 0 })
     }, { once: true })
-    video.addEventListener('error', () => finish(new Error('无法加载')), { once: true })
+    video.addEventListener('error', () => {
+      if (settled) return
+      // 清单代理失败不代表直连不行，和网页播放器一样回退一次
+      if (!retried) {
+        retried = true
+        video.src = fallbackSrc
+        video.load()
+        video.play().catch(() => {})
+        return
+      }
+      finish(new Error('无法加载'))
+    })
     video.src = src
     video.load()
     video.play().catch(() => {})

@@ -325,6 +325,7 @@ async function runLineTest(target, token) {
     if (token !== state.testToken) return
     state.tests[target.url] = {
       ok: false,
+      soft: !!(error && error.soft),
       ms: Math.round(performance.now() - started),
       height: 0,
       reason: (error && error.message) || '无法播放',
@@ -384,7 +385,12 @@ function settleBestLine() {
     state.autoPlayOnTest = false
     state.playIntent = false
     updateOverlayLabel()
-    setMessage('线路都没通过试播')
+    // 全是超时就别说「没通过试播」，慢线路点开往往能放
+    const softOnly = state.lines.some(line => {
+      const test = lineTest(line)
+      return !!test && !test.ok && test.soft
+    })
+    setMessage(softOnly ? '线路试播超时，点一条线路手动播放' : '线路都没通过试播')
     return
   }
 

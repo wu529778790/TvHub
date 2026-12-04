@@ -174,6 +174,7 @@ function linePanelRow(index) {
   const tag = lineTag(line) || lineQualityLabel(line.lineName)
   const dotTone = latency.tone === 'warn' ? 'ok' : latency.tone || 'idle'
   const title = line.sourceName + ' · ' + line.lineName +
+    (latency.hint ? `（${latency.hint}）` : '') +
     (isInsecureLine(line) ? '（http 线路，HTTPS 页面可能被浏览器拦截）' : '')
   return `<button type="button" class="sp-row sp-line${active ? ' is-active' : ''}" data-line="${index}" aria-pressed="${active}" title="${escAttr(title)}">
     <span class="sp-dot ${dotTone}"></span>

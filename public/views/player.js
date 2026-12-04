@@ -3,7 +3,7 @@ import { state, persistWatch, persistSkip, findWatch } from '../lib/store.js'
 import { showToast } from '../lib/ui.js'
 import { esc, escAttr, episodeNumber, isRecord } from '../lib/text.js'
 import { groupKey } from '../lib/group.js'
-import { mediaKind, proxyManifestUrl, lineTest, isInsecureLine, lineCaption, shortSourceName, formatClock } from '../lib/media.js'
+import { mediaKind, proxyManifestUrl, lineTest, markLineVerified, isInsecureLine, lineCaption, shortSourceName, formatClock } from '../lib/media.js'
 import { loadHls } from '../lib/hls.js'
 import { shell, onShellEvent } from '../lib/shell.js'
 import { renderAltSources, updateOverlayLabel, playbackStarted, updatePlayerStage } from './line-panel.js'
@@ -744,6 +744,9 @@ onShellEvent(event => {
     state.player.nativeReady = true
     state.player.nativeTime = position
     state.player.nativeDuration = duration
+    // 原生播放器已经出画面，这条线路就是可用的
+    const episode = state.lines[state.lineIndex] && state.lines[state.lineIndex].episodes[state.episodeIndex]
+    markLineVerified(episode && episode.url, 0)
     hideLoading()
     setMessage('')
     updatePlayerStage()

@@ -12,6 +12,7 @@ import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHin
 import { stopMediaTests } from './media-test.js'
 import { tvMode } from '../lib/tv.js'
 import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine } from './lines.js'
+import { markLineVerified } from '../lib/media.js'
 import {
   renderEpisodes,
   playInitial,
@@ -629,6 +630,9 @@ function showDetail(group, meta, options = {}) {
   video.addEventListener('playing', () => {
     hideLoading()
     setMessage('')
+    // 真的出画面了，比任何试播结论都可信：把这条线路标成可播放
+    const episode = state.lines[state.lineIndex] && state.lines[state.lineIndex].episodes[state.episodeIndex]
+    markLineVerified(episode && episode.url, video.videoHeight)
     updatePlayerStage()
     renderAltSources(state.group)
   })
