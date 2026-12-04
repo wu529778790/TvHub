@@ -433,19 +433,37 @@ function renderResults() {
     if (key) existing.set(key, node)
   }
 
+  const order = groups.map(group => groupKey(group))
+  const current = Array.from(grid.children).map(node =>
+    node.dataset.key || (node.classList.contains('fuzzy-note') ? '__note__' : '')
+  )
+  const sameOrder = current.length === order.length + (state.search.fuzzy ? 1 : 0) &&
+    (!state.search.fuzzy || current[0] === '__note__') &&
+    order.every((key, index) => current[index + (state.search.fuzzy ? 1 : 0)] === key)
+
+  // 顺序没变就原地更新，别搬家：移出再插回会让 CSS 动画从头播
+  if (sameOrder) {
+    groups.forEach((group, index) => {
+      const card = existing.get(groupKey(group))
+      if (card) updatePosterCard(card, group, index)
+    })
+    return
+  }
+
   const fragment = document.createDocumentFragment()
   if (state.search.fuzzy) fragment.append(fuzzyNoteNode())
   groups.forEach((group, index) => {
     const key = groupKey(group)
     let card = existing.get(key)
-    if (card) {
-      existing.delete(key)
-      updatePosterCard(card, group, index)
-    } else {
+    existing.delete(key)
+    if (!card) {
       card = createPosterCard(group, index)
       card.dataset.key = key
       card.classList.add('is-new')
+      // 重排时节点会被移出再插回，动画会重头播；播完就摘掉类，旧卡片不再反复淡入
+      card.addEventListener('animationend', () => card.classList.remove('is-new'), { once: true })
     }
+    updatePosterCard(card, group, index)
     fragment.append(card)
   })
   grid.replaceChildren(fragment)
