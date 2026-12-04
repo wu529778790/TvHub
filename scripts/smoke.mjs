@@ -130,6 +130,28 @@ try {
       }
     })
     if (!personal.ok || personal.oldNav) errors.push('桌面个人入口没有改成右上角头像')
+
+    // 首页顶栏：logo 在左上角、搜索在右上角，且 header 不能被 display:none 藏掉
+    const chrome = await page.evaluate(() => {
+      const rect = el => el.getBoundingClientRect()
+      const header = document.querySelector('.site-header')
+      const brand = document.querySelector('.brand')
+      const search = document.querySelector('.header-search-form')
+      const brandBox = brand ? rect(brand) : null
+      const searchBox = search ? rect(search) : null
+      return {
+        header: !!header && getComputedStyle(header).display !== 'none',
+        position: header ? getComputedStyle(header).position : '',
+        brand: !!brandBox && brandBox.width > 0,
+        search: !!searchBox && searchBox.width > 0,
+        brandLeft: !!brandBox && brandBox.left < window.innerWidth * 0.3,
+        searchRight: !!searchBox && searchBox.right > window.innerWidth * 0.5
+      }
+    })
+    if (!chrome.header || !chrome.brand || !chrome.search) errors.push('网页首页顶栏缺少 logo 或搜索')
+    if (!chrome.brandLeft) errors.push('网页首页 logo 不在左上角')
+    if (!chrome.searchRight) errors.push('网页首页搜索框不在右上角')
+    if (chrome.position !== 'fixed' && chrome.position !== 'sticky') errors.push('网页首页顶栏没有浮在内容上')
   })
 
   await step(page, '搜索页渲染', async () => {

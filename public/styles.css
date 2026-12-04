@@ -836,8 +836,35 @@ body.is-home #app {
   margin-top: 0;
 }
 
+/* 网页首页保留顶栏：logo 在左，搜索和头像在右，浮在 banner 上 */
 body.is-home .site-header {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(5, 6, 9, 0.72) 0%, rgba(5, 6, 9, 0.34) 55%, rgba(5, 6, 9, 0) 100%);
+}
+
+body.is-home .site-header.is-scrolled {
+  border-bottom: 1px solid var(--line);
+  background: rgba(7, 8, 11, 0.86);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+
+/* 首页已经用分类 tab 和 banner 卡片导航，顶栏不再重复一层菜单 */
+body.is-home .nav {
   display: none;
+}
+
+/* 没有 banner 时不浮空：顶栏回到文档流，别压住分类 tab */
+body.is-home.home-no-hero .site-header {
+  position: sticky;
+  border-bottom: 1px solid var(--line);
+  background: rgba(7, 8, 11, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
 }
 
 .home-featured {

@@ -25,6 +25,8 @@ function renderHome() {
   heroArtFront = 'heroArt'
   const myToken = ++homeToken
   setTitle('')
+  // 顶栏在首页浮在 banner 上；拿不到 banner 时换回文档流，避免压住分类 tab
+  document.body.classList.add('home-no-hero')
   app.innerHTML = `
     <section class="home-page" id="homePage">
       <div class="home-featured" id="homeFeatured" hidden>
@@ -258,6 +260,7 @@ async function loadHomeFeatured(myToken) {
     const track = document.getElementById('featuredTrack')
     if (!featured || !track || !track.isConnected) return
     featured.hidden = false
+    document.body.classList.remove('home-no-hero')
     track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
     track.addEventListener('click', event => {
       const card = event.target.closest('[data-featured]')
