@@ -260,22 +260,42 @@ try {
     if (persistedSkipAuto !== originalSkipAuto) await skipSwitch.click()
   })
 
-  await step(page, '榜单页', async () => {
+  await step(page, '分类页与榜单视图', async () => {
+    await hashTo(page, '#/browse/series?view=board')
+    await page.waitForSelector('#boardGrid', { timeout: 15000 })
+    const shape = await page.evaluate(() => ({
+      categories: document.querySelectorAll('.browse-tabs:not(.browse-views) .browse-tab').length,
+      views: [...document.querySelectorAll('.browse-views .browse-tab')].map(item => item.textContent.trim()),
+      board: !!document.getElementById('boardGrid')
+    }))
+    if (shape.categories !== 5) errors.push('分类页一级分类不是 5 个')
+    if (shape.views.join('/') !== '最新/热播') errors.push('电视剧分类没有最新/热播视图')
+    if (!shape.board) errors.push('分类榜单视图没有渲染网格')
+  })
+
+  await step(page, '旧榜单路由重定向', async () => {
+    await hashTo(page, '#/discover')
+    await page.waitForFunction(() => location.hash === '#/browse/movie?view=board', null, { timeout: 5000 })
     await hashTo(page, '#/board/tvhot')
-    await page.waitForFunction(() => /剧集|热播|Top 250|电影|综艺|番剧/.test(document.title), null, { timeout: 15000 })
+    await page.waitForFunction(() => location.hash === '#/browse/series?view=board', null, { timeout: 5000 })
+    await page.waitForSelector('#boardGrid', { timeout: 15000 })
   })
 
   await step(page, '首页分类货架', async () => {
     await hashTo(page, '#/')
-    await page.waitForFunction(() => document.querySelectorAll('.home-shelf .board-card').length > 0, null, { timeout: 20000 })
+    await page.waitForFunction(() => document.querySelectorAll('#homeGrid .board-card').length > 0, null, { timeout: 20000 })
     const home = await page.evaluate(() => ({
-      shelves: document.querySelectorAll('.home-shelf').length,
+      categories: document.querySelectorAll('#homeTabs .browse-tab').length,
+      cards: document.querySelectorAll('#homeGrid .board-card').length,
       featured: document.querySelectorAll('.featured-card').length,
       hero: !document.getElementById('homeFeatured')?.hidden,
-      tabbar: [...document.querySelectorAll('.tabbar [data-tab]')].map(item => item.textContent.trim()).filter(Boolean)
+      tabbar: [...document.querySelectorAll('.tabbar [data-tab]')].map(item => item.textContent.trim()).filter(Boolean),
+      nav: [...document.querySelectorAll('.nav a')].map(item => item.textContent.trim()).filter(Boolean)
     }))
-    if (home.shelves !== 5) errors.push('首页分类货架不是 5 个')
-    if (home.tabbar.join('/') !== '首页/榜单/搜索/我的') errors.push('底部导航不是 首页/榜单/搜索/我的')
+    if (home.categories !== 5) errors.push('首页分类 tab 不是 5 个')
+    if (!home.cards) errors.push('首页分类网格没有内容')
+    if (!home.nav.includes('分类') || home.nav.includes('榜单')) errors.push('桌面导航没有改成分类')
+    if (home.tabbar.join('/') !== '首页/分类/搜索/我的') errors.push('底部导航不是 首页/分类/搜索/我的')
   })
 
   console.log('')

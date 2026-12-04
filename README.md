@@ -14,7 +14,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/wu529778790/TvHub)
 
-<img src="docs/screenshots/home.jpg" width="100%" alt="首页：TMDB 剧照 banner、精选片单和分类货架">
+<img src="docs/screenshots/home.jpg" width="100%" alt="首页：TMDB 剧照 banner、精选片单和分类网格">
 
 </div>
 
@@ -43,7 +43,7 @@
 | 详情 | 搜索结果里已经带播放地址 | 点开后再按 `ids` 拉详情，页面更轻 |
 | 换源 | 同一部片的不同来源散落在结果里 | 一次取多个源的线路，合并成线路列表，按 m3u8/https/集数排序 |
 | 播放失败 | 手动换源 | 自动换到下一线路，并尽量对齐同一集 |
-| 首页 | 手写海报墙 | TMDB 剧照 banner + 精选横排 + 分类货架，点「全部」进分类片库；海报走代理不占包体 |
+| 首页 | 手写海报墙 | TMDB 剧照 banner + 精选横排 + 继续观看 + 分类 tab 网格，分类页可切「最新 / 榜单」；海报走代理不占包体 |
 | 片源 | 写死在代码里 | 39 个默认源（28 个启用），支持在页面里增删/排序/测速，也能从 TVBox 配置导入 |
 
 其中两个是真正拉开差距的部分：
@@ -57,8 +57,8 @@
 - 标题降级搜索：片名带年份、季数、清晰度注释导致零结果时，自动退回主标题再搜一次，状态栏会提示「已扩展」。
 - 智能分组：片名归一化后按年份合并；同一片源的多条重复结果只保留信息最全的一条。
 - 筛选与排序：类型、年份、相关度 / 片源数 / 年份。
-- 首页推荐：配置 TMDB Key 后，从 `/api/discover` 取真实横版剧照；背景铺满首屏，大字标题随轮播淡切，底部叠一行 6 张扁平化横版 banner，每 6.5 秒自动轮播、双层交叉淡入，激活卡片有从左到右的切换进度条。点未选中卡片切换背景，再点已选中卡片或背景进入详情播放。首页不显示顶栏的 logo、搜索和头像，卡片本身也不加小字。图片统一走 `/api/img`，不直连 `image.tmdb.org`。没有 Key 或 TMDB 拉不到时自动隐藏 banner，只保留分类货架。
-- 分类货架：电影 / 电视剧 / 动漫 / 综艺 / 短剧各展示 12 部最新入库，点「全部」进 `#/browse/<分类>`；分类页并发问 8 个启用源后按片名+年份合并，滚到底自动加载更多。成人向、纪录片、解说类内容直接排除。
+- 首页推荐：配置 TMDB Key 后，从 `/api/discover` 取真实横版剧照；背景铺满首屏，大字标题随轮播淡切，底部叠一行 6 张扁平化横版 banner，每 6.5 秒自动轮播、双层交叉淡入，激活卡片有从左到右的切换进度条。点未选中卡片切换背景，再点已选中卡片或背景进入详情播放。首页不显示顶栏，卡片本身也不加小字。图片统一走 `/api/img`，不直连 `image.tmdb.org`。没有 Key 或 TMDB 拉不到时自动隐藏 banner，只保留分类网格。
+- 分类页：顶部是电影 / 电视剧 / 动漫 / 综艺 / 短剧五个 type，每个 type 下可切「最新 / 榜单」；最新入库并发问 8 个启用源后按片名+年份合并，每页 48 部，滚到底自动加载更多。成人向、纪录片、解说类内容直接排除。
 - 多线路详情：点开一部片，同时向最多 8 个片源请求详情，合并线路并去重；首屏 8 个片源都没线路时自动继续往后取，其余片源也能在线路面板里单独点「取线路」。
 - 线路命名：线路面板里同一片源的多条线路会带上线路名（如爱蛋的 `wjm3u8` / `1080zyk`），不会全撞成同一个名字。
 - 线路面板：桌面端固定在播放器右侧，按片源列出已取到的线路及试播状态（未测速 / 试播中 / 分辨率与首片耗时 / 失败原因 / 网页），按结果从好到差排序，标出当前线路与正在播放的那条；窄屏收到播放器下方。
@@ -137,7 +137,7 @@ npm run check   # 语法检查
 UI 冒烟需要先 `npm install`（只装 `playwright-core`，不下载浏览器），并准备一个本机 Chrome：
 
 ```bash
-npm run smoke                  # 自动起 dev server + headless Chrome，走完首页/榜单/搜索/详情/片匣/设置
+npm run smoke                  # 自动起 dev server + headless Chrome，走完首页/分类/搜索/详情/片匣/设置
 CHROME_BIN=/path/to/chrome npm run smoke
 ```
 
@@ -274,7 +274,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 `GET /api/config` 返回一份可以公开的配置，TV 壳、TV 网页模式和社区订阅共用同一份：
 
 - `sites[]` 只给 `id`（内建源）或 `api`（社区源）。内建源的上游地址留在 Worker，不会出现在响应里。
-- `home.boards` 是榜单页的榜单定义，`rules` 是搜索并发、线路数、测速超时等默认值，`shell` 给壳保留最低版本和下载地址。
+- `home.boards` 是分类页榜单视图的榜单定义，`rules` 是搜索并发、线路数、测速超时等默认值，`shell` 给壳保留最低版本和下载地址。
 - `lives` / `pars` 先留空，占位给后面的直播和网页解析。
 
 改配置不用发版：在 Cloudflare 控制台建一个 KV 命名空间，绑定为 `TVHUB_CONFIG`，键 `config` 放一份补丁 JSON：
@@ -304,23 +304,23 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 
 ## 榜单片单从哪来
 
-榜单页（顶部导航「榜单」，`#/discover`）的「热播剧集 / Top 250 / 综艺 / 番剧」来自豆瓣的公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, backdrop, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、横版剧照、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。
+分类页（顶部导航「分类」，`#/browse/<type>`）里的「榜单」视图，电影 / 电视剧 / 动漫 / 综艺分别对应豆瓣的「Top 250 / 热播剧集 / 动画番剧 / 热门综艺」。数据来自豆瓣公开接口（`m.douban.com/rexxar/api/v2/subject_collection/<集合>/items`），Worker 侧 `/api/discover` 拉取并归一化成 `{ title, year, area, genres, cover, backdrop, rate, episodes, rank, kind }`，同时带上整个榜单的 `total`，边缘缓存 6 小时。它只提供陈列用的元数据（海报、横版剧照、评分、年份、地区、类型），不提供播放地址；点卡片仍然是去采集片源里搜。短剧暂时没有对应榜单，只显示「最新」。
 
-榜单页每个 shelf 只取前 12 条做预览，标题右侧和轨道末尾都有「全部 N」入口，点进去是 `#/board/<id>` 完整榜单页，按 60 条一页走 `/api/board`，支持「加载更多」；Top 250 会完整展示 250 条并带排名角标。从榜单点进详情再返回时，已加载的页和滚动位置会一起还原。
+分类页的榜单视图直接按 60 条一页走 `/api/board`，支持「加载更多」；Top 250 会完整展示 250 条并带排名角标。从榜单点进详情再返回时，已加载的页和滚动位置会一起还原。旧入口 `#/discover` 和 `#/board/<id>` 会重定向到对应分类的榜单视图，老链接不会失效。
 
 电视盒子上的影视 App 常用 TMDB 做这件事，数据更全、有英文简介和剧照，但要申请 API Key，且大陆网络访问不稳。TvHub 选豆瓣是因为它不需要 Key、中文简介和评分更贴合中文片名，缺点是接口非官方、随时可能变。
 
-想用 TMDB：申请 Key 后填进 Worker 变量 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时榜单页四块改为「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图，横版剧照走 w1280；首页也据此启用 banner 和精选卡。TMDB 拉不到（网络不通、Key 失效）时榜单退回豆瓣，首页隐藏 banner、只显示分类货架。
+想用 TMDB：申请 Key 后填进 Worker 变量 `TMDB_API_KEY`（v3 key）或 `TMDB_TOKEN`（v4 Read Access Token），不用改代码。此时各分类的榜单视图改为 TMDB 的「热门剧集 / 高分电影 / 综艺 / 番剧」，海报走 `image.tmdb.org` 的 w342 图，横版剧照走 w1280；首页也据此启用 banner 和精选卡。TMDB 拉不到（网络不通、Key 失效）时榜单退回豆瓣，首页隐藏 banner、只显示分类网格。
 
-榜单取不到时榜单页会自动退回内置的编辑片单，不会出现空白区。
+榜单取不到时，分类页的榜单视图会显示重试按钮，不影响同分类的「最新」入库。
 
 ## 首页分类从哪来
 
-首页按「banner + 精选横排 + 分类货架」三区组织：banner 和精选卡的数据来自上一节的 TMDB 榜单，横版剧照只在配置 Key 时显示；下方的分类货架直接问采集站要内容，点每个货架的「全部」进入 `#/browse/movie` 等完整分类页。
+首页按「banner + 精选横排 + 继续观看 + 分类 tab 网格」组织：banner 和精选卡的数据来自上一节的 TMDB 榜单，横版剧照只在配置 Key 时显示；下方的分类网格直接问采集站要内容，点分类 tab 切到该 type 的最新入库，顶部的「分类」入口进入完整分类页，可再切「最新 / 榜单」。
 
 分类数据不依赖豆瓣，也不靠手写片单。苹果 CMS 的顶层类目（电影片、连续剧、综艺片）经常没有直属内容，真正有片的是叶子类目（动作片、国产剧、大陆综艺、国产动漫），所以 `/api/browse` 先取一次 `ac=list` 拿到该源的类目表，筛出对应分类的叶子类目，再按 `ac=videolist&t=<type_id>&pg=<页码>` 拉一页，同一个源最多并两个类目。类目表缓存 6 小时，内容缓存 10 分钟。
 
-浏览器会把已启用片源里优先级最高的 8 个并发问一遍，按「片名 + 年份」合并、去掉年份写进片名的重复项，再按年份倒序排版。首页每个货架只取第一页的 12 部，完整分类页每页最多展示 48 部，滚到底继续翻页。单个源返回空或超时只影响它自己，其余源照常出片。分类只收电影、电视剧、动漫、综艺、短剧，成人向、纪录片和解说类会在归类和过滤阶段被排除。
+浏览器会把已启用片源里优先级最高的 8 个并发问一遍，按「片名 + 年份」合并、去掉年份写进片名的重复项，再按年份倒序排版。首页分类网格和分类页每页最多展示 48 部，滚到底继续翻页。单个源返回空或超时只影响它自己，其余源照常出片。分类只收电影、电视剧、动漫、综艺、短剧，成人向、纪录片和解说类会在归类和过滤阶段被排除。
 
 同一条链路的分类参数是 `ac=videolist&t=`，所以换片源、换分类都不需要额外适配；但上游的类目 id 和命名并不统一，`/api/browse` 会在类目名上做归一化匹配，匹配不到时退回最新列表按 `type_name` 过滤，保证页面不会因为某个源的类目表异常而整块空掉。
 
@@ -337,7 +337,7 @@ https://你的域名/api/tvbox/config?pwd=你的口令
 | `GET /api/ping?source=bfzy` | 测速/探活 |
 | `GET /api/probe?u=<encodeURIComponent(播放地址)>&r=bfzy` | 服务端 HTTP 可达检查（`r` 为内置源 id，用于带源站 Referer；只接受视频地址，私有地址会拦截，成功结果缓存 2 分钟；前端排序改用在浏览器里真实试播） |
 | `GET /api/m3u8?u=<encodeURIComponent(清单地址)>&r=bfzy` | m3u8 清单代理（带上源站 Referer，把相对地址改写成源站绝对地址；只接受 m3u8，1MB 上限，不缓存） |
-| `GET /api/discover` | 榜单页片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
+| `GET /api/discover` | 分类页榜单视图的片单（豆瓣公开榜单，边缘缓存 6 小时；配了 TMDB Key 则走 TMDB） |
 | `GET /api/board?board=top250&page=1&size=60` | 完整榜单分页（`size` 12–60；返回 `total`、`hasMore` 和带 `rank` 的条目） |
 | `GET /api/img?u=<encodeURIComponent(海报URL)>&r=bfzy` | 海报代理（只接受位图，SVG 等类型返回 415） |
 | `GET /api/tvbox/config?pwd=xxx` | TVBox 订阅配置（需先设置 `TVBOX_PASSWORD`，返回内置片源的 `sites` 列表） |
@@ -377,11 +377,13 @@ public/lib/api.js       搜索/详情请求、并发池、图片地址
 public/lib/media.js     媒体地址/线路展示的纯计算（类型、代理清单、测速文案）
 public/lib/hls.js       hls.js 按需加载与预热
 public/lib/nav.js       路由跳转（openTitle / openGroup）
+public/lib/categories.js 分类与榜单映射、分类页视图导航
 public/lib/tv.js       电视模式：布局开关、遥控器空间导航、返回层级
 public/lib/shell.js     电视壳桥接：能力检测、原生播放调用、壳事件分发
 public/lib/favorites.js 收藏动作
 public/lib/source-list.js 片源列表加载与持久化
-public/views/home.js    榜单页与榜单详情
+public/views/home.js    首页与分类页榜单视图
+public/views/browse.js  分类页：最新入库网格与双视图导航
 public/views/search.js  搜索结果、筛选、排序
 public/views/detail.js  详情页：多源取片、匹配合并、页面骨架、事件绑定
 public/views/lines.js   线路获取、合并、试播编排、自动选线

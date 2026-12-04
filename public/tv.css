@@ -390,6 +390,15 @@ html.tv .browse-tab::after {
   right: 0.9rem;
 }
 
+html.tv .browse-views {
+  margin-top: 0.6rem;
+}
+
+html.tv .browse-views .browse-tab {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8rem;
+}
+
 html.tv .browse-head h1 {
   margin-top: 0.2rem;
   font-size: 1.9rem;

@@ -64,8 +64,6 @@ const state = {
   skip: { auto: true, points: {} },
   listScroll: 0,
   listScrollHash: '',
-  discoverHtml: '',
-  discoverProvider: '',
   boardToken: 0,
   boardCache: null,
   currentRoute: '',

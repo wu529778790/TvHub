@@ -1148,6 +1148,35 @@ button.browse-tab {
   border-radius: 8px;
 }
 
+/* 「最新 / 榜单」是分类页内的视图切换，和一级分类 tab 拉开层级 */
+.browse-views {
+  gap: 8px;
+  margin: 12px 0 0;
+  border-bottom: 0;
+}
+
+.browse-views .browse-tab {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.browse-views .browse-tab::after {
+  display: none;
+}
+
+.browse-views .browse-tab:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.browse-views .browse-tab.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 /* ---------- footer ---------- */
 
 .site-footer {

@@ -5,16 +5,9 @@ import { app, ICONS, setTitle } from '../lib/ui.js'
 import { baseTitle, esc, escAttr, firstChar } from '../lib/text.js'
 import { enabledSources, getJSON, imageUrl, runPool } from '../lib/api.js'
 import { openTitle } from '../lib/nav.js'
+import { categoryById, categoryViewNav } from '../lib/categories.js'
 
-export { renderBrowse, CATEGORIES, fetchBrowsePage, browseCard, openBrowseCard }
-
-const CATEGORIES = [
-  { id: 'movie', title: '电影' },
-  { id: 'series', title: '电视剧' },
-  { id: 'anime', title: '动漫' },
-  { id: 'variety', title: '综艺' },
-  { id: 'short', title: '短剧' }
-]
+export { renderBrowse, fetchBrowsePage, browseCard, openBrowseCard }
 
 const PAGE_SOURCES = 8
 const PAGE_CARDS = 48
@@ -23,7 +16,7 @@ const CONCURRENCY = 6
 let token = 0
 
 function renderBrowse(categoryId) {
-  const category = CATEGORIES.find(item => item.id === categoryId) || CATEGORIES[0]
+  const category = categoryById(categoryId)
   const all = enabledSources()
   const sources = all.slice(0, PAGE_SOURCES)
   const myToken = ++token
@@ -36,9 +29,7 @@ function renderBrowse(categoryId) {
         <p class="browse-note" id="browseNote">${all.length ? '正在取片…' : '还没有启用片源'}</p>
       </div>
 
-      <div class="browse-tabs" role="tablist" aria-label="片库分类">
-        ${CATEGORIES.map(item => `<a class="browse-tab${item.id === category.id ? ' is-active' : ''}" role="tab" aria-selected="${item.id === category.id}" href="#/browse/${item.id}">${esc(item.title)}</a>`).join('')}
-      </div>
+      ${categoryViewNav(category, 'latest')}
 
       <div class="board-grid" id="browseGrid">${skeletonCards(12)}</div>
       <div class="board-foot" id="browseFoot"></div>

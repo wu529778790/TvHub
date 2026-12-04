@@ -1,34 +1,13 @@
-// 热榜：公开榜单的货架页（首页已改成片库分类网格）与榜单详情页。
+// 首页（TMDB banner + 精选 + 继续观看 + 分类网格）与分类页的榜单视图。
 import { state } from '../lib/store.js'
-import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
+import { app, setTitle, showToast } from '../lib/ui.js'
 import { esc, escAttr, firstChar, timeAgo, baseTitle } from '../lib/text.js'
 import { getJSON, imageUrl } from '../lib/api.js'
-import { CATEGORIES, fetchBrowsePage, browseCard, openBrowseCard } from './browse.js'
+import { fetchBrowsePage, browseCard, openBrowseCard } from './browse.js'
+import { CATEGORIES, categoryById, categoryForBoard, categoryViewNav } from '../lib/categories.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
-import { goSearch } from './search.js'
 
-export { renderHome, renderDiscover, renderBoard }
-
-const CURATED = [
-  { q: '星际穿越', title: '星际穿越', meta: '2014 · 科幻', hue: 32 },
-  { q: '沙丘2', title: '沙丘 2', meta: '2024 · 科幻', hue: 18 },
-  { q: '流浪地球2', title: '流浪地球 2', meta: '2023 · 科幻', hue: 204 },
-  { q: '霸王别姬', title: '霸王别姬', meta: '1993 · 剧情', hue: 348 },
-  { q: '无间道', title: '无间道', meta: '2002 · 犯罪', hue: 258 },
-  { q: '让子弹飞', title: '让子弹飞', meta: '2010 · 喜剧', hue: 44 },
-  { q: '庆余年', title: '庆余年', meta: '2019 · 剧集', hue: 168 },
-  { q: '繁花', title: '繁花', meta: '2023 · 剧集', hue: 318 },
-  { q: '漫长的季节', title: '漫长的季节', meta: '2023 · 剧集', hue: 210 },
-  { q: '狂飙', title: '狂飙', meta: '2023 · 剧集', hue: 2 },
-  { q: '三体', title: '三体', meta: '2023 · 剧集', hue: 190 },
-  { q: '千与千寻', title: '千与千寻', meta: '2001 · 动画', hue: 284 },
-  { q: '蜘蛛侠：纵横宇宙', title: '蜘蛛侠：纵横宇宙', meta: '2023 · 动画', hue: 152 },
-  { q: '周处除三害', title: '周处除三害', meta: '2023 · 犯罪', hue: 22 },
-  { q: '看不见的客人', title: '看不见的客人', meta: '2016 · 悬疑', hue: 240 },
-  { q: '沉默的真相', title: '沉默的真相', meta: '2020 · 剧集', hue: 300 },
-  { q: '请回答1988', title: '请回答 1988', meta: '2015 · 剧集', hue: 92 },
-  { q: '老友记', title: '老友记', meta: '1994 · 剧集', hue: 334 }
-]
+export { renderHome, renderCategoryBoard }
 
 // 首页：TMDB 横版剧照 banner + 精选横排 + 分类 tab 切换网格。
 const FEATURED_LIMIT = 6
@@ -72,6 +51,7 @@ function renderHome() {
     </section>
   `
 
+  if (state.sourcesError) setTimeout(() => showToast(state.sourcesError), 300)
   renderResumeShelf()
   loadHomeFeatured(myToken)
   bindHomeLibrary(myToken)
@@ -420,178 +400,39 @@ function selectFeatured(items, activeIndex, myToken = homeToken, animate = true)
   }
 }
 
-function renderDiscover() {
-  setTitle('热榜')
-  app.innerHTML = `
-    <section class="board-page">
-      <div class="page-head board-head">
-        <h1>榜单</h1>
-        <p id="discoverNote"></p>
-      </div>
-      <div class="discover-body" id="discoverBody">${skeletonShelves()}</div>
-    </section>
-  `
-
-  if (state.sourcesError) setTimeout(() => showToast(state.sourcesError), 300)
-  loadDiscover(document.getElementById('discoverBody'))
-}
-
-// 骨架屏按默认榜单的 4 个 shelf 铺满，跟真实版式同高，榜单回来时不整页往下跳
-const SKELETON_SHELVES = ['热播剧集', '豆瓣 Top 250', '热门综艺', '动画番剧']
-
-function skeletonShelves() {
-  return SKELETON_SHELVES.map((title, row) => `
-    <div class="shelf shelf-skeleton" aria-hidden="true">
-      <div class="shelf-head">
-        <h3>${title}</h3>
-        <div class="shelf-head-side"><span class="skeleton-bar skeleton-more"></span></div>
-      </div>
-      <div class="shelf-track">
-        ${Array.from({ length: 8 }, (_, index) => `
-          <span class="skeleton-item">
-            <span class="skeleton-poster" style="animation-delay:${(row * 2 + index) * 50}ms"></span>
-            <span class="skeleton-caption">
-              <span class="skeleton-bar skeleton-name"></span>
-              <span class="skeleton-bar skeleton-sub"></span>
-            </span>
-          </span>
-        `).join('')}
-      </div>
-    </div>
-  `).join('')
-}
-
-async function loadDiscover(container) {
-  if (!container) return
-
-  if (state.discoverHtml) {
-    container.innerHTML = state.discoverHtml
-    bindShelf(container)
-    applyDiscoverNote()
-    return
-  }
-
-  try {
-    const response = await fetch('/api/discover', { headers: { Accept: 'application/json' } })
-    const data = await response.json()
-    if (!response.ok || !data || data.ok === false) throw new Error((data && data.error) || '榜单加载失败')
-    const sections = (data.sections || []).filter(section => section.items && section.items.length >= 3)
-    if (!sections.length) throw new Error('榜单为空')
-
-    state.discoverHtml = sections.map(shelfMarkup).join('')
-    state.discoverProvider = data.provider || ''
-    if (!container.isConnected) return
-    container.innerHTML = state.discoverHtml
-    bindShelf(container)
-    applyDiscoverNote()
-  } catch {
-    if (!container.isConnected) return
-    container.innerHTML = `<div class="curated-grid">${CURATED.map(curatedCard).join('')}</div>`
-    const note = document.getElementById('discoverNote')
-    if (note) note.textContent = '榜单暂时取不到'
-    container.querySelectorAll('[data-q]').forEach(button => {
-      button.addEventListener('click', () => goSearch(button.dataset.q))
-    })
-  }
-}
-
-function applyDiscoverNote() {
-  const note = document.getElementById('discoverNote')
-  if (!note) return
-  const provider = state.discoverProvider === 'tmdb' ? 'TMDB' : state.discoverProvider === 'douban' ? '豆瓣' : '公开'
-  note.textContent = provider
-}
-
-function shelfMarkup(section) {
-  const total = Number(section.total) || 0
-  const moreLabel = total && total <= 300 ? `全部 ${total}` : '查看全部'
-  const href = '#/board/' + encodeURIComponent(section.id)
-  return `
-    <div class="shelf">
-      <div class="shelf-head">
-        <h3>${esc(section.title)}</h3>
-        <div class="shelf-head-side">
-          ${section.note ? `<span>${esc(section.note)}</span>` : ''}
-          <a class="shelf-more" href="${href}">${moreLabel} ${ICONS.arrow}</a>
-        </div>
-      </div>
-      <div class="shelf-track">
-        ${section.items.map(shelfCard).join('')}
-        <a class="shelf-card shelf-more-card" href="${href}" aria-label="${escAttr(moreLabel + '：' + section.title)}">
-          <span class="shelf-poster shelf-more-poster">
-            <span class="shelf-more-arrow">${ICONS.arrow}</span>
-            <b>${moreLabel}</b>
-            <small>${total ? total + ' 部' : '完整榜单'}</small>
-          </span>
-          <span class="shelf-name">${moreLabel}</span>
-        </a>
-      </div>
-    </div>
-  `
-}
-
-function shelfCard(item, index) {
-  const cover = item.cover ? imageUrl(item.cover, /^https:\/\/img\d*\.doubanio\.com\//i.test(item.cover) ? 'douban' : '') : ''
-  const meta = [item.year, item.area || item.genres].filter(Boolean).join(' · ')
-  const tag = item.episodes || (item.kind === 'tv' ? '剧集' : '电影')
-  return `
-    <button type="button" class="shelf-card" data-title="${escAttr(item.title)}" data-year="${escAttr(item.year || '')}" data-poster="${escAttr(item.cover || '')}" data-rate="${escAttr(item.rate || '')}" data-type="${escAttr(item.genres || '')}" data-area="${escAttr(item.area || '')}" data-remarks="${escAttr(item.episodes || '')}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
-      <span class="shelf-poster">
-        <span class="shelf-fallback">${esc(firstChar(item.title))}</span>
-        ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-        ${item.rank ? `<b class="shelf-rank">${item.rank}</b>` : ''}
-        ${item.rate ? `<b class="shelf-rate">${item.rate.toFixed(1)}</b>` : ''}
-        <span class="shelf-tag">${esc(tag)}</span>
-      </span>
-      <span class="shelf-name">${esc(item.title)}</span>
-      <span class="shelf-meta">${esc(meta || '年份未知')}</span>
-    </button>
-  `
-}
-
-function bindShelf(container) {
-  container.querySelectorAll('.shelf-card:not(.shelf-more-card)').forEach(card => {
-    card.addEventListener('click', () => openTitle(card.dataset.title, card.dataset.year, {
-      title: card.dataset.title,
-      year: card.dataset.year,
-      poster: card.dataset.poster,
-      rate: Number(card.dataset.rate) || 0,
-      type: card.dataset.type,
-      area: card.dataset.area,
-      remarks: card.dataset.remarks
-    }))
-  })
-}
-
-function curatedCard(item, index) {
-  return `
-    <button type="button" class="curated-card" data-q="${escAttr(item.q)}" style="--hue:${item.hue}">
-      <span class="curated-index">${String(index + 1).padStart(2, '0')}</span>
-      <span class="curated-title">${esc(item.title)}</span>
-      <span class="curated-meta">${esc(item.meta)}</span>
-      <span class="curated-go">搜索 ${ICONS.arrow}</span>
-    </button>
-  `
-}
-
 /* ---------------- boards ---------------- */
 
-function renderBoard(boardId) {
+// 分类页的「榜单」视图：把分类映射到豆瓣/TMDB 的榜单 id。
+function renderCategoryBoard(categoryId) {
+  const category = categoryById(categoryId)
+  if (!category.board) {
+    location.replace('#/browse/' + category.id)
+    return
+  }
+  renderBoard(category.board, { category })
+}
+
+function renderBoard(boardId, options = {}) {
   const id = String(boardId || '').trim()
   if (!id) {
     location.hash = '#/'
     return
   }
 
+  const category = options.category || categoryForBoard(id)
+  const boardCategory = category && category.board === id ? category : null
+  const fallbackTitle = boardCategory
+    ? `${boardCategory.title} · ${boardCategory.boardLabel || '榜单'}`
+    : '榜单'
   const token = ++state.boardToken
   const cached = state.boardCache && state.boardCache.id === id ? state.boardCache : null
-  setTitle(cached && cached.title ? cached.title : '榜单')
+  setTitle(cached && cached.title ? cached.title : fallbackTitle)
 
   app.innerHTML = `
     <section class="board-page">
-      <a class="back-btn" href="#/discover">← 榜单</a>
+      ${boardCategory ? categoryViewNav(boardCategory, 'board') : '<a class="back-btn" href="#/browse/movie?view=board">← 分类</a>'}
       <div class="page-head board-head">
-        <h1 id="boardTitle">${esc((cached && cached.title) || '榜单')}</h1>
+        <h1 id="boardTitle">${esc((cached && cached.title) || fallbackTitle)}</h1>
         <p id="boardNote">${cached ? esc(boardNoteText(cached)) : '加载中…'}</p>
       </div>
       <div class="board-grid" id="boardGrid">${cached ? cached.items.map((item, index) => boardCard(item, index)).join('') : boardSkeleton(12)}</div>
