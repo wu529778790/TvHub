@@ -54,6 +54,7 @@ function route() {
 
   document.body.classList.toggle('is-detail', view === 'detail')
   document.body.classList.toggle('is-home', !parts.length)
+  document.body.classList.remove('drawer-open')
 
   document.querySelectorAll('.nav a, .avatar-btn').forEach(link => {
     link.classList.toggle('active', link.dataset.nav === nav)

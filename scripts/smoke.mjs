@@ -155,15 +155,21 @@ try {
 
   await step(page, '详情页结构', async () => {
     const shape = await page.evaluate(() => ({
+      back: !!document.getElementById('detailBack'),
       player: !!document.getElementById('mediaVideo'),
       overlay: !!document.getElementById('playerOverlay'),
       episodeGrid: !!document.getElementById('episodeGrid'),
-      sourcesPanel: !!document.getElementById('altSources')
+      sourcesPanel: !!document.getElementById('altSources'),
+      actions: ['detailPlay', 'detailFav', 'detailSourcesBtn', 'detailEpisodesBtn'].every(id => !!document.getElementById(id)),
+      favInActions: !!document.querySelector('.detail-actions #detailFav'),
+      drawers: document.querySelectorAll('.detail-drawer').length,
+      drawersClosed: [...document.querySelectorAll('.detail-drawer')].every(drawer => drawer.hidden)
     }))
-    for (const [key, value] of Object.entries(shape)) {
-      if (!value) errors.push(`详情页缺少 ${key}`)
+    for (const key of ['back', 'player', 'overlay', 'episodeGrid', 'sourcesPanel', 'actions', 'favInActions']) {
+      if (!shape[key]) errors.push(`详情页缺少 ${key}`)
     }
-    if (await page.locator('#detailBack').count()) errors.push('详情页仍保留返回按钮')
+    if (shape.drawers !== 2) errors.push('详情页抽屉不是片源/选集两个')
+    if (!shape.drawersClosed) errors.push('详情页抽屉默认没有隐藏')
     if (!(await page.locator('.sp-head #retestBtn').count())) errors.push('测速按钮没有放到线路面板标题处')
     if (await page.locator('.player-actions #retestBtn').count()) errors.push('播放器操作栏仍保留测速按钮')
     if (await page.locator('.sp-manage').count()) errors.push('线路面板仍保留管理入口')
@@ -179,9 +185,22 @@ try {
     await soft('线路少于 2 条，交互检查范围有限', () =>
       page.waitForFunction(() => document.querySelectorAll('[data-line]').length >= 2, null, { timeout: 10000 })
     )
+
+    const openDrawer = async (buttonId, drawerId) => {
+      await page.locator(buttonId).click()
+      await page.waitForFunction(id => !document.getElementById(id)?.hidden, drawerId, { timeout: 5000 })
+      if (!(await page.evaluate(() => document.body.classList.contains('drawer-open')))) {
+        errors.push('打开抽屉后页面没有锁定滚动')
+      }
+    }
+
+    // 片源抽屉：打开 → 换线 → 自动关闭
+    await openDrawer('#detailSourcesBtn', 'sourceDrawer')
     const hasLine = await count(page, '[data-line]')
     if (!hasLine) {
       warnings.push('没有可用线路，跳过换线/选集检查')
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
     } else {
       const picked = await page.evaluate(() => {
         const rows = [...document.querySelectorAll('[data-line]')]
@@ -192,6 +211,9 @@ try {
         target.click()
         return target.getAttribute('data-line')
       })
+      await soft('换线后片源抽屉没有自动关闭', () =>
+        page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
+      )
       if (picked != null) {
         await page.waitForFunction(index => {
           const row = document.querySelector(`[data-line="${index}"]`)
@@ -201,13 +223,24 @@ try {
         warnings.push('只有一条线路，跳过换线检查')
       }
 
+      // 选集抽屉：打开 → 点第 2 集 → 自动关闭
       const hasEpisode = await count(page, '[data-ep]')
       if (hasEpisode > 1) {
+        await openDrawer('#detailEpisodesBtn', 'episodeDrawer')
         await page.locator('[data-ep="1"]').click()
         await soft('选集后高亮没有更新', () =>
           page.waitForFunction(() => document.querySelector('.ep-btn.active')?.textContent === '02', null, { timeout: 5000 })
         )
+        await soft('选集后抽屉没有自动关闭', () =>
+          page.waitForFunction(() => document.getElementById('episodeDrawer').hidden, null, { timeout: 5000 })
+        )
       }
+
+      // 片源抽屉：点遮罩关闭 → 重新打开测速
+      await openDrawer('#detailSourcesBtn', 'sourceDrawer')
+      await page.locator('#sourceDrawer .drawer-scrim').click({ position: { x: 10, y: 10 } })
+      await page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
+      await openDrawer('#detailSourcesBtn', 'sourceDrawer')
 
       const retest = page.locator('#retestBtn')
       if (await retest.count() && await retest.isEnabled()) {
@@ -219,6 +252,10 @@ try {
           }, null, { timeout: 5000 })
         )
       }
+      await page.keyboard.press('Escape')
+      await soft('Esc 没有关闭片源抽屉', () =>
+        page.waitForFunction(() => document.getElementById('sourceDrawer').hidden, null, { timeout: 5000 })
+      )
     }
 
     if (await count(page, '#detailFav')) {

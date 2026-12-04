@@ -5,7 +5,7 @@ export { tvMode, initTv, focusFirst }
 
 const TV_UA = /TvHubTV|Android TV|Google TV|SmartTV|AFT[A-Z0-9]/i
 // 首次进入页面时优先落焦的元素：播放遮罩、海报卡、继续观看、选集、线路。
-const PREFERRED = '#playerOverlay, .poster-card, .shelf-card, .resume-card, .ep-btn, .sp-row, .player-actions .btn, .detail-title .btn'
+const PREFERRED = '#playerOverlay, .poster-card, .shelf-card, .resume-card, .ep-btn, .sp-row, .player-actions .btn, .detail-actions .btn'
 const SELECTOR = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
 const DIRECTIONS = {
   ArrowLeft: 'left',
@@ -38,6 +38,7 @@ function initTv() {
 
   // 壳的物理返回键（Android）走这里：网页还能退一层就返回 true，壳据此不退出应用
   window.__tvhubBack = () => {
+    if (window.__tvhubCloseLayer && window.__tvhubCloseLayer()) return true
     const hash = location.hash.replace(/^#/, '')
     if (!hash || hash === '/') return false
     const active = document.activeElement
@@ -152,6 +153,10 @@ function isCustomButton(element) {
 }
 
 function handleBack(event) {
+  if (window.__tvhubCloseLayer && window.__tvhubCloseLayer()) {
+    event.preventDefault()
+    return
+  }
   const hash = location.hash.replace(/^#/, '')
   if (!hash || hash === '/') return
   event.preventDefault()

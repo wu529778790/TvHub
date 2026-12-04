@@ -507,11 +507,6 @@ html.tv .source-dots .dot {
 
 /* ---------- 详情 ---------- */
 
-html.tv .watch-layout {
-  grid-template-columns: minmax(0, 1fr) 18rem;
-  gap: 1rem;
-}
-
 html.tv .source-panel {
   top: 3.9rem;
   max-height: calc(100vh - 5.6rem);
@@ -519,6 +514,34 @@ html.tv .source-panel {
   border-color: rgba(255, 255, 255, 0.07);
   border-radius: var(--tv-radius);
   background: rgba(255, 255, 255, 0.04);
+}
+
+html.tv .detail-info {
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1.2rem;
+}
+
+html.tv .detail-info .detail-title h1 {
+  font-size: 1.9rem;
+}
+
+html.tv .drawer-panel {
+  width: min(28rem, 100%);
+  padding-top: 3.8rem;
+}
+
+html.tv .drawer-panel .source-panel {
+  top: auto;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+html.tv .drawer-panel .ep-grid {
+  max-height: none;
 }
 
 html.tv .sp-retest {
@@ -607,11 +630,6 @@ html.tv .sp-row {
 html.tv .player-actions .btn {
   padding: 0.45rem 0.8rem;
   font-size: 0.75rem;
-}
-
-/* 详情页顶部的上一集/下一集和下面的选集重复，电视上省掉，把首屏让给选集 */
-html.tv .watch-main .player-actions {
-  display: none;
 }
 
 /* ---------- 片库 / 设置 ---------- */

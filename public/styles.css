@@ -1644,8 +1644,130 @@ button.browse-tab {
 /* ---------- detail ---------- */
 
 .detail {
-  padding: 12px 0 10px;
+  position: relative;
+  padding: 14px 0 10px;
   animation: fade-up 0.35s ease both;
+}
+
+/* 详情页也进入沉浸模式：顶栏让位给返回按钮和播放器 */
+body.is-detail .site-header {
+  display: none;
+}
+
+/* 桌面上别让 16:9 播放器占满一屏把标题挤到折叠线以下 */
+@media (min-width: 901px) {
+  body.is-detail .detail {
+    max-width: 1100px;
+    margin-inline: auto;
+  }
+}
+
+.detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--muted);
+  font-size: 12px;
+  transition: 0.18s ease;
+}
+
+.detail-back:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.detail-stage {
+  min-width: 0;
+}
+
+.detail-info {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 22px;
+}
+
+.detail-poster-wrap {
+  min-width: 0;
+}
+
+.detail-poster {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  object-fit: cover;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.35);
+}
+
+.detail-poster-fallback {
+  place-items: center;
+  color: rgba(244, 193, 93, 0.55);
+  font-family: var(--serif);
+  font-size: 48px;
+}
+
+.detail-copy {
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.detail-kicker {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.detail-info .detail-title {
+  display: block;
+  margin: 0;
+}
+
+.detail-info .detail-title h1 {
+  font-size: clamp(30px, 4vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+}
+
+.detail-info .detail-meta,
+.detail-info .detail-remarks {
+  margin-top: 8px;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.detail-actions .btn-primary {
+  padding: 12px 24px;
+  font-size: 14px;
+}
+
+.detail-info-skeleton {
+  align-items: stretch;
+}
+
+.detail-loading-poster {
+  width: 100%;
+  border-radius: 16px;
+}
+
+body.drawer-open {
+  overflow: hidden;
 }
 
 .detail-title {
@@ -1671,10 +1793,6 @@ button.browse-tab {
   font-size: clamp(20px, 2.2vw, 26px);
   line-height: 1.2;
   letter-spacing: 0.01em;
-}
-
-.detail-title .btn {
-  flex-shrink: 0;
 }
 
 .detail-meta {
@@ -2099,18 +2217,7 @@ button.browse-tab {
   font-weight: 600;
 }
 
-/* ---------- watch layout / source panel ---------- */
-
-.watch-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 288px;
-  gap: 16px;
-  align-items: start;
-}
-
-.watch-main {
-  min-width: 0;
-}
+/* ---------- source panel（详情抽屉内） ---------- */
 
 .source-panel {
   position: sticky;
@@ -2122,6 +2229,105 @@ button.browse-tab {
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.018);
   scrollbar-width: thin;
+}
+
+/* 详情抽屉：片源和选集按需出现，不再和主画面常驻分栏 */
+.detail-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(6px);
+}
+
+.detail-drawer[hidden] {
+  display: none !important;
+}
+
+.drawer-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.drawer-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100%);
+  height: 100%;
+  padding: 56px 20px 24px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--bg-soft);
+  box-shadow: -40px 0 90px rgba(0, 0, 0, 0.55);
+  animation: drawer-in 0.24s ease both;
+}
+
+.drawer-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.drawer-close:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.drawer-panel .source-panel {
+  position: static;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.drawer-panel .episodes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.drawer-panel .ep-grid {
+  max-height: none;
+}
+
+.drawer-empty {
+  margin: 8px 0 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+#episodeSection:not([hidden]) + .drawer-empty {
+  display: none;
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(34px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .sp-head {
@@ -3208,22 +3414,6 @@ button.browse-tab {
 
 /* ---------- responsive ---------- */
 
-@media (max-width: 1160px) {
-  .watch-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* 窄屏上先看播放器，片源面板排到下面 */
-  .watch-main {
-    order: -1;
-  }
-
-  .source-panel {
-    position: static;
-    max-height: 320px;
-  }
-}
-
 @media (max-width: 900px) {
   .wrap {
     width: calc(100% - 32px);
@@ -3244,6 +3434,30 @@ button.browse-tab {
 
   .detail-title {
     gap: 12px;
+  }
+
+  .detail-info {
+    grid-template-columns: 118px minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 18px;
+  }
+
+  .detail-info .detail-title h1 {
+    font-size: clamp(24px, 6vw, 34px);
+  }
+
+  .detail-poster {
+    border-radius: 12px;
+  }
+
+  .detail-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .drawer-panel {
+    width: 100%;
+    border-left: 0;
   }
 
   .detail-meta {
