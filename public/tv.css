@@ -947,9 +947,9 @@ html.tv .site-footer {
 /* ---------- Apple TV 首屏收敛：背景是主角，控件退后 ---------- */
 
 html.tv .site-header {
-  /* 横线保留清晰边界；只是 logo 和搜索本身退到背景后面 */
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.58), rgba(0, 0, 0, 0.08));
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  /* 电视端顶栏只留 logo 和搜索，自己完全不挡背景海报 */
+  background: none;
+  border-bottom: 0;
 }
 
 html.tv .brand {
