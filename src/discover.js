@@ -2,7 +2,9 @@
 // 如果配置了 TMDB_API_KEY / TMDB_TOKEN，则改用 TMDB（电视盒子常用那套）。
 // 这里只产出陈列用的元数据（标题、年份、评分、海报），播放仍走采集片源。
 
-export const DISCOVER_VERSION = 4
+// 改返回结构或新增字段（比如 backdrop）时必须 +1：缓存 key 里带这个版本号，
+// 否则边缘上旧结构的 6 小时缓存还会继续下发，首页 banner 会整块不出来。
+export const DISCOVER_VERSION = 5
 
 export const BOARDS = [
   { id: 'tvhot', title: '热播剧集', note: '这几天在追的', collection: 'tv_hot' },
