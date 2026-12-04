@@ -14,10 +14,15 @@ function renderLibrary() {
 
   app.innerHTML = `
     <section class="library">
-      <div class="page-head">
-        <h1>我的片匣</h1>
-        <a class="lib-settings-link" href="#/sources">片源管理和播放偏好 <span aria-hidden="true">→</span></a>
-      </div>
+      <section class="lib-block">
+        <div class="lib-block-head">
+          <h2>收藏</h2>
+          ${favorites.length ? `<span class="lib-count">${favorites.length} 部</span>` : ''}
+        </div>
+        ${favorites.length
+          ? `<div class="board-grid home-grid lib-grid" id="favoriteGrid">${favorites.map(favoriteCard).join('')}</div>`
+          : '<div class="empty"><p>还没有收藏。</p></div>'}
+      </section>
 
       <section class="lib-block">
         <div class="lib-block-head">
@@ -27,16 +32,6 @@ function renderLibrary() {
         ${watch.length
           ? `<div class="board-grid home-grid lib-grid" id="watchGrid">${watch.map(watchCard).join('')}</div>`
           : '<div class="empty"><p>还没有观看记录。</p></div>'}
-      </section>
-
-      <section class="lib-block">
-        <div class="lib-block-head">
-          <h2>收藏</h2>
-          ${favorites.length ? `<span class="lib-count">${favorites.length} 部</span>` : ''}
-        </div>
-        ${favorites.length
-          ? `<div class="board-grid home-grid lib-grid" id="favoriteGrid">${favorites.map(favoriteCard).join('')}</div>`
-          : '<div class="empty"><p>还没有收藏。</p></div>'}
       </section>
     </section>
   `

@@ -114,6 +114,17 @@ function bindGlobal() {
 
   const globalForm = document.getElementById('globalSearch')
   const globalKeyword = document.getElementById('globalKeyword')
+  // 手机上顶栏还要放设置齿轮，搜索框变窄，占位文案跟着收短，免得被截成半个词
+  if (globalKeyword) {
+    const syncPlaceholder = () => {
+      const width = window.innerWidth
+      globalKeyword.placeholder = width <= 380 ? '搜片名'
+        : width <= 640 ? '片名或剧名'
+        : '片名、剧名或演员'
+    }
+    syncPlaceholder()
+    window.addEventListener('resize', syncPlaceholder)
+  }
   if (globalForm) {
     globalForm.addEventListener('submit', event => {
       event.preventDefault()

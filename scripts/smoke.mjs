@@ -286,12 +286,9 @@ try {
       headings: [...document.querySelectorAll('.lib-block-head h2')].map(item => item.textContent.trim())
     }))
     if (layout.rows) errors.push('我的片匣还在用一行一个的列表')
-    if (layout.headings.join('/') !== '观看记录/收藏') errors.push('我的片匣区块名不是 观看记录 / 收藏')
+    if (layout.headings.join('/') !== '收藏/观看记录') errors.push('我的片匣区块顺序不是 收藏 / 观看记录')
     await soft('片匣页把右上角的设置入口也高亮了', () =>
       page.waitForFunction(() => !document.querySelector('.header-icon')?.classList.contains('active'), null, { timeout: 5000 })
-    )
-    await soft('我的片匣里没有片源管理入口', () =>
-      page.waitForSelector('a.lib-settings-link[href="#/sources"]', { timeout: 5000 })
     )
   })
 

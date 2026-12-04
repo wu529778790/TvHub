@@ -2549,31 +2549,8 @@ body.drawer-open {
   font-size: 13px;
 }
 
-.lib-settings-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 14px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid var(--line-strong);
-  color: var(--accent);
-  font-size: 13px;
-}
-
-.lib-settings-link:hover {
-  color: var(--text);
-}
-
-.lib-settings-link span {
-  transition: transform 0.16s ease;
-}
-
-.lib-settings-link:hover span {
-  transform: translateX(3px);
-}
-
-.lib-block {
-  margin-top: 34px;
+.lib-block + .lib-block {
+  margin-top: 44px;
 }
 
 .lib-block-head {
@@ -3504,10 +3481,6 @@ body.drawer-open {
   .header-inner {
     height: 62px;
     gap: 10px;
-  }
-
-  .header-icon {
-    display: none;
   }
 
   .tabbar {
