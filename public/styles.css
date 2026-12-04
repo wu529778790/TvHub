@@ -20,6 +20,8 @@
   --serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, serif;
   --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  /* 顶栏高度：首页吸顶 tab 要贴在它下面 */
+  --header-h: 76px;
 }
 
 * {
@@ -829,7 +831,8 @@ svg {
 /* 首页不显示顶栏，整屏只留剧照、标题和底部 banner 行 */
 html:has(body.is-home),
 body.is-home {
-  overflow-x: hidden;
+  /* 用 clip 而不是 hidden：hidden 会让 body 变成滚动容器，分类 tab 的 sticky 会失效 */
+  overflow-x: clip;
 }
 
 body.is-home #app {
@@ -1073,8 +1076,27 @@ body.is-home.home-no-hero .site-header {
   margin-top: 26px;
 }
 
+/* 首页分类 tab：滚到网格时吸在顶栏下面，方便随时切分类 */
 .home-library .browse-tabs {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 30;
   margin: 10px 0 4px;
+  padding-top: 8px;
+  background: rgba(7, 8, 11, 0.94);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+}
+
+.home-library .browse-tabs .browse-tab {
+  padding: 12px 20px 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.home-library .browse-tabs .browse-tab::after {
+  left: 20px;
+  right: 20px;
 }
 
 .home-grid {
@@ -3534,6 +3556,20 @@ body.drawer-open {
 }
 
 @media (max-width: 640px) {
+  :root {
+    --header-h: 62px;
+  }
+
+  /* 手机上五个分类要一屏排开，字号保持放大、左右内边距收紧 */
+  .home-library .browse-tabs .browse-tab {
+    padding: 12px 14px 14px;
+  }
+
+  .home-library .browse-tabs .browse-tab::after {
+    left: 14px;
+    right: 14px;
+  }
+
   .wrap {
     width: calc(100% - 24px);
   }

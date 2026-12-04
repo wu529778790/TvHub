@@ -336,6 +336,29 @@ try {
     if (home.skeletons) errors.push('首页分类网格加载后仍有骨架占位')
     if (!home.nav.includes('分类') || home.nav.includes('榜单')) errors.push('桌面导航没有改成分类')
     if (home.tabbar.join('/') !== '首页/分类/搜索/我的') errors.push('底部导航不是 首页/分类/搜索/我的')
+
+    // 分类 tab 放大并吸在顶栏下面（body 上的 overflow-x 不能退回 hidden，否则 sticky 失效）
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await page.waitForTimeout(300)
+    const sticky = await page.evaluate(() => {
+      const tabs = document.getElementById('homeTabs')
+      const header = document.querySelector('.site-header')
+      const tab = tabs?.querySelector('.browse-tab')
+      if (!tabs || !header || !tab) return null
+      return {
+        top: Math.round(tabs.getBoundingClientRect().top),
+        headerBottom: Math.round(header.getBoundingClientRect().bottom),
+        font: parseFloat(getComputedStyle(tab).fontSize),
+        bodyOverflow: getComputedStyle(document.body).overflowX
+      }
+    })
+    if (!sticky) {
+      errors.push('首页分类 tab 结构缺失')
+    } else {
+      if (Math.abs(sticky.top - sticky.headerBottom) > 3) errors.push('首页分类 tab 没有吸在顶栏下面')
+      if (sticky.font < 16) errors.push('首页分类 tab 字号没有放大')
+      if (sticky.bodyOverflow === 'hidden') errors.push('首页 body 仍是 overflow-x:hidden，会破坏吸顶')
+    }
   })
 
   await step(page, '电视端详情页', async () => {
