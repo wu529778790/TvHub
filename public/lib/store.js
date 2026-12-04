@@ -64,8 +64,6 @@ const state = {
   skip: { auto: true, points: {} },
   listScroll: 0,
   listScrollHash: '',
-  boardToken: 0,
-  boardCache: null,
   currentRoute: '',
   player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0, outroDone: false, native: false, nativeUrl: '', nativeSession: '', nativeReady: false, nativeTime: 0, nativeDuration: 0 }
 }

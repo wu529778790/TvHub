@@ -167,16 +167,9 @@ html.tv .header-search-form button {
   font-size: 0.75rem;
 }
 
-html.tv .avatar-btn {
-  width: 1.9rem;
-  height: 1.9rem;
-  border-color: rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-html.tv .avatar-btn svg {
-  width: 1rem;
-  height: 1rem;
+/* 顶栏已经用「片源」直达设置页，遥控器不需要再多一个齿轮入口 */
+html.tv .header-icon {
+  display: none;
 }
 
 /* ---------- 区块标题 ---------- */
@@ -394,15 +387,6 @@ html.tv .browse-tab::after {
 html.tv .home-library .browse-tabs .tab-sep,
 html.tv .home-library .browse-tabs .tab-group {
   display: none;
-}
-
-html.tv .browse-views {
-  margin-top: 0.6rem;
-}
-
-html.tv .browse-views .browse-tab {
-  padding: 0.35rem 0.8rem;
-  font-size: 0.8rem;
 }
 
 html.tv .browse-head h1 {
@@ -853,7 +837,6 @@ html.tv [tabindex]:focus {
 }
 
 html.tv .nav a:focus,
-html.tv .avatar-btn:focus,
 html.tv .header-search-form button:focus {
   outline: none;
   background: rgba(255, 255, 255, 0.22);

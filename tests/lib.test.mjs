@@ -9,7 +9,7 @@ import {
   tvboxKey
 } from '../public/lib/text.js'
 import { buildGroups, groupTypes } from '../public/lib/group.js'
-import { CATEGORIES, categoryById, categoryForBoard, categoryViewNav } from '../public/lib/categories.js'
+import { CATEGORIES, categoryById, categoryForBoard, categoryHref, categoryTabs } from '../public/lib/categories.js'
 import { resumeMeta } from '../public/lib/nav.js'
 import { mediaKind, formatClock, resumeStubIndex, lineTestTargets } from '../public/lib/media.js'
 import { fallbackQueryOf } from '../src/search-title.js'
@@ -36,10 +36,12 @@ test('分类与榜单：顶层 type 与榜单一一对应', () => {
   assert.equal(categoryForBoard('variety').id, 'variety')
   assert.equal(categoryForBoard('nope'), null)
 
-  const seriesNav = categoryViewNav(categoryById('series'), 'board')
-  assert.match(seriesNav, /href="#\/browse\/series\?view=board"/)
-  assert.match(seriesNav, /热播/)
-  assert.doesNotMatch(categoryViewNav(categoryById('short'), 'latest'), /view=board/)
+  assert.equal(categoryHref(categoryById('series')), '#/browse/series')
+  // 分类页只剩「最新」：不再有 最新/榜单 二级视图，榜单只挂在首页 tab 上
+  const seriesNav = categoryTabs(categoryById('series'))
+  assert.match(seriesNav, /href="#\/browse\/series"/)
+  assert.doesNotMatch(seriesNav, /view=board/)
+  assert.doesNotMatch(seriesNav, /browse-views/)
 })
 
 test('前端文本工具：集数、URL 判重', () => {

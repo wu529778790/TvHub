@@ -5,7 +5,7 @@ import { app, ICONS, setTitle } from '../lib/ui.js'
 import { baseTitle, esc, escAttr, firstChar } from '../lib/text.js'
 import { enabledSources, getJSON, imageUrl, runPool } from '../lib/api.js'
 import { openTitle } from '../lib/nav.js'
-import { categoryById, categoryViewNav } from '../lib/categories.js'
+import { categoryById, categoryTabs } from '../lib/categories.js'
 
 export { renderBrowse, fetchBrowsePage, browseCard, openBrowseCard }
 
@@ -29,7 +29,7 @@ function renderBrowse(categoryId) {
         <p class="browse-note" id="browseNote">${all.length ? '正在取片…' : '还没有启用片源'}</p>
       </div>
 
-      ${categoryViewNav(category, 'latest')}
+      ${categoryTabs(category)}
 
       <div class="board-grid" id="browseGrid">${skeletonCards(12)}</div>
       <div class="board-foot" id="browseFoot"></div>

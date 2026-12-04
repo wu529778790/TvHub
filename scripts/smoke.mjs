@@ -123,13 +123,16 @@ try {
     await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').length > 20, null, { timeout: 20000 })
     const personal = await page.evaluate(() => {
-      const link = document.querySelector('.avatar-btn[data-nav="library"]')
+      const link = document.querySelector('.header-icon[data-nav="sources"]')
       return {
         ok: !!link && getComputedStyle(link).display !== 'none' && link.previousElementSibling?.classList.contains('header-search-form'),
+        href: link ? link.getAttribute('href') : '',
+        label: link ? link.getAttribute('aria-label') : '',
         oldNav: [...document.querySelectorAll('.nav a')].some(item => item.textContent.trim() === '我的')
       }
     })
-    if (!personal.ok || personal.oldNav) errors.push('桌面个人入口没有改成右上角头像')
+    if (!personal.ok || personal.oldNav) errors.push('桌面右上角没有改成一个设置入口')
+    if (personal.href !== '#/sources' || personal.label !== '设置') errors.push('右上角入口不是打开设置页')
 
     // 首页顶栏：logo 在左上角、搜索在右上角，且 header 不能被 display:none 藏掉
     const chrome = await page.evaluate(() => {
@@ -270,8 +273,8 @@ try {
   await step(page, '我的片匣', async () => {
     await hashTo(page, '#/library')
     await page.waitForFunction(() => (document.getElementById('app')?.innerText || '').includes('收藏片单'), null, { timeout: 10000 })
-    await soft('个人头像没有高亮', () =>
-      page.waitForFunction(() => document.querySelector('.avatar-btn')?.classList.contains('active'), null, { timeout: 5000 })
+    await soft('片匣页把右上角的设置入口也高亮了', () =>
+      page.waitForFunction(() => !document.querySelector('.header-icon')?.classList.contains('active'), null, { timeout: 5000 })
     )
     await soft('我的片匣里没有片源管理入口', () =>
       page.waitForSelector('a.lib-settings-link[href="#/sources"]', { timeout: 5000 })
@@ -285,6 +288,7 @@ try {
       const nav = document.querySelector('.nav a[data-nav="sources"]')
       return nav && getComputedStyle(nav).display === 'none' && !!document.getElementById('settingsSkipAuto')
     }, null, { timeout: 5000 })
+    await page.waitForFunction(() => document.querySelector('.header-icon')?.classList.contains('active'), null, { timeout: 5000 })
 
     const skipInput = page.locator('#settingsSkipAuto')
     const skipSwitch = page.locator('.preference-panel label.switch')
@@ -298,25 +302,27 @@ try {
     if (persistedSkipAuto !== originalSkipAuto) await skipSwitch.click()
   })
 
-  await step(page, '分类页与榜单视图', async () => {
-    await hashTo(page, '#/browse/series?view=board')
-    await page.waitForSelector('#boardGrid', { timeout: 15000 })
+  await step(page, '分类页', async () => {
+    await hashTo(page, '#/browse/series')
+    await page.waitForSelector('#browseGrid', { timeout: 15000 })
     const shape = await page.evaluate(() => ({
-      categories: document.querySelectorAll('.browse-tabs:not(.browse-views) .browse-tab').length,
-      views: [...document.querySelectorAll('.browse-views .browse-tab')].map(item => item.textContent.trim()),
-      board: !!document.getElementById('boardGrid')
+      categories: document.querySelectorAll('.browse-tabs .browse-tab').length,
+      views: document.querySelectorAll('.browse-views').length,
+      oldBoard: document.querySelectorAll('#boardGrid').length
     }))
     if (shape.categories !== 5) errors.push('分类页一级分类不是 5 个')
-    if (shape.views.join('/') !== '最新/热播') errors.push('电视剧分类没有最新/热播视图')
-    if (!shape.board) errors.push('分类榜单视图没有渲染网格')
+    if (shape.views) errors.push('分类页还有最新/榜单视图切换')
+    if (shape.oldBoard) errors.push('分类页还在渲染已经删掉的榜单视图')
   })
 
-  await step(page, '旧榜单路由重定向', async () => {
+  await step(page, '旧榜单路由回首页', async () => {
     await hashTo(page, '#/discover')
-    await page.waitForFunction(() => location.hash === '#/browse/movie?view=board', null, { timeout: 5000 })
+    await page.waitForFunction(() => location.hash === '#/' && !!document.getElementById('homeTabs'), null, { timeout: 5000 })
     await hashTo(page, '#/board/tvhot')
-    await page.waitForFunction(() => location.hash === '#/browse/series?view=board', null, { timeout: 5000 })
-    await page.waitForSelector('#boardGrid', { timeout: 15000 })
+    await page.waitForFunction(() => location.hash === '#/' && !!document.getElementById('homeTabs'), null, { timeout: 5000 })
+    // 旧的书签 #/browse/<分类>?view=board 落到该分类的最新列表
+    await hashTo(page, '#/browse/series?view=board')
+    await page.waitForFunction(() => !!document.getElementById('browseGrid') && !document.querySelector('.browse-views'), null, { timeout: 5000 })
   })
 
   await step(page, '首页分类货架', async () => {
@@ -348,6 +354,8 @@ try {
     await soft('首页榜单没有在超时前返回（第三方源慢，不影响冒烟结论）', () =>
       page.waitForFunction(() => document.querySelectorAll('#homeGrid .board-card').length > 0, null, { timeout: 10000 })
     )
+    const boardFootLinks = await page.evaluate(() => document.querySelectorAll('#homeGridFoot a').length)
+    if (boardFootLinks) errors.push('首页排行 tab 还在给完整榜单跳转')
     await page.locator('#homeTabs [data-category]').first().click()
     await page.waitForFunction(() => document.querySelectorAll('#homeTabs [data-category].is-active').length === 1, null, { timeout: 5000 })
 

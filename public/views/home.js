@@ -1,13 +1,13 @@
-// 首页（TMDB banner + 精选 + 继续观看 + 分类网格）与分类页的榜单视图。
+// 首页（TMDB banner + 精选 + 继续观看 + 分类/排行网格）。
 import { state } from '../lib/store.js'
 import { app, setTitle, showToast } from '../lib/ui.js'
 import { esc, escAttr, firstChar, timeAgo, baseTitle } from '../lib/text.js'
 import { getJSON, imageUrl } from '../lib/api.js'
 import { fetchBrowsePage, browseCard, openBrowseCard } from './browse.js'
-import { CATEGORIES, categoryById, categoryForBoard, categoryViewNav } from '../lib/categories.js'
+import { CATEGORIES, categoryForBoard } from '../lib/categories.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
 
-export { renderHome, renderCategoryBoard }
+export { renderHome }
 
 // 首页：TMDB 横版剧照 banner + 精选横排 + 分类 tab 切换网格。
 const FEATURED_LIMIT = 6
@@ -279,7 +279,7 @@ function switchHomeCategory(categoryId, myToken) {
   }
 }
 
-// 排行 tab：取第一页榜单铺进同一个网格，页脚给完整榜单入口
+// 排行 tab：取榜单第一页铺进同一个网格。完整榜单页已经删掉，这里就是榜单的入口。
 function switchHomeBoard(boardId, myToken) {
   const category = categoryForBoard(boardId)
   const grid = document.getElementById('homeGrid')
@@ -292,14 +292,14 @@ function switchHomeBoard(boardId, myToken) {
     homeMoreObserver = null
   }
   const token = ++homeCategoryToken
-  const boardHref = '#/browse/' + category.id + '?view=board'
+  const browseHref = '#/browse/' + category.id
   const fresh = () => token === homeCategoryToken && myToken === homeToken && grid.isConnected
 
   const renderItems = items => {
     grid.innerHTML = items.length
       ? items.map((item, index) => boardCard(item, index)).join('')
-      : `<div class="empty board-empty"><p>这个榜单暂时没有内容。</p><a class="btn btn-small" href="${boardHref}">去分类页看看</a></div>`
-    foot.innerHTML = `<a class="btn btn-small" href="${boardHref}">查看完整${esc(category.title)}榜单</a>`
+      : `<div class="empty board-empty"><p>这个榜单暂时没有内容。</p><a class="btn btn-small" href="${browseHref}">去分类页看看</a></div>`
+    foot.innerHTML = ''
   }
 
   const cached = homeBoardCache.get(boardId)
@@ -320,7 +320,7 @@ function switchHomeBoard(boardId, myToken) {
     })
     .catch(error => {
       if (!fresh()) return
-      grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单加载失败')}</p><a class="btn btn-small" href="${boardHref}">去分类页看榜单</a></div>`
+      grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单加载失败')}</p><a class="btn btn-small" href="${browseHref}">去分类页看看</a></div>`
       foot.innerHTML = ''
     })
 }
@@ -495,174 +495,7 @@ function selectFeatured(items, activeIndex, myToken = homeToken, animate = true)
   }
 }
 
-/* ---------------- boards ---------------- */
-
-// 分类页的「榜单」视图：把分类映射到豆瓣/TMDB 的榜单 id。
-function renderCategoryBoard(categoryId) {
-  const category = categoryById(categoryId)
-  if (!category.board) {
-    location.replace('#/browse/' + category.id)
-    return
-  }
-  renderBoard(category.board, { category })
-}
-
-function renderBoard(boardId, options = {}) {
-  const id = String(boardId || '').trim()
-  if (!id) {
-    location.hash = '#/'
-    return
-  }
-
-  const category = options.category || categoryForBoard(id)
-  const boardCategory = category && category.board === id ? category : null
-  const fallbackTitle = boardCategory
-    ? `${boardCategory.title} · ${boardCategory.boardLabel || '榜单'}`
-    : '榜单'
-  const token = ++state.boardToken
-  const cached = state.boardCache && state.boardCache.id === id ? state.boardCache : null
-  setTitle(cached && cached.title ? cached.title : fallbackTitle)
-
-  app.innerHTML = `
-    <section class="board-page">
-      ${boardCategory ? categoryViewNav(boardCategory, 'board') : '<a class="back-btn" href="#/browse/movie?view=board">← 分类</a>'}
-      <div class="page-head board-head">
-        <h1 id="boardTitle">${esc((cached && cached.title) || fallbackTitle)}</h1>
-        <p id="boardNote">${cached ? esc(boardNoteText(cached)) : '加载中…'}</p>
-      </div>
-      <div class="board-grid" id="boardGrid">${cached ? cached.items.map((item, index) => boardCard(item, index)).join('') : boardSkeleton(12)}</div>
-      <div class="board-foot" id="boardFoot"></div>
-    </section>
-  `
-
-  const grid = document.getElementById('boardGrid')
-  const foot = document.getElementById('boardFoot')
-  const titleBox = document.getElementById('boardTitle')
-  const noteBox = document.getElementById('boardNote')
-
-  let page = cached ? cached.page : 0
-  let total = cached ? cached.total : 0
-  let loaded = cached ? cached.items.length : 0
-  let itemsSoFar = cached ? cached.items.slice() : []
-  let loading = false
-  let hasMore = cached ? cached.hasMore : true
-
-  grid.addEventListener('click', event => {
-    openBoardCard(event.target.closest('[data-board-title]'))
-  })
-
-  let moreObserver = null
-
-  function stopObserveMore() {
-    if (moreObserver) {
-      moreObserver.disconnect()
-      moreObserver = null
-    }
-  }
-
-  // 滚到底自动加载；按钮保留给键盘操作和没有 IntersectionObserver 的环境
-  function observeMore() {
-    if (typeof IntersectionObserver === 'undefined') return
-    const button = document.getElementById('boardMore')
-    if (!button) return
-    if (!moreObserver) {
-      moreObserver = new IntersectionObserver(entries => {
-        if (!grid.isConnected) {
-          stopObserveMore()
-          return
-        }
-        if (!entries.some(entry => entry.isIntersecting)) return
-        loadNext()
-      }, { rootMargin: '400px 0px' })
-    }
-    moreObserver.disconnect()
-    moreObserver.observe(button)
-  }
-
-  function renderFoot() {
-    if (!foot) return
-    if (hasMore) {
-      foot.innerHTML = `<button type="button" class="btn btn-small" id="boardMore">加载更多${total ? `（${loaded} / ${total}）` : ''}</button>`
-      document.getElementById('boardMore')?.addEventListener('click', loadNext)
-      observeMore()
-      return
-    }
-    stopObserveMore()
-    foot.innerHTML = loaded ? `<span class="board-done">已显示全部 ${loaded} 部</span>` : ''
-  }
-
-  async function loadNext() {
-    if (loading || !hasMore) return
-    loading = true
-    foot.innerHTML = `<span class="board-loading"><span class="spinner"></span>${loaded ? '加载更多…' : '正在取榜单…'}</span>`
-
-    try {
-      const params = new URLSearchParams({ board: id, page: String(page + 1), size: '60' })
-      const data = await getJSON('/api/board?' + params)
-      if (token !== state.boardToken || !grid.isConnected) return
-
-      page = Number(data.page) || page + 1
-      total = Number(data.total) || total
-      hasMore = !!data.hasMore
-
-      if (titleBox) titleBox.textContent = data.title || '榜单'
-      if (noteBox) noteBox.textContent = boardNoteText(data)
-
-      if (!loaded) {
-        setTitle(data.title || '榜单')
-        grid.innerHTML = ''
-      }
-
-      const items = Array.isArray(data.items) ? data.items : []
-      grid.insertAdjacentHTML('beforeend', items.map((item, index) => boardCard(item, loaded + index)).join(''))
-      loaded += items.length
-      itemsSoFar = itemsSoFar.concat(items)
-
-      if (!loaded) {
-        grid.innerHTML = '<div class="empty board-empty"><p>暂时没有内容。</p></div>'
-        foot.innerHTML = ''
-        return
-      }
-
-      state.boardCache = {
-        id,
-        title: data.title || id,
-        note: data.note || '',
-        provider: data.provider || '',
-        items: itemsSoFar,
-        page,
-        total,
-        hasMore,
-        scroll: 0
-      }
-      renderFoot()
-    } catch (error) {
-      if (token !== state.boardToken || !grid.isConnected) return
-      if (!loaded) {
-        grid.innerHTML = `<div class="empty board-empty"><p>${esc(error.message || '榜单暂时取不到')}</p></div>`
-      }
-      foot.innerHTML = '<button type="button" class="btn btn-small" id="boardRetry">重新加载</button>'
-      document.getElementById('boardRetry')?.addEventListener('click', loadNext)
-    } finally {
-      loading = false
-    }
-  }
-
-  if (cached) {
-    renderFoot()
-    requestAnimationFrame(() => {
-      if (token === state.boardToken) window.scrollTo({ top: cached.scroll || 0, behavior: 'instant' })
-    })
-  } else {
-    loadNext()
-  }
-}
-
-function boardNoteText(data) {
-  return [data.note, data.total ? `共 ${data.total} 部` : '', data.provider === 'tmdb' ? 'TMDB' : '豆瓣']
-    .filter(Boolean)
-    .join(' · ')
-}
+/* ---------------- 榜单卡片 ---------------- */
 
 function boardCard(item, index) {
   const referer = /^https:\/\/img\d*\.doubanio\.com\//i.test(item.cover || '') ? 'douban' : ''

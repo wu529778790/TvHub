@@ -3,9 +3,9 @@ import { state, STORAGE, readList, readSkip } from './lib/store.js'
 import { isRecord, safeDecode } from './lib/text.js'
 import { loadSources } from './lib/source-list.js'
 import { goSearch } from './views/search.js'
-import { renderHome, renderCategoryBoard } from './views/home.js'
+import { renderHome } from './views/home.js'
 import { renderBrowse } from './views/browse.js'
-import { categoryById, categoryForBoard } from './lib/categories.js'
+import { categoryById } from './lib/categories.js'
 import { renderSearch } from './views/search.js'
 import { renderDetailRoute, stopPlayer, flushProgress } from './views/detail.js'
 import { renderLibrary } from './views/library.js'
@@ -31,17 +31,13 @@ function route() {
   const view = parts[0] || 'home'
   const nav = view === 'library' ? 'library'
     : view === 'sources' ? 'sources'
-    : view === 'browse' || view === 'discover' || view === 'board' ? 'categories'
+    : view === 'browse' ? 'categories'
     : 'home'
 
   // 顶部搜索框是全站唯一入口：搜索结果页回填当前关键词，其他页面清空
   const globalKeyword = document.getElementById('globalKeyword')
   if (globalKeyword) globalKeyword.value = view === 'search' ? parts[1] || '' : ''
 
-  // 离开榜单前记下滚动位置，返回时连已加载的页一起还原
-  if (state.boardCache && document.getElementById('boardGrid')) {
-    state.boardCache.scroll = window.scrollY
-  }
   state.currentRoute = location.hash
 
   if (view !== 'detail') {
@@ -57,13 +53,13 @@ function route() {
   document.body.classList.remove('home-no-hero')
   document.body.classList.remove('drawer-open')
 
-  document.querySelectorAll('.nav a, .avatar-btn').forEach(link => {
+  document.querySelectorAll('.nav a, .header-icon').forEach(link => {
     link.classList.toggle('active', link.dataset.nav === nav)
   })
 
   const tab = view === 'search' ? 'search'
     : view === 'library' || view === 'sources' ? 'library'
-    : view === 'browse' || view === 'discover' || view === 'board' ? 'categories'
+    : view === 'browse' ? 'categories'
     : 'home'
   document.querySelectorAll('.tabbar [data-tab]').forEach(item => {
     const active = item.dataset.tab === tab
@@ -88,27 +84,12 @@ function route() {
     return result
   }
   if (view === 'detail') return renderDetailRoute(parts[1] || '', new URLSearchParams(queryPart || '').get('year') || '')
-  if (view === 'discover') {
-    location.replace('#/browse/movie?view=board')
+  // 旧的榜单页（#/discover、#/board/<id>）已并进首页的排行 tab
+  if (view === 'discover' || view === 'board') {
+    location.replace('#/')
     return
   }
-  if (view === 'board') {
-    const category = categoryForBoard(parts[1] || '')
-    location.replace('#/browse/' + (category ? category.id : 'movie') + '?view=board')
-    return
-  }
-  if (view === 'browse') {
-    const category = categoryById(parts[1] || 'movie')
-    const mode = new URLSearchParams(queryPart || '').get('view')
-    if (mode === 'board') {
-      if (!category.board) {
-        location.replace('#/browse/' + category.id)
-        return
-      }
-      return renderCategoryBoard(category.id)
-    }
-    return renderBrowse(category.id)
-  }
+  if (view === 'browse') return renderBrowse(categoryById(parts[1] || 'movie').id)
   if (view === 'library') {
     const result = renderLibrary()
     if (restore != null) {

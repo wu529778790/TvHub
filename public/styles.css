@@ -265,7 +265,7 @@ svg {
   filter: brightness(1.06);
 }
 
-.avatar-btn {
+.header-icon {
   display: grid;
   place-items: center;
   width: 36px;
@@ -278,17 +278,17 @@ svg {
   transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
-.avatar-btn svg {
+.header-icon svg {
   width: 19px;
   height: 19px;
 }
 
-.avatar-btn:hover {
+.header-icon:hover {
   border-color: rgba(244, 193, 93, 0.45);
   color: var(--text);
 }
 
-.avatar-btn.active {
+.header-icon.active {
   border-color: rgba(244, 193, 93, 0.55);
   background: rgba(244, 193, 93, 0.09);
   color: var(--accent);
@@ -758,17 +758,7 @@ svg {
   border-radius: 6px;
 }
 
-/* ---------- full board ---------- */
-
-.board-page {
-  padding: 16px 0 10px;
-  animation: fade-up 0.35s ease both;
-}
-
-.board-head {
-  margin-top: 12px;
-}
-
+/* ---------- 榜单 / 片库网格 ---------- */
 .board-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -1215,35 +1205,6 @@ button.browse-tab {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 8px;
-}
-
-/* 「最新 / 榜单」是分类页内的视图切换，和一级分类 tab 拉开层级 */
-.browse-views {
-  gap: 8px;
-  margin: 12px 0 0;
-  border-bottom: 0;
-}
-
-.browse-views .browse-tab {
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.browse-views .browse-tab::after {
-  display: none;
-}
-
-.browse-views .browse-tab:hover {
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.browse-views .browse-tab.is-active {
-  background: var(--accent);
-  color: var(--accent-ink);
 }
 
 /* ---------- footer ---------- */
@@ -3613,7 +3574,7 @@ body.drawer-open {
     display: none;
   }
 
-  .avatar-btn {
+  .header-icon {
     display: none;
   }
 

@@ -1,5 +1,5 @@
-// 片库分类：顶层 type 与豆瓣/TMDB 榜单的唯一映射。
-// 短剧暂时没有对应榜单，分类页只显示「最新」。
+// 片库分类：顶层 type 与榜单 id 的唯一映射。
+// 首页的排行 tab 用 board / boardLabel 取榜单，分类页本身只给「最新」。
 import { esc } from './text.js'
 
 const CATEGORIES = [
@@ -18,26 +18,18 @@ function categoryForBoard(boardId) {
   return CATEGORIES.find(item => item.board === boardId) || null
 }
 
-function categoryHref(category, view = 'latest') {
-  const base = '#/browse/' + category.id
-  return view === 'board' && category.board ? base + '?view=board' : base
+function categoryHref(category) {
+  return '#/browse/' + category.id
 }
 
-function categoryViewNav(category, view = 'latest') {
+function categoryTabs(category) {
   const current = categoryById(category.id)
-  const categoryTabs = CATEGORIES.map(item => {
+  const tabs = CATEGORIES.map(item => {
     const active = item.id === current.id
-    return `<a class="browse-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" href="${categoryHref(item, view)}">${esc(item.title)}</a>`
+    return `<a class="browse-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" href="${categoryHref(item)}">${esc(item.title)}</a>`
   }).join('')
 
-  const viewTabs = current.board
-    ? `<div class="browse-tabs browse-views" role="tablist" aria-label="浏览方式">
-        <a class="browse-tab${view === 'latest' ? ' is-active' : ''}" role="tab" aria-selected="${view === 'latest'}" href="${categoryHref(current, 'latest')}">最新</a>
-        <a class="browse-tab${view === 'board' ? ' is-active' : ''}" role="tab" aria-selected="${view === 'board'}" href="${categoryHref(current, 'board')}">${esc(current.boardLabel || '榜单')}</a>
-      </div>`
-    : ''
-
-  return `<div class="browse-tabs" role="tablist" aria-label="片库分类">${categoryTabs}</div>${viewTabs}`
+  return `<div class="browse-tabs" role="tablist" aria-label="片库分类">${tabs}</div>`
 }
 
-export { CATEGORIES, categoryById, categoryForBoard, categoryHref, categoryViewNav }
+export { CATEGORIES, categoryById, categoryForBoard, categoryHref, categoryTabs }
