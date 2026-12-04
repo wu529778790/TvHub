@@ -507,23 +507,116 @@ html.tv .source-dots .dot {
 
 /* ---------- 详情 ---------- */
 
-html.tv .source-panel {
-  top: 3.9rem;
-  max-height: calc(100vh - 5.6rem);
-  padding: 0.75rem;
-  border-color: rgba(255, 255, 255, 0.07);
-  border-radius: var(--tv-radius);
-  background: rgba(255, 255, 255, 0.04);
+/* 电视端详情页单独排一版：标题和操作在播放器上方，整屏放完，
+ * 不跟网页端共用「海报 + 标题在播放器下方」的分栏版式。
+ * 基准 960×540：留出顶部信息行和底部操作行，剩下的高度反推 16:9 播放器宽度。 */
+html.tv body.is-detail #app {
+  padding-top: 0;
+}
+
+html.tv .detail {
+  --tv-detail-w: min(100%, calc((100vh - 9.4rem) * 16 / 9));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.8rem 0 0.6rem;
+}
+
+/* 遥控器有返回键，电视上不再要这个网页端的小返回按钮 */
+html.tv .detail-back {
+  display: none;
 }
 
 html.tv .detail-info {
-  grid-template-columns: 11rem minmax(0, 1fr);
-  gap: 1rem;
-  margin-top: 1.2rem;
+  order: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.2rem;
+  width: var(--tv-detail-w);
+  margin: 0;
+  padding: 0;
+}
+
+html.tv .detail-info .detail-poster-wrap,
+html.tv .detail-kicker {
+  display: none;
+}
+
+/* 让标题块和操作按钮直接成为信息行的两个子项 */
+html.tv .detail-copy {
+  display: contents;
+}
+
+html.tv .detail-info .detail-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+html.tv .detail-info .detail-title-main {
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 
 html.tv .detail-info .detail-title h1 {
-  font-size: 1.9rem;
+  overflow: hidden;
+  font-size: 1.55rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+html.tv .detail-info .detail-meta {
+  margin-top: 0.15rem;
+  white-space: nowrap;
+}
+
+html.tv .detail-info .detail-remarks {
+  display: none;
+}
+
+html.tv .detail-actions {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  margin-top: 0;
+}
+
+html.tv .detail-actions .btn {
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+
+html.tv .detail-stage {
+  order: 2;
+  width: var(--tv-detail-w);
+  margin-top: 0.55rem;
+}
+
+/* Chromium 83 没有 aspect-ratio，这里直接给宽高，撑住 16:9 */
+html.tv .detail-stage .player-shell {
+  width: 100%;
+  height: calc(100vh - 9.4rem);
+  padding-top: 0;
+}
+
+html.tv .detail-stage .player-bar {
+  justify-content: flex-end;
+}
+
+/* 找源阶段沿用同一套排法，别闪回网页端的骨架版式 */
+html.tv .detail-loading .loading-back,
+html.tv .detail-loading .detail-info,
+html.tv .detail-loading .player-bar {
+  display: none;
+}
+
+html.tv .detail-loading .loading-player-shell {
+  width: var(--tv-detail-w);
+  height: calc(100vh - 9.4rem);
+  margin: 0 auto;
+  padding-top: 0;
 }
 
 html.tv .drawer-panel {
@@ -563,13 +656,7 @@ html.tv .sp-line-badge {
   color: #fff;
 }
 
-html.tv .detail-title {
-  margin: 0.35rem 0.1rem 0;
-  gap: 0.6rem;
-}
-
 html.tv .detail-title h1 {
-  font-size: 1.5rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }

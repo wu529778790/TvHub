@@ -163,11 +163,18 @@ try {
       actions: ['detailPlay', 'detailFav', 'detailSourcesBtn', 'detailEpisodesBtn'].every(id => !!document.getElementById(id)),
       favInActions: !!document.querySelector('.detail-actions #detailFav'),
       drawers: document.querySelectorAll('.detail-drawer').length,
-      drawersClosed: [...document.querySelectorAll('.detail-drawer')].every(drawer => drawer.hidden)
+      drawersClosed: [...document.querySelectorAll('.detail-drawer')].every(drawer => drawer.hidden),
+      infoBelow: (() => {
+        const info = document.querySelector('.detail-info')
+        const player = document.getElementById('playerShell')
+        if (!info || !player) return false
+        return info.getBoundingClientRect().top >= player.getBoundingClientRect().bottom - 1
+      })()
     }))
     for (const key of ['back', 'player', 'overlay', 'episodeGrid', 'sourcesPanel', 'actions', 'favInActions']) {
       if (!shape[key]) errors.push(`详情页缺少 ${key}`)
     }
+    if (!shape.infoBelow) errors.push('网页端详情信息区没有排在播放器下方')
     if (shape.drawers !== 2) errors.push('详情页抽屉不是片源/选集两个')
     if (!shape.drawersClosed) errors.push('详情页抽屉默认没有隐藏')
     if (!(await page.locator('.sp-head #retestBtn').count())) errors.push('测速按钮没有放到线路面板标题处')
@@ -335,6 +342,50 @@ try {
     if (home.skeletons) errors.push('首页分类网格加载后仍有骨架占位')
     if (!home.nav.includes('分类') || home.nav.includes('榜单')) errors.push('桌面导航没有改成分类')
     if (home.tabbar.join('/') !== '首页/分类/搜索/我的') errors.push('底部导航不是 首页/分类/搜索/我的')
+  })
+
+  await step(page, '电视端详情页', async () => {
+    await page.setViewportSize({ width: 960, height: 540 })
+    await page.goto(BASE + '/?tv=1', { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => document.documentElement.classList.contains('tv'), null, { timeout: 10000 })
+    await hashTo(page, '#/detail/' + encodeURIComponent(DETAIL_TITLE) + '?year=2024')
+    await page.waitForSelector('.detail', { timeout: 15000 })
+    await soft('电视端线路没有在超时前返回（第三方源慢，不影响冒烟结论）', () =>
+      page.waitForSelector('#detailPlay', { timeout: 20000 })
+    )
+
+    const tv = await page.evaluate(() => {
+      const rect = selector => {
+        const el = document.querySelector(selector)
+        if (!el) return null
+        const box = el.getBoundingClientRect()
+        return { top: Math.round(box.top), bottom: Math.round(box.bottom), w: Math.round(box.width), h: Math.round(box.height) }
+      }
+      const info = rect('.detail-info:not(.detail-info-skeleton)')
+      const player = rect('#playerShell') || rect('.loading-player-shell')
+      const back = document.getElementById('detailBack')
+      const poster = document.querySelector('.detail-poster-wrap')
+      return {
+        tv: document.documentElement.classList.contains('tv'),
+        fits: document.documentElement.scrollHeight <= window.innerHeight + 2,
+        player,
+        infoAbove: info && player ? info.bottom <= player.top + 1 : true,
+        backHidden: !back || getComputedStyle(back).display === 'none',
+        posterHidden: !poster || getComputedStyle(poster).display === 'none'
+      }
+    })
+
+    if (!tv.tv) errors.push('电视端没有启用 html.tv')
+    if (!tv.fits) errors.push('电视端详情页超出一屏')
+    if (!tv.player) {
+      errors.push('电视端详情页没有播放器')
+    } else {
+      if (Math.abs(tv.player.w / tv.player.h - 16 / 9) > 0.05) errors.push('电视端播放器不是 16:9')
+      if (tv.player.w > 960) errors.push('电视端播放器超出安全宽度')
+    }
+    if (!tv.infoAbove) errors.push('电视端标题与操作没有排在播放器上方')
+    if (!tv.backHidden) errors.push('电视端仍显示网页端返回按钮')
+    if (!tv.posterHidden) errors.push('电视端仍显示网页端竖版海报')
   })
 
   console.log('')
