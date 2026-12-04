@@ -1,5 +1,6 @@
 package com.shenzjd.tvhub
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -20,6 +21,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -31,6 +33,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -48,6 +51,7 @@ class MainActivity : Activity() {
     private lateinit var errorPanel: LinearLayout
     private lateinit var errorDetail: TextView
     private lateinit var splashView: LinearLayout
+    private var splashPulse: ValueAnimator? = null
     private var updateChecked = false
     private var downloadId = -1L
     private var currentUrl = ""
@@ -243,38 +247,53 @@ class MainActivity : Activity() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.gravity = Gravity.CENTER
-        box.setBackgroundColor(BG)
+        box.setBackgroundColor(Color.BLACK)
         box.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
 
+        // Apple TV 式开机：黑场 + 应用图标轻轻呼吸，不再用老式的圆形进度圈
+        val icon = ImageView(this)
+        icon.setImageResource(R.mipmap.ic_launcher)
+        icon.layoutParams = LinearLayout.LayoutParams(dp(84), dp(84))
+        box.addView(icon)
+
         val title = TextView(this)
         title.text = "TvHub"
         title.setTextColor(Color.parseColor("#f5f5f7"))
-        title.textSize = 36f
+        title.textSize = 20f
         title.gravity = Gravity.CENTER
-        title.letterSpacing = 0.04f
+        title.letterSpacing = 0.08f
+        title.setPadding(0, dp(20), 0, 0)
         box.addView(title)
 
-        val subtitle = TextView(this)
-        subtitle.text = "电视版"
-        subtitle.setTextColor(Color.parseColor("#8f9bb3"))
-        subtitle.textSize = 14f
-        subtitle.gravity = Gravity.CENTER
-        subtitle.setPadding(0, dp(8), 0, 0)
-        box.addView(subtitle)
-
-        val bar = ProgressBar(this)
-        bar.indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#f5c451"))
-        bar.layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { topMargin = dp(28) }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.isIndeterminate = true
+        bar.indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#f5f5f7"))
+        bar.layoutParams = LinearLayout.LayoutParams(dp(120), dp(3)).apply { topMargin = dp(28) }
         box.addView(bar)
+
+        splashPulse = ValueAnimator.ofFloat(1f, 1.06f).apply {
+            duration = 1100
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { animation ->
+                val scale = animation.animatedValue as Float
+                icon.scaleX = scale
+                icon.scaleY = scale
+            }
+            start()
+        }
         return box
     }
 
     private fun hideSplash() {
         if (!::splashView.isInitialized) return
         val view = splashView
+        splashPulse?.cancel()
+        splashPulse = null
         if (view.parent == null || view.alpha == 0f) return
         view.animate().alpha(0f).setDuration(160).withEndAction {
             (view.parent as? ViewGroup)?.removeView(view)
