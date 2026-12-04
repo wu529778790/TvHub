@@ -1,7 +1,7 @@
 // 给 README 生成截图：起本地开发服务器 + headless Chrome，按 1280x900 截主要页面。
 // 用法：npm run shots（CHROME_BIN 可指定浏览器路径，SHOTS_DIR 换输出目录）。
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
@@ -10,6 +10,17 @@ const PORT = Number(process.env.SMOKE_PORT || 8792)
 const BASE = `http://127.0.0.1:${PORT}`
 const OUT_DIR = resolve(process.env.SHOTS_DIR || 'docs/screenshots')
 const DETAIL_TITLE = '庆余年 第二季'
+
+// dev-server 只读 process.env，不认 .dev.vars；这里补上，首页才会走 TMDB banner
+function loadDevVars() {
+  if (!existsSync('.dev.vars')) return {}
+  const vars = {}
+  for (const line of readFileSync('.dev.vars', 'utf8').split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)$/)
+    if (match) vars[match[1]] = match[2].trim()
+  }
+  return vars
+}
 
 function findChrome() {
   if (process.env.CHROME_BIN) {
@@ -44,7 +55,7 @@ function findChrome() {
 
 function startServer() {
   return spawn(process.execPath, ['scripts/dev-server.mjs'], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...loadDevVars(), ...process.env, PORT: String(PORT) },
     stdio: ['ignore', 'pipe', 'pipe']
   })
 }
