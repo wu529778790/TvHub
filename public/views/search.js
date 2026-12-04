@@ -6,6 +6,8 @@ import { buildGroups, groupKey, groupTypes, relevanceOf } from '../lib/group.js'
 import { SEARCH_CONCURRENCY, enabledSources, getJSON, posterSrc, runPool, searchPath } from '../lib/api.js'
 import { openGroup } from '../lib/nav.js'
 import { isFavorite, toggleFavorite } from '../lib/favorites.js'
+import { tvMode } from '../lib/tv.js'
+import { openTvSearch } from '../lib/tv-search.js'
 
 export { goSearch, renderSearch, errorReasonLabel }
 
@@ -24,11 +26,57 @@ function goSearch(keyword) {
   }
 }
 
+/* ---------------- TV 搜索入口 ---------------- */
+
+// 电视上从「搜索」图标进来时没有关键词：给一个能唤起系统输入法的入口，
+// 并把最近的搜索词铺成 chips——大多数情况遥控器选一下就够，不必真的打字。
+function renderTvSearchEntry() {
+  setTitle('搜索')
+  const history = state.history.slice(0, 8)
+  app.innerHTML = `
+    <section class="tv-search-entry">
+      <div class="tv-search-entry-head">
+        <h1>搜索</h1>
+        <p>按 OK 打开输入法，也可以直接选下面的最近搜索</p>
+      </div>
+      <button type="button" class="tv-search-open" data-tv-open-search aria-label="输入片名搜索">
+        <span class="tv-search-open-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <span>输入片名、剧名或演员</span>
+      </button>
+      ${history.length
+        ? `<div class="tv-search-recent">
+            <h2>最近搜索</h2>
+            <div class="tv-search-chips">
+              ${history.map((word, index) => `<button type="button" class="tv-search-chip" data-tv-word="${escAttr(word)}"${index === 0 ? ' data-tv-autofocus' : ''}>${esc(word)}</button>`).join('')}
+            </div>
+          </div>`
+        : '<p class="tv-search-empty">还没有搜索记录，按 OK 输入第一个片名。</p>'}
+    </section>
+  `
+
+  const openInput = (initial = '') => openTvSearch({
+    initial,
+    onSubmit: value => goSearch(value)
+  })
+
+  document.querySelector('[data-tv-open-search]')?.addEventListener('click', () => openInput())
+  app.querySelectorAll('[data-tv-word]').forEach(button => {
+    button.addEventListener('click', () => goSearch(button.dataset.tvWord || ''))
+  })
+
+  // 从搜索图标进来就是来搜东西的，直接弹输入法；返回键先关输入层，回到这一页
+  openInput()
+}
+
 /* ---------------- search ---------------- */
 
 function renderSearch(keyword, options = {}) {
   const query = String(keyword || '').trim()
   if (!query) {
+    // 电视没有顶栏输入框，空关键词要进「搜索入口页」，不能直接弹回首页
+    if (tvMode) return renderTvSearchEntry()
     location.hash = '#/'
     return
   }
