@@ -99,7 +99,7 @@ function renderSearch(keyword, options = {}) {
       </div>
 
       <div class="search-tools" id="filterBar" hidden></div>
-      <div class="poster-grid" id="resultGrid" data-keyword="${escAttr(query)}"></div>
+      <div class="poster-grid" id="resultGrid" data-keyword="${escAttr(query)}" data-nav="grid"></div>
       <details class="error-box" id="errorBox" hidden></details>
     </section>
   `

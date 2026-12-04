@@ -1,12 +1,14 @@
 // TV 模式：1080p/4K 大屏布局 + 遥控器方向键焦点导航。
 // 只在 ?tv=1 或壳注入 UA 标记时启用；普通网页不会加载任何焦点拦截逻辑。
 
-export { tvMode, initTv, focusFirst, pushTvLayer, popTvLayer }
+export { tvMode, initTv, focusFirst, pushTvLayer, popTvLayer, groupStep }
 
 const TV_UA = /TvHubTV|Android TV|Google TV|SmartTV|AFT[A-Z0-9]/i
 // 长按方向键时系统的重复率大约 20~50ms 一次，这个间隔决定焦点真正走多快。
 // 太小会一次跨好几格，太大会显得不跟手；110ms 约等于每秒 9 格。
 const REPEAT_GAP_MS = 110
+// 同一行的判定容差（px）；网格里卡片高度一致，12px 足够吸收小数误差。
+const GROUP_ROW_EPS = 12
 // 首次进入页面时优先落焦的元素（按优先级从高到低，不是 DOM 顺序）。
 const PREFERRED = ['#playerOverlay', '.poster-card', '.shelf-card', '.resume-card', '.ep-btn', '.sp-row', '.player-actions .btn', '.detail-actions .btn']
 const SELECTOR = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -374,6 +376,16 @@ function moveFocus(direction, options = {}) {
   if (!pool.length) return
   const from = active.getBoundingClientRect()
 
+  // 声明了 [data-nav] 的容器内按索引走；没声明或已到容器边界时回落到几何算法
+  const grouped = pickInGroup(active, from, pool, direction)
+  if (grouped.handled) {
+    if (grouped.target) {
+      focusEl(grouped.target, options)
+      drawNavDebug(active, grouped.target)
+    }
+    return
+  }
+
   if (direction === 'up' || direction === 'down') {
     const target = pickRowNeighbor(from, pool, direction)
     if (target) {
@@ -410,6 +422,86 @@ function moveFocus(direction, options = {}) {
     focusEl(best, options)
     drawNavDebug(active, best)
   }
+}
+
+// 容器内按索引走一格（纯函数，方便直接单测）。
+// kind: row（横向一行）| column（纵向一列）| grid（行列网格）
+// 返回 { handled, index }：
+//   handled=true  index>=0  落到容器内的这一格
+//   handled=true  index=-1  到边界，停住（不跨容器）
+//   handled=false           这个方向不归容器管，交给跨容器的几何逻辑
+function groupStep({ kind, cols, index, count, direction }) {
+  const total = Number(count) || 0
+  if (index < 0 || index >= total) return { handled: false, index: -1 }
+
+  if (kind === 'row') {
+    if (direction !== 'left' && direction !== 'right') return { handled: false, index: -1 }
+    const next = index + (direction === 'right' ? 1 : -1)
+    return { handled: true, index: next >= 0 && next < total ? next : -1 }
+  }
+
+  if (kind === 'column') {
+    // 列到顶/到底交给跨容器逻辑：线路列表下方通常还有选集或其它区块
+    if (direction !== 'up' && direction !== 'down') return { handled: false, index: -1 }
+    const next = index + (direction === 'down' ? 1 : -1)
+    return next >= 0 && next < total ? { handled: true, index: next } : { handled: false, index: -1 }
+  }
+
+  // grid：左右是行内主方向，到头停住；上下按列数跳行，跳出去交给跨容器逻辑
+  if (direction === 'left' || direction === 'right') {
+    const next = index + (direction === 'right' ? 1 : -1)
+    return { handled: true, index: next >= 0 && next < total ? next : -1 }
+  }
+  const step = Math.max(1, Number(cols) || 1)
+  const next = index + (direction === 'down' ? step : -step)
+  return next >= 0 && next < total ? { handled: true, index: next } : { handled: false, index: -1 }
+}
+
+// 元素归属最近的 [data-nav] 容器；容器内按 DOM 顺序当索引，不再靠 top 差值猜行。
+function pickInGroup(active, from, pool, direction) {
+  const groupEl = active.closest && active.closest('[data-nav]')
+  if (!groupEl) return { handled: false, target: null }
+  const kind = String(groupEl.getAttribute('data-nav') || '').toLowerCase()
+  if (kind !== 'row' && kind !== 'column' && kind !== 'grid') return { handled: false, target: null }
+
+  const items = []
+  for (const element of pool) {
+    if (element.closest('[data-nav]') === groupEl) items.push(element)
+  }
+  const index = items.indexOf(active)
+  if (index < 0) return { handled: false, target: null }
+
+  const step = groupStep({
+    kind,
+    cols: groupCols(groupEl, items),
+    index,
+    count: items.length,
+    direction
+  })
+  if (!step.handled) return { handled: false, target: null }
+  if (step.index < 0) return { handled: true, target: null }
+
+  const next = items[step.index]
+  // 网格左右如果跨到了下一行，视觉上就是「行尾」，停住而不是跳到行首
+  if (kind === 'grid' && (direction === 'left' || direction === 'right')) {
+    const rect = next.getBoundingClientRect()
+    if (Math.abs(rect.top - from.top) > GROUP_ROW_EPS) return { handled: true, target: null }
+  }
+  return { handled: true, target: next }
+}
+
+// 列数优先读 data-cols；没写就按首行可见元素数量推断（resume-grid 会隐藏多余卡片）
+function groupCols(groupEl, items) {
+  const declared = Number(groupEl.getAttribute('data-cols'))
+  if (declared > 0) return declared
+  if (!items.length) return 1
+  const first = items[0].getBoundingClientRect()
+  let cols = 1
+  for (let index = 1; index < items.length; index++) {
+    if (Math.abs(items[index].getBoundingClientRect().top - first.top) > GROUP_ROW_EPS) break
+    cols += 1
+  }
+  return cols
 }
 
 // 判定候选是否基本叠在当前元素的纵向范围内：轮播条嵌在全屏 banner 底部、

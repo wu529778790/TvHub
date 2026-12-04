@@ -87,7 +87,7 @@ function renderHome() {
             <p class="home-hero-meta" id="heroMeta"></p>
             <button type="button" class="home-hero-btn" id="heroAction">查看片源</button>
           </div>
-          <div class="home-featured-track" id="featuredTrack" role="tablist" aria-label="精选"></div>
+          <div class="home-featured-track" id="featuredTrack" role="tablist" aria-label="精选" data-nav="row"></div>
           <div class="home-hero-skeleton" aria-hidden="true">
             <span class="hero-skeleton-title"></span>
             <span class="hero-skeleton-meta"></span>
@@ -97,13 +97,13 @@ function renderHome() {
       </div>
       <div class="home-resume" id="homeResume" hidden></div>
       <div class="home-library" id="homeLibrary">
-        <div class="browse-tabs" id="homeTabs" role="tablist" aria-label="分类与排行">
+        <div class="browse-tabs" id="homeTabs" role="tablist" aria-label="分类与排行" data-nav="row">
           ${CATEGORIES.map((category, index) => `<button type="button" class="browse-tab${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-category="${category.id}">${esc(category.title)}</button>`).join('')}
           <span class="tab-sep" aria-hidden="true"></span>
           <span class="tab-group" aria-hidden="true">排行</span>
           ${CATEGORIES.filter(category => category.board).map(category => `<button type="button" class="browse-tab" role="tab" aria-selected="false" data-board="${category.board}" title="${escAttr(category.boardLabel + '（' + category.title + '榜单）')}">${esc(category.boardLabel)}</button>`).join('')}
         </div>
-        <div class="board-grid home-grid" id="homeGrid"></div>
+        <div class="board-grid home-grid" id="homeGrid" data-nav="grid"></div>
         <div class="board-foot" id="homeGridFoot"></div>
       </div>
     </section>
@@ -136,7 +136,7 @@ function renderResumeShelf() {
         <h2>观看记录</h2>
         <a class="shelf-more" href="#/library">更多</a>
       </div>
-      <div class="board-grid home-grid resume-grid">
+      <div class="board-grid home-grid resume-grid" data-nav="grid">
         ${watch.map(resumeCard).join('')}
       </div>
     </section>

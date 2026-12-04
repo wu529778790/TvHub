@@ -20,7 +20,7 @@ function renderLibrary() {
           ${favorites.length ? `<span class="lib-count">${favorites.length} 部</span>` : ''}
         </div>
         ${favorites.length
-          ? `<div class="board-grid home-grid lib-grid" id="favoriteGrid">${favorites.map(favoriteCard).join('')}</div>`
+          ? `<div class="board-grid home-grid lib-grid" id="favoriteGrid" data-nav="grid">${favorites.map(favoriteCard).join('')}</div>`
           : '<div class="empty"><p>还没有收藏。</p></div>'}
       </section>
 
@@ -30,7 +30,7 @@ function renderLibrary() {
           ${watch.length ? `<span class="lib-count">${watch.length} 部</span>` : ''}
         </div>
         ${watch.length
-          ? `<div class="board-grid home-grid lib-grid" id="watchGrid">${watch.map(watchCard).join('')}</div>`
+          ? `<div class="board-grid home-grid lib-grid" id="watchGrid" data-nav="grid">${watch.map(watchCard).join('')}</div>`
           : '<div class="empty"><p>还没有观看记录。</p></div>'}
       </section>
     </section>

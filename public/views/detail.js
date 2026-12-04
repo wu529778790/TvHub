@@ -459,7 +459,7 @@ function episodesMarkup() {
         </div>
         <button type="button" class="btn btn-small btn-ghost" id="epOrder">倒序</button>
       </div>
-      <div class="ep-grid" id="episodeGrid"></div>
+      <div class="ep-grid" id="episodeGrid" data-nav="grid"></div>
     </section>
   `
 }
@@ -488,7 +488,7 @@ function webDetailMarkup(view) {
           ${detailTitleMarkup(view.group, view.remarks, view.favorite)}
           ${episodesMarkup()}
         </div>
-        <aside class="source-panel" id="altSources" aria-label="片源与线路"></aside>
+        <aside class="source-panel" id="altSources" aria-label="片源与线路" data-nav="column"></aside>
       </div>
     </section>
   `
@@ -521,7 +521,7 @@ function tvDetailMarkup(view) {
               <p class="detail-remarks" id="detailRemarks"${view.remarks ? '' : ' hidden'}>${esc(view.remarks)}</p>
             </div>
           </div>
-          <div class="detail-actions">
+          <div class="detail-actions" data-nav="row">
             <button type="button" class="btn btn-primary" id="detailPlay">${esc(view.overlayLabel)}</button>
             <button type="button" class="btn btn-ghost${view.favorite ? ' is-on' : ''}" id="detailFav">${view.favorite ? '★ 已收藏' : '☆ 收藏'}</button>
             <button type="button" class="btn btn-ghost" id="detailSourcesBtn">片源</button>
@@ -535,7 +535,7 @@ function tvDetailMarkup(view) {
       <button type="button" class="drawer-scrim" data-close-drawer aria-label="关闭片源面板"></button>
       <section class="drawer-panel" role="dialog" aria-modal="true" aria-label="片源与线路">
         <button type="button" class="drawer-close" data-close-drawer aria-label="关闭">×</button>
-        <aside class="source-panel" id="altSources" aria-label="片源与线路">
+        <aside class="source-panel" id="altSources" aria-label="片源与线路" data-nav="column">
           <p class="drawer-empty">正在取线路…</p>
         </aside>
       </section>
