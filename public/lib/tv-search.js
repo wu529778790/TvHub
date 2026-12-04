@@ -8,12 +8,47 @@
 import { pushTvLayer, popTvLayer, focusFirst } from './tv.js'
 import { escAttr } from './text.js'
 
-export { openTvSearch }
+export { openTvSearch, canUseNativeInput }
 
 let closeCurrent = null
 
+const nativeBridge = typeof window !== 'undefined' ? window.TvHubNative : null
+let nativePending = false
+
+// 壳提供 requestInput 时用原生对话框：WebView 里 input.focus() 弹输入法的
+// 时序在部分电视盒上不可靠，系统 EditText 更稳。
+function canUseNativeInput() {
+  return !!nativeBridge && typeof nativeBridge.requestInput === 'function'
+}
+
 function openTvSearch(options = {}) {
   if (typeof document === 'undefined') return false
+
+  if (canUseNativeInput() && !options.useWebInput) {
+    if (nativePending) return false
+    const previous = window.__tvhubInputResult
+    try {
+      nativePending = true
+      const onSubmit = typeof options.onSubmit === 'function' ? options.onSubmit : () => {}
+      const onCancel = typeof options.onCancel === 'function' ? options.onCancel : () => {}
+      window.__tvhubInputResult = value => {
+        nativePending = false
+        window.__tvhubInputResult = previous
+        const text = typeof value === 'string' ? value.trim() : ''
+        if (text) onSubmit(text)
+        else onCancel()
+      }
+      nativeBridge.requestInput(JSON.stringify({
+        initial: String(options.initial || '')
+      }))
+      return true
+    } catch {
+      nativePending = false
+      window.__tvhubInputResult = previous
+      // 注入失败就继续走页面内输入框
+    }
+  }
+
   // 同一时间只留一层输入，避免重复打开叠在一起
   if (closeCurrent) closeCurrent(false)
 

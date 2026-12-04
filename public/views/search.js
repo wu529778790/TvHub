@@ -6,7 +6,7 @@ import { buildGroups, groupKey, groupTypes, relevanceOf } from '../lib/group.js'
 import { SEARCH_CONCURRENCY, enabledSources, getJSON, posterSrc, runPool, searchPath } from '../lib/api.js'
 import { openGroup } from '../lib/nav.js'
 import { isFavorite, toggleFavorite } from '../lib/favorites.js'
-import { tvMode } from '../lib/tv.js'
+import { tvMode, focusFirst } from '../lib/tv.js'
 import { openTvSearch } from '../lib/tv-search.js'
 
 export { goSearch, renderSearch, errorReasonLabel }
@@ -58,7 +58,9 @@ function renderTvSearchEntry() {
 
   const openInput = (initial = '') => openTvSearch({
     initial,
-    onSubmit: value => goSearch(value)
+    onSubmit: value => goSearch(value),
+    // 原生对话框取消后 WebView 不会自己恢复焦点，这里补一次
+    onCancel: () => focusFirst()
   })
 
   document.querySelector('[data-tv-open-search]')?.addEventListener('click', () => openInput())

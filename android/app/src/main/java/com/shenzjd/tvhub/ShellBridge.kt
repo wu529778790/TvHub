@@ -41,6 +41,26 @@ class ShellBridge(private val activity: MainActivity, private val webView: WebVi
         activity.runOnUiThread { PlayerActivity.closeCurrent() }
     }
 
+    /**
+     * 原生搜索输入框。payload: {initial}。
+     * 输入框是异步的，结果通过 window.__tvhubInputResult(文本或 null) 回传。
+     */
+    @JavascriptInterface
+    fun requestInput(payload: String) {
+        val json = parse(payload)
+        val initial = json?.optString("initial").orEmpty()
+        activity.runOnUiThread {
+            activity.showSearchInput(initial) { value ->
+                val script = if (value == null) {
+                    "window.__tvhubInputResult&&window.__tvhubInputResult(null)"
+                } else {
+                    "window.__tvhubInputResult&&window.__tvhubInputResult(${JSONObject.quote(value)})"
+                }
+                webView.post { webView.evaluateJavascript(script, null) }
+            }
+        }
+    }
+
     /** 播放器事件回传：window.__tvhubShellEvent({type:'player', event:'time', ...}) */
     fun emit(event: JSONObject) {
         // 传 JSON 字符串，网页侧解析；避免壳与网页对事件结构各写一份

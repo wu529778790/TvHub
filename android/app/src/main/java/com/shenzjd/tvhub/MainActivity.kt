@@ -16,12 +16,14 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.inputmethod.EditorInfo
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -32,6 +34,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -396,6 +399,77 @@ class MainActivity : Activity() {
         val url = currentUrl.ifBlank { startUrl() }
         Log.i(TAG, "reload $url")
         load(url)
+    }
+
+    /**
+     * 原生搜索输入框。
+     *
+     * WebView 里对 input 调 focus() 弹系统输入法的时序在部分电视盒子上不可靠，
+     * 这里改用系统 Dialog + EditText，输入法和遥控器选字都交给系统；
+     * 结果通过回调交回 ShellBridge，再注入 window.__tvhubInputResult，null 表示取消。
+     */
+    fun showSearchInput(initial: String, onResult: (String?) -> Unit) {
+        val input = EditText(this).apply {
+            hint = "片名、剧名或演员"
+            setText(initial)
+            setSelection(text.length)
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            textSize = 22f
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+        }
+        val box = FrameLayout(this).apply {
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(
+                input,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        var settled = false
+        val finish: (String?) -> Unit = { value ->
+            if (!settled) {
+                settled = true
+                onResult(value)
+            }
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("搜索影视")
+            .setView(box)
+            .setPositiveButton("搜索", null)
+            .setNegativeButton("取消", null)
+            .setOnCancelListener { finish(null) }
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                finish(input.text.toString())
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
+                finish(null)
+                dialog.dismiss()
+            }
+            // 输入法右下角的「搜索」直接提交，不用再按方向键找按钮
+            input.setOnEditorActionListener { _, actionId, event ->
+                val submitted = actionId == EditorInfo.IME_ACTION_SEARCH ||
+                    (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER)
+                if (!submitted) return@setOnEditorActionListener false
+                finish(input.text.toString())
+                dialog.dismiss()
+                true
+            }
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            input.requestFocus()
+        }
+
+        dialog.show()
+        input.requestFocus()
     }
 
     /** 更新检查走远端站点；本地资源只是一个壳，不暴露版本接口。 */
