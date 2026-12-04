@@ -47,15 +47,17 @@ import java.util.Locale
  *
  * - 方向键：隐藏控制栏时左右快进/快退，上下唤出控制栏；显示时在按钮间移动
  * - OK：隐藏时唤出控制栏，显示时激活按钮；返回：先收起控制栏，再退出
- * - 控制栏：进度、播放/暂停、上一集/下一集、选集、线路、画面比例（放大/裁剪）、倍速
+ * - 控制栏：进度、播放/暂停、上一集/下一集、选集、线路、画面比例（放大/裁剪）、倍速、收藏
  *
- * 线路与选集数据随起播一起下发，换集/换线都在本页完成，不再回网页跳转。
+ * 线路与选集数据随起播一起下发，换集/换线都在本页完成。电视壳里没有详情页，
+ * 点卡片直接到这里，所以详情页原有的操作（选集、换线、收藏）都要在这一页找得到。
  */
 class PlayerActivity : Activity() {
 
     private data class Episode(val name: String, val url: String)
 
-    private data class Line(val name: String, val sourceName: String, val episodes: List<Episode>)
+    /** note 是网页试播出来的结论（耗时/清晰度/失败原因），线路面板里跟在线路名后面。 */
+    private data class Line(val name: String, val sourceName: String, val note: String, val episodes: List<Episode>)
 
     private enum class Panel { NONE, EPISODES, LINES, ASPECT }
 
@@ -72,6 +74,7 @@ class PlayerActivity : Activity() {
     private var speedButton: TextView? = null
     private var panelHost: FrameLayout? = null
     private var infoView: TextView? = null
+    private var favoriteButton: TextView? = null
 
     private var lines: List<Line> = emptyList()
     private var lineIndex = 0
@@ -82,6 +85,8 @@ class PlayerActivity : Activity() {
     private var userAgent = ""
     private var playbackSpeed = 1f
     private var resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+    // 收藏记录存在网页的 localStorage 里，壳只保存这次播放期间按钮该显示什么
+    private var favorite = false
 
     private var osdVisible = false
     private var panel = Panel.NONE
@@ -187,6 +192,7 @@ class PlayerActivity : Activity() {
                 Line(
                     payload.optString("lineName").ifBlank { "线路" },
                     "",
+                    "",
                     listOf(Episode(payload.optString("episodeName").ifBlank { "正片" }, url))
                 )
             )
@@ -196,6 +202,8 @@ class PlayerActivity : Activity() {
         mediaTitle = payload.optString("name").ifBlank { payload.optString("title") }
         mediaSession = payload.optString("session")
         userAgent = payload.optString("userAgent").ifBlank { Util.getUserAgent(this, "TvHub") }
+        favorite = payload.optBoolean("favorite", false)
+        favoriteButton?.text = favoriteLabel()
         lineIndex = payload.optInt("lineIndex", 0).coerceIn(0, lines.lastIndex)
         episodeIndex = payload.optInt("episodeIndex", 0).coerceIn(0, lines[lineIndex].episodes.lastIndex)
 
@@ -236,6 +244,7 @@ class PlayerActivity : Activity() {
                 Line(
                     row.optString("name").ifBlank { "线路${list.size + 1}" },
                     row.optString("sourceName"),
+                    row.optString("note"),
                     episodes
                 )
             )
@@ -524,6 +533,11 @@ class PlayerActivity : Activity() {
         actions.addView(speed)
 
         actions.addView(actionButton("信息") { toggleInfo() })
+
+        // 收藏记录存在网页那边（片匣要读）：这里只翻转按钮状态，再把新状态回传
+        val favoriteView = actionButton(favoriteLabel()) { toggleFavorite() }
+        favoriteButton = favoriteView
+        actions.addView(favoriteView)
 
         val scroller = HorizontalScrollView(this)
         scroller.isHorizontalScrollBarEnabled = false
@@ -818,6 +832,7 @@ class PlayerActivity : Activity() {
                 append(line.name)
                 if (line.sourceName.isNotBlank() && line.sourceName != line.name) append("  ").append(line.sourceName)
                 append("  ·  ").append(line.episodes.size).append(" 集")
+                if (line.note.isNotBlank()) append("  ·  ").append(line.note)
                 if (index == lineIndex) append("  ·  当前")
             }
             val button = actionButton(label) {
@@ -887,6 +902,16 @@ class PlayerActivity : Activity() {
     }
 
     /* ---------------- 信息层与遥控器 ---------------- */
+
+    private fun favoriteLabel(): String = if (favorite) "已收藏" else "收藏"
+
+    private fun toggleFavorite() {
+        favorite = !favorite
+        favoriteButton?.text = favoriteLabel()
+        // 网页按回传的 favorite 字段落库；它自己的收藏状态以这里为准
+        emit("favorite")
+        armHideOsd()
+    }
 
     private fun toggleInfo() {
         val info = infoView ?: return
@@ -1045,6 +1070,7 @@ class PlayerActivity : Activity() {
         payload.put("session", mediaSession)
         payload.put("lineIndex", lineIndex)
         payload.put("episodeIndex", episodeIndex)
+        payload.put("favorite", favorite)
         exo?.let { player ->
             payload.put("position", player.currentPosition / 1000.0)
             val duration = player.duration

@@ -10,6 +10,7 @@ export {
   lineTestRank,
   resumeStubIndex,
   lineTestTargets,
+  lineKey,
   lineTag,
   lineQualityLabel,
   lineCaption,
@@ -39,6 +40,11 @@ function resumeStubIndex(lines, incoming) {
   const byUrl = lines.findIndex(line => line.stub && (line.episodes || []).some(item => item && urls.has(item.url)))
   if (byUrl >= 0) return byUrl
   return lines.findIndex(line => line.stub && line.sourceId === incoming.sourceId && line.lineName === incoming.lineName)
+}
+
+function lineKey(line) {
+  if (!line) return ''
+  return line.sourceId + '|' + String(line.lineName || '') + '|' + String((line.episodes[0] && line.episodes[0].url) || '')
 }
 
 // 自动和手动测速都覆盖全部可试线路；播放后再靠并发控制给正片让路。

@@ -21,7 +21,7 @@ export function buildConfig(patch) {
     home: {
       boards: BOARDS.map(board => ({ id: board.id, title: board.title, note: board.note }))
     },
-    // 电视首屏用公开 TMDB 横图，密钥不进配置；网页端仍走 Worker 的 /api/discover。
+    // 首屏精选用公开 TMDB 横图，密钥不进配置；网页和电视都从这份清单取，不依赖 TMDB Key。
     featured: TV_FEATURED,
     sites: SOURCES.map(toConfigSite),
     rules: { concurrency: 6, maxLines: 8, probeTimeoutMs: 8000, skipIntro: true },

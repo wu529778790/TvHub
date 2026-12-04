@@ -3,10 +3,14 @@ import { state, persistWatch, persistSkip, findWatch } from '../lib/store.js'
 import { showToast } from '../lib/ui.js'
 import { esc, escAttr, episodeNumber, isRecord } from '../lib/text.js'
 import { groupKey } from '../lib/group.js'
-import { mediaKind, proxyManifestUrl, lineTest, markLineVerified, isInsecureLine, lineCaption, shortSourceName, formatClock } from '../lib/media.js'
+import { posterSrc } from '../lib/api.js'
+import { mediaKind, proxyManifestUrl, lineTest, lineKey, markLineVerified, isInsecureLine, lineCaption, shortSourceName, qualityLabelOf, formatClock } from '../lib/media.js'
 import { loadHls } from '../lib/hls.js'
 import { shell, onShellEvent } from '../lib/shell.js'
+import { isFavorite, toggleFavorite } from '../lib/favorites.js'
 import { renderAltSources, updateOverlayLabel, playbackStarted, updatePlayerStage } from './line-panel.js'
+import { clearMediaTests } from './media-test.js'
+import { openTvStage, closeTvStage, dismissTvStageSoon } from './tv-stage.js'
 
 export {
   renderEpisodes,
@@ -24,7 +28,15 @@ export {
   renderSkipPanel,
   setSkipPoint,
   setMessage,
-  hideLoading
+  hideLoading,
+  setDirectFailoverHandler
+}
+
+// 电视直点播放没有详情页可退：线路全部放不了时交给 detail.js，在同一块舞台上换其它片源或重试
+let directFailoverHandler = null
+
+function setDirectFailoverHandler(handler) {
+  directFailoverHandler = typeof handler === 'function' ? handler : null
 }
 
 function renderEpisodes() {
@@ -333,7 +345,7 @@ function playNative(url, options, token) {
 
   // 续播点优先；没续播就按片头点起播
   const startTime = resumeTime > 5 ? resumeTime : intro
-  shell.play({
+  const opened = shell.play({
     session,
     url,
     name: (state.group && state.group.title) || '',
@@ -346,8 +358,13 @@ function playNative(url, options, token) {
     lineIndex: state.lineIndex,
     episodeIndex: state.episodeIndex,
     // 整条线路表交给壳：电视上选集/换线都在播放器里完成，不再跳回网页
-    lines: nativeLines()
+    lines: nativeLines(),
+    // 收藏只在网页里落库；播放器控制栏的按钮按这个初始态显示，点了再回传
+    favorite: !!state.group && isFavorite(groupKey(state.group))
   })
+  // 原生播放页是另一个 Activity，起来要一小会儿：盖在上面的舞台层等它盖上来再撤
+  if (opened) dismissTvStageSoon()
+  else closeTvStage()
   armPlaybackTimeout(token)
 }
 
@@ -356,8 +373,17 @@ function nativeLines() {
   return state.lines.map(line => ({
     name: line.lineName || '线路',
     sourceName: line.sourceName || '',
+    note: nativeLineNote(line),
     episodes: (line.episodes || []).map(episode => ({ name: episode.name, url: episode.url }))
   }))
+}
+
+// 播放器线路面板里每条线路后面的结论：通过就带清晰度和耗时，确定失败的写原因，没测出来的不写
+function nativeLineNote(line) {
+  const test = lineTest(line)
+  if (!test) return ''
+  if (!test.ok) return test.soft ? '' : (test.reason || '无法播放')
+  return [qualityLabelOf(test.height), test.manual ? '' : test.ms + 'ms'].filter(Boolean).join(' · ')
 }
 
 function mediaReferer(url) {
@@ -469,11 +495,14 @@ function failover(reason) {
   const episode = line && line.episodes[state.episodeIndex]
   const number = episodeNumber(episode && episode.name)
   state.player.tried.add(state.lineIndex + ':' + state.episodeIndex)
+  // 电视直点播放里这条线路真机放不了：记在线路自己身上，换源后线路表重建、下标变了也不会再选中它
+  if (wasDirect && line) state.player.failedLines.add(lineKey(line))
 
   // 换源优先挑试播通过且快的线路，没试过的排中间，试播失败的留到最后
   const order = state.lines
     .map((item, index) => {
       if (index === state.lineIndex) return null
+      if (wasDirect && state.player.failedLines.has(lineKey(item))) return null
       const test = lineTest(item)
       const cost = !test ? 5000 : test.ok ? test.ms : 1000000
       return { index, cost: cost + (isInsecureLine(item) ? 1000000 : 0) }
@@ -492,6 +521,13 @@ function failover(reason) {
     if (state.player.tried.has(candidate.index + ':' + nextEpisodeIndex)) continue
 
     const resumeTime = resumeRecord && nextEpisodeIndex === state.episodeIndex ? resumeRecord.time || 0 : 0
+    if (wasDirect) {
+      // 旧播放页正在关、新播放页还没起来：先用舞台盖住这一瞬，别闪一下底下的列表
+      openTvStage({
+        note: '线路出错，正在切换…',
+        poster: state.group ? posterSrc(state.group) : ''
+      })
+    }
     showToast(`${reason}，已切到：${shortSourceName(nextLine.sourceName)}`)
     playEpisode(candidate.index, nextEpisodeIndex, { keepTried: true, resumeTime })
     if (wasDirect) state.directPlay = true
@@ -503,16 +539,11 @@ function failover(reason) {
   setMessage(reason + '，所有线路都试过了')
   updatePlayerStage()
 
-  // 电视直点直播只带当前片源的线路：全失败时打开多源详情页，让用户换其它片源
-  if (state.directPlay && state.group) {
-    state.directPlay = false
-    state.pendingGroup = null
-    state.pendingMeta = state.detailMeta || null
-    state.playIntent = false
-    const params = new URLSearchParams()
-    if (state.group.year) params.set('year', state.group.year)
-    const query = params.toString()
-    location.hash = '#/detail/' + encodeURIComponent(state.group.title) + (query ? '?' + query : '')
+  // 电视直点播放没有详情页可退：交给直通流程，在同一块舞台上换其它片源或者重试
+  if (wasDirect && directFailoverHandler) {
+    flushProgress()
+    clearNativeState()
+    directFailoverHandler({ reason })
   }
 }
 
@@ -768,6 +799,13 @@ onShellEvent(event => {
   if (!event || event.type !== 'player') return
   if (!state.player.native || event.session !== state.player.nativeSession) return
 
+  if (event.event === 'favorite') {
+    // 播放器控制栏点了收藏：以壳回传的状态为准，网页只负责落库
+    const wanted = event.favorite === true
+    if (state.group && isFavorite(groupKey(state.group)) !== wanted) toggleFavorite(state.group)
+    return
+  }
+
   const position = Number(event.position) || 0
   const duration = Number(event.duration) || 0
 
@@ -831,10 +869,17 @@ onShellEvent(event => {
     clearNativeState()
     state.player.playing = false
     clearTimeout(state.player.timer)
+    // 退出播放就是不要再自动起播；顺手清掉挂起期间不可能回调的试播探测，
+    // 否则遮罩会一直停在「正在试播线路」。
+    state.playIntent = false
+    state.autoPlayOnTest = false
+    clearMediaTests()
     hideLoading()
     setMessage('')
     updatePlayerStage()
     renderAltSources(state.group)
+    // 换源途中留下的舞台层不该在回到网页后还盖着
+    closeTvStage()
     const overlay = document.getElementById('playerOverlay')
     if (overlay) {
       overlay.classList.remove('is-hidden')

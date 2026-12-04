@@ -5,6 +5,7 @@ import { tvMode } from './tv.js'
 export { rememberListScroll, openGroup, openTitle, resumeMeta, setDirectPlayHandler }
 
 // 电视端点卡片直接进视频：具体取线路与起播由 detail.js 注入，nav 只负责分流。
+// 壳里带不带片源 ID 都不进详情页——只有片名的卡片由 detail.js 先全源找到这部片。
 let directPlayHandler = null
 
 function setDirectPlayHandler(handler) {
@@ -20,7 +21,7 @@ function rememberListScroll() {
 
 function openGroup(group) {
   const primary = group && (group.primary || (group.sources && group.sources[0]))
-  if (tvMode && directPlayHandler && primary && primary.source && primary.item) {
+  if (tvMode && directPlayHandler && group && group.title && primary && primary.source && primary.item) {
     const meta = {
       title: group.title,
       year: group.year,
@@ -46,10 +47,8 @@ function openGroup(group) {
 }
 
 function openTitle(title, year, meta) {
-  // 卡片带着片源与影片 ID 时不再进详情页：电视上直接全屏起播
-  if (tvMode && directPlayHandler && meta && meta.itemId && meta.sourceId) {
-    if (directPlayHandler(title, year, meta)) return
-  }
+  // 电视壳里任何卡片都直接全屏起播；没有壳（浏览器开 ?tv=1）才进详情页用网页播放器
+  if (tvMode && directPlayHandler && title && directPlayHandler(title, year, meta || null)) return
 
   rememberListScroll()
   state.pendingMeta = meta || null

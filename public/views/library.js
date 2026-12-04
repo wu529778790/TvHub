@@ -4,13 +4,32 @@ import { app, setTitle } from '../lib/ui.js'
 import { esc, escAttr, firstChar, timeAgo } from '../lib/text.js'
 import { imageUrl } from '../lib/api.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
+import { onShellEvent } from '../lib/shell.js'
 
 export { renderLibrary }
+
+// 片匣的内容在原生播放页里也会变（收藏、新看了一集）：记一份快照，回到页面时变了才重铺
+let libraryStamp = ''
+
+function libraryContent() {
+  return JSON.stringify([
+    state.favorites.map(record => record && record.key),
+    state.watch.map(record => record && [record.key, record.episodeName, Math.round((record.progress || 0) * 20)])
+  ])
+}
+
+// 卡片带 data-tv-key（「哪部片」），重铺后遥控器焦点能找回原来那张卡
+onShellEvent(event => {
+  if (!event || event.type !== 'player' || event.event !== 'closed') return
+  if (location.hash !== '#/library' || libraryContent() === libraryStamp) return
+  renderLibrary()
+})
 
 function renderLibrary() {
   setTitle('我的片匣')
   const watch = state.watch.slice()
   const favorites = state.favorites.slice()
+  libraryStamp = libraryContent()
 
   app.innerHTML = `
     <section class="library">
@@ -82,7 +101,7 @@ function watchCard(record, index) {
   const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
   return `
     <div class="lib-card" data-index="${index}">
-      <button type="button" class="shelf-card" data-watch-index="${index}" aria-label="继续观看《${escAttr(record.title)}》${escAttr(ep)}">
+      <button type="button" class="shelf-card" data-watch-index="${index}" data-tv-key="watch:${escAttr(record.key || '')}" aria-label="继续观看《${escAttr(record.title)}》${escAttr(ep)}">
         <span class="shelf-poster">
           <span class="shelf-fallback">${esc(firstChar(record.title))}</span>
           ${image ? `<img src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
@@ -102,7 +121,7 @@ function favoriteCard(record, index) {
   const meta = record.year || '年份未知'
   return `
     <div class="lib-card" data-index="${index}">
-      <button type="button" class="shelf-card" data-fav-index="${index}" aria-label="打开《${escAttr(record.title)}》">
+      <button type="button" class="shelf-card" data-fav-index="${index}" data-tv-key="fav:${escAttr(record.key || '')}" aria-label="打开《${escAttr(record.title)}》">
         <span class="shelf-poster">
           <span class="shelf-fallback">${esc(firstChar(record.title))}</span>
           ${image ? `<img src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}

@@ -65,9 +65,9 @@ const state = {
   listScroll: 0,
   listScrollHash: '',
   currentRoute: '',
-  // 电视端从卡片直接起播（没有渲染详情页），失败时要回到多源详情页换源
+  // 电视端从卡片直接起播（没有渲染详情页）：线路放不了时在同一块舞台上换源或重试
   directPlay: false,
-  player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0, outroDone: false, native: false, nativeUrl: '', nativeSession: '', nativeReady: false, nativeTime: 0, nativeDuration: 0 }
+  player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), failedLines: new Set(), lastSave: 0, outroDone: false, native: false, nativeUrl: '', nativeSession: '', nativeReady: false, nativeTime: 0, nativeDuration: 0 }
 }
 
 function rememberKeyword(keyword) {

@@ -7,7 +7,7 @@ import { fetchBrowsePage, browseCard, browseKey, openBrowseCard } from '../lib/c
 import { CATEGORIES, categoryForBoard } from '../lib/categories.js'
 import { openTitle, resumeMeta } from '../lib/nav.js'
 import { tvMode } from '../lib/tv.js'
-import { shell } from '../lib/shell.js'
+import { shell, onShellEvent } from '../lib/shell.js'
 
 export { renderHome }
 
@@ -27,14 +27,60 @@ function featuredImage(item, art) {
   return art && item.imageDirect ? art : imageUrl(art, item.sourceId)
 }
 
-function configFeatured() {
+// 首屏清单是打进 APK 的，片源却天天变。点进去确认「片源里没有这部片」的先收起来一阵子，
+// 不用等发新版；到期再放回来重试。
+const FEATURED_DEAD_KEY = 'tvhub:featured-dead:v1'
+const FEATURED_DEAD_TTL = 7 * 24 * 60 * 60 * 1000
+
+function readDeadFeatured() {
+  try {
+    const value = JSON.parse(localStorage.getItem(FEATURED_DEAD_KEY) || '{}')
+    return value && typeof value === 'object' ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+function featuredKey(title, year) {
+  return String(title || '') + '|' + String(year || '')
+}
+
+// direct：电视壳直连 TMDB 图片 CDN；网页的 CSP 不放行 TMDB 域名，要改走 /api/img
+function configFeatured(direct) {
   const list = state.config && state.config.featured
   if (!Array.isArray(list)) return []
+  const dead = readDeadFeatured()
   return list
     .filter(item => item && item.title && item.backdrop && TMDB_IMAGE.test(item.backdrop))
+    .filter(item => {
+      const at = Number(dead[featuredKey(item.title, item.year)])
+      return !at || Date.now() - at >= FEATURED_DEAD_TTL
+    })
     .slice(0, FEATURED_LIMIT)
-    .map(item => Object.assign({}, item, { imageDirect: true }))
+    .map(item => Object.assign({}, item, { imageDirect: !!direct }))
 }
+
+// 点精选卡进去（电视壳里直通播放，网页里进详情页），确认片源里没有这部片（detail.js 派发）：记下来并重铺首屏。
+// 只动清单里的片，收藏卡片不受影响。
+window.addEventListener('tvhub:unplayable', event => {
+  const { title, year } = (event && event.detail) || {}
+  if (!title) return
+  const list = (state.config && state.config.featured) || []
+  if (!Array.isArray(list)) return
+  const dead = readDeadFeatured()
+  // 顺手清掉已经不在清单里的旧记录
+  const kept = {}
+  for (const item of list) {
+    const key = featuredKey(item.title, item.year)
+    if (dead[key]) kept[key] = dead[key]
+  }
+  kept[featuredKey(title, year)] = Date.now()
+  try {
+    localStorage.setItem(FEATURED_DEAD_KEY, JSON.stringify(kept))
+  } catch {}
+  if (!document.getElementById('homeFeatured')) return
+  loadHomeFeatured(homeToken)
+})
 
 function preloadImage(src) {
   if (!src) return Promise.resolve()
@@ -72,7 +118,9 @@ function renderHome() {
   heroArtFront = 'heroArt'
   const myToken = ++homeToken
   setTitle('')
-  // 电视端先用骨架撑住首屏；真实横图没拿到时才退回普通页头
+  // 电视端先用骨架撑住首屏；真实横图没拿到时才退回普通页头。
+  // 电视壳里点卡片直接起播，首屏按钮也就不叫「查看片源」了
+  const directPlay = tvMode && shell.available
   const showSkeleton = shell.available
   document.body.classList.toggle('home-no-hero', !showSkeleton)
   app.innerHTML = `
@@ -81,11 +129,11 @@ function renderHome() {
         <div class="home-hero" id="homeHero">
           <div class="home-hero-art is-visible" id="heroArt" aria-hidden="true"></div>
           <div class="home-hero-art" id="heroArtAlt" aria-hidden="true"></div>
-          <div class="home-hero-scrim" id="heroScrim" role="button" tabindex="0" data-tv-autofocus data-tv-no-scroll aria-label="查看当前精选片源"></div>
+          <div class="home-hero-scrim" id="heroScrim" role="button" tabindex="0" data-tv-autofocus data-tv-no-scroll aria-label="${directPlay ? '播放当前精选' : '查看当前精选片源'}"></div>
           <div class="home-hero-copy">
             <h1 class="home-hero-title" id="heroTitle"></h1>
             <p class="home-hero-meta" id="heroMeta"></p>
-            <button type="button" class="home-hero-btn" id="heroAction">查看片源</button>
+            <button type="button" class="home-hero-btn" id="heroAction">${directPlay ? '播放' : '查看片源'}</button>
           </div>
           <div class="home-featured-track" id="featuredTrack" role="tablist" aria-label="精选" data-nav="row"></div>
           <div class="home-hero-skeleton" aria-hidden="true">
@@ -117,6 +165,11 @@ function renderHome() {
 // 多出来的记录去「我的片匣」看；海报底边叠进度条、角上叠集数，单击从上次位置续播。
 // 数据都在本机，同步渲染，不依赖任何接口。
 let homeResumeFit = null
+let homeResumeStamp = ''
+
+function watchStamp() {
+  return JSON.stringify(state.watch.map(record => record && [record.key, record.episodeName, Math.round((record.progress || 0) * 20)]))
+}
 
 function renderResumeShelf() {
   const box = document.getElementById('homeResume')
@@ -126,7 +179,12 @@ function renderResumeShelf() {
     homeResumeFit = null
   }
   const watch = (state.watch || []).filter(record => record && record.title).slice(0, 12)
-  if (!watch.length) return
+  homeResumeStamp = watchStamp()
+  if (!watch.length) {
+    box.hidden = true
+    box.innerHTML = ''
+    return
+  }
   box.hidden = false
   box.innerHTML = `
     <section class="shelf resume-shelf">
@@ -153,13 +211,23 @@ function renderResumeShelf() {
   homeResumeFit = fitOneRow
   window.addEventListener('resize', fitOneRow)
 
-  box.addEventListener('click', event => {
+  // 用赋值而不是 addEventListener：这一行退出播放器后会重铺，不能每次都再挂一个监听
+  box.onclick = event => {
     const card = event.target.closest('[data-resume-index]')
     if (!card) return
     const record = state.watch[Number(card.dataset.resumeIndex)]
     if (record) openTitle(record.title, record.year, resumeMeta(record))
-  })
+  }
 }
+
+// 原生播放页退出后观看记录多半变了（新看了一集、看完了一部）：回到首页时把这一行重铺。
+// 卡片带 data-tv-key，重铺后焦点按「哪部片」找回，不按会变的集数文案。
+onShellEvent(event => {
+  if (!event || event.type !== 'player' || event.event !== 'closed') return
+  if ((location.hash && location.hash !== '#/') || !document.getElementById('homeResume')) return
+  if (watchStamp() === homeResumeStamp) return
+  renderResumeShelf()
+})
 
 function resumeCard(record, index) {
   const percent = Math.round(Math.min(1, Math.max(0, record.progress || 0)) * 100)
@@ -167,7 +235,7 @@ function resumeCard(record, index) {
   const meta = [percent ? `看到 ${percent}%` : '未开始', timeAgo(record.updatedAt)].filter(Boolean).join(' · ')
   const image = record.poster ? imageUrl(record.poster, record.sourceId) : ''
   return `
-    <button type="button" class="shelf-card resume-card" data-resume-index="${index}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="继续观看《${escAttr(record.title)}》${ep}">
+    <button type="button" class="shelf-card resume-card" data-resume-index="${index}" data-tv-key="watch:${escAttr(record.key || '')}" style="animation-delay:${Math.min(index * 40, 320)}ms" aria-label="继续观看《${escAttr(record.title)}》${ep}">
       <span class="shelf-poster">
         <span class="shelf-fallback">${esc(firstChar(record.title))}</span>
         ${image ? `<img src="${escAttr(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
@@ -271,6 +339,7 @@ function setHomeTabActive(kind, value) {
 
 function openBoardCard(card) {
   if (!card) return
+  // 电视上的榜单来自本地片库，卡片带着片源与影片 ID：和分类网格一样直接起播，不用再全源找
   openTitle(card.dataset.boardTitle, card.dataset.boardYear, {
     title: card.dataset.boardTitle,
     year: card.dataset.boardYear,
@@ -278,7 +347,11 @@ function openBoardCard(card) {
     rate: Number(card.dataset.boardRate) || 0,
     type: card.dataset.boardType,
     area: card.dataset.boardArea,
-    remarks: card.dataset.boardRemarks
+    remarks: card.dataset.boardRemarks,
+    sourceId: card.dataset.boardSource,
+    sourceName: card.dataset.boardSourceName,
+    sourceUrl: card.dataset.boardSourceUrl,
+    itemId: card.dataset.boardId
   })
 }
 
@@ -504,10 +577,21 @@ function localCardItems(items, limit) {
 
 async function loadHomeFeatured(myToken) {
   let picked = []
-  // 电视端用配置里的公开 TMDB 横图，不请求 DNS 污染的 Worker；网页端继续走 Worker。
-  if (shell.available) {
-    picked = configFeatured()
-  } else {
+  // 首屏统一用精选清单（npm run tmdb:featured 生成，逐部到片源里验证过搜得到、取得到播放线路）。
+  // 线上榜单只看热度，TMDB 综艺榜上的「美国好声音」这类采集站里没有的片也会占一张 banner。
+  // 电视端的清单随壳内置配置下发；网页端随 /api/config 下发。
+  const direct = shell.available
+  if (!direct && !(state.config && Array.isArray(state.config.featured))) {
+    try {
+      const data = await getJSON('/api/config')
+      if (data && Array.isArray(data.featured)) state.config = data
+    } catch {}
+  }
+  if (myToken !== homeToken) return
+  picked = configFeatured(direct)
+
+  // 清单拿不到（比如线上还是旧版 Worker、没有这个字段）才退回线上榜单
+  if (!picked.length && !direct) {
     try {
       const data = await getJSON('/api/discover')
       if (myToken !== homeToken) return
@@ -545,7 +629,8 @@ async function loadHomeFeatured(myToken) {
 
   track.style.setProperty('--featured-cols', String(picked.length))
   track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
-  track.addEventListener('click', event => {
+  // 用赋值而不是 addEventListener：收起没片源的 banner 后会原地重铺，不能每次都再挂一个监听
+  track.onclick = event => {
     const card = event.target.closest('[data-featured]')
     if (!card) return
     const index = Number(card.dataset.featured)
@@ -565,10 +650,10 @@ async function loadHomeFeatured(myToken) {
     }
     selectFeatured(picked, index, myToken)
     startHomeAutoplay(picked, myToken)
-  })
+  }
   // 电视端：焦点在轮播条上左右移动时实时切换大图（Apple TV 行为），
   // 焦点离开轮播条后恢复自动轮播
-  track.addEventListener('focusin', event => {
+  track.onfocusin = event => {
     if (!tvMode) return
     const card = event.target.closest?.('[data-featured]')
     if (!card) return
@@ -576,18 +661,23 @@ async function loadHomeFeatured(myToken) {
     if (!picked[index]) return
     stopHomeAutoplay()
     selectFeatured(picked, index, myToken)
-  })
-  track.addEventListener('focusout', event => {
+  }
+  track.onfocusout = event => {
     if (!tvMode || track.contains(event.relatedTarget)) return
     startHomeAutoplay(picked, myToken)
-  })
+  }
   const scrim = document.getElementById('heroScrim')
-  scrim?.addEventListener('click', () => document.getElementById('heroAction')?.click())
-  scrim?.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    document.getElementById('heroAction')?.click()
-  })
+  if (scrim) {
+    scrim.onclick = () => document.getElementById('heroAction')?.click()
+    scrim.onkeydown = event => {
+      // 电视模式下遥控器的 OK 已经被 tv.js 统一转成 click（大图是 role=button），
+      // 这里再点一次等于起播两回：第一回刚发出的搜索全被取消，又原样重发一轮
+      if (tvMode) return
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      document.getElementById('heroAction')?.click()
+    }
+  }
   selectFeatured(picked, 0, myToken, false)
   featured.hidden = false
   featured.classList.remove('is-loading')
@@ -723,7 +813,7 @@ function boardCard(item, index) {
   const rank = Number(item.rank) || index + 1
   const tag = item.episodes || (item.kind === 'tv' ? '剧集' : '电影')
   return `
-    <button type="button" class="shelf-card board-card" data-board-title="${escAttr(item.title)}" data-board-year="${escAttr(item.year || '')}" data-board-poster="${escAttr(item.cover || '')}" data-board-rate="${escAttr(item.rate || '')}" data-board-type="${escAttr(item.genres || '')}" data-board-area="${escAttr(item.area || '')}" data-board-remarks="${escAttr(item.episodes || '')}" style="animation-delay:${Math.min((index % 20) * 30, 300)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
+    <button type="button" class="shelf-card board-card" data-board-title="${escAttr(item.title)}" data-board-year="${escAttr(item.year || '')}" data-board-poster="${escAttr(item.cover || '')}" data-board-rate="${escAttr(item.rate || '')}" data-board-type="${escAttr(item.genres || '')}" data-board-area="${escAttr(item.area || '')}" data-board-remarks="${escAttr(item.episodes || '')}" data-board-source="${escAttr(item.sourceId || '')}" data-board-source-name="${escAttr(item.sourceName || '')}" data-board-source-url="${escAttr(item.sourceUrl || '')}" data-board-id="${escAttr(item.itemId || '')}" style="animation-delay:${Math.min((index % 20) * 30, 300)}ms" aria-label="在片源里找《${escAttr(item.title)}》">
       <span class="shelf-poster">
         <span class="shelf-fallback">${esc(firstChar(item.title))}</span>
         ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}

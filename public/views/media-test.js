@@ -4,7 +4,7 @@ import { state } from '../lib/store.js'
 import { mediaKind, proxyManifestUrl, hlsErrorText } from '../lib/media.js'
 import { loadHls } from '../lib/hls.js'
 
-export { stopMediaTests, registerMediaTest, probeMedia }
+export { stopMediaTests, registerMediaTest, probeMedia, clearMediaTests }
 
 const activeMediaTests = new Set()
 
@@ -32,11 +32,22 @@ function registerMediaTest(stop) {
   return () => activeMediaTests.delete(stop)
 }
 
-async function probeMedia(url, token, sourceId) {
+// 播放器关掉回到网页时收尾：电视壳开原生播放器会挂起 WebView，
+// 挂起期间还在跑的探测可能永远不回调，testing 里留下僵尸 URL，
+// 遮罩就一直显示「正在试播线路」，用户再也点不到播放。
+// 已经测出来的结果保留，只结束进行中的这一批。
+function clearMediaTests() {
+  stopMediaTests()
+  state.lineTesting = false
+}
+
+// options.manifestOnly：只确认到「子清单拿到」就算通过，不等首个分片。
+// 电视直通起播前的判断用它：分片动辄几 MB，等它到位比用户愿意等的时间还长。
+async function probeMedia(url, token, sourceId, options = {}) {
   if (mediaKind(url) === 'mp4') return testNativeVideo(url, token)
   const Hls = await loadHls().catch(() => null)
   if (token !== state.testToken) throw new Error('已取消')
-  if (Hls && Hls.isSupported()) return testHlsPlayback(Hls, url, token, sourceId)
+  if (Hls && Hls.isSupported()) return testHlsPlayback(Hls, url, token, sourceId, options)
   // 原生 HLS（Safari）：清单代理失败时同样回退直连一次
   return testNativeVideo(proxyManifestUrl(url, sourceId), token, url)
 }
@@ -53,7 +64,7 @@ function makeTestVideo() {
   return video
 }
 
-function testHlsPlayback(Hls, url, token, sourceId) {
+function testHlsPlayback(Hls, url, token, sourceId, options = {}) {
   return new Promise((resolve, reject) => {
     const video = makeTestVideo()
     const started = performance.now()
@@ -109,7 +120,12 @@ function testHlsPlayback(Hls, url, token, sourceId) {
       const text = hlsErrorText(details)
       finish(/timeout/i.test(details) ? softError(text) : new Error(text))
     })
-    hls.on(Hls.Events.LEVEL_LOADED, arm)
+    hls.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
+      arm()
+      if (!options.manifestOnly || settled) return
+      const level = data && hls.levels[data.level]
+      finish(null, { ms: performance.now() - started, height: (level && level.height) || 0 })
+    })
     hls.on(Hls.Events.FRAG_LOADED, () => {
       const height = video.videoHeight ||
         (hls.levels && hls.levels[0] && hls.levels[0].height) || 0

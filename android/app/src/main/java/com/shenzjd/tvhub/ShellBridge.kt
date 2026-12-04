@@ -25,7 +25,10 @@ class ShellBridge(private val activity: MainActivity, private val webView: WebVi
         put("tv", true)
     }.toString()
 
-    /** payload: {url, title, startTime, referer, userAgent}；解析失败直接忽略。 */
+    /**
+     * payload: {url, title, startTime, referer, userAgent, lines, favorite}；解析失败直接忽略。
+     * 播放器里的收藏、选集、换线通过 [emit] 回传网页（favorite / switch / closed 等事件）。
+     */
     @JavascriptInterface
     @Suppress("DEPRECATION")
     fun play(payload: String) {

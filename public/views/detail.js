@@ -6,14 +6,15 @@ import { esc, escAttr, firstChar, baseTitle, titlesMatch, episodeNumber } from '
 import { betterItem, buildGroups, groupKey } from '../lib/group.js'
 import { collectItemsProgressive, imageUrl, posterSrc, getJSON, detailPath } from '../lib/api.js'
 import { isFavorite, toggleFavorite } from '../lib/favorites.js'
-import { preloadHls } from '../lib/hls.js'
+import { preloadHls, loadHls } from '../lib/hls.js'
 import { goSearch } from './search.js'
 import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHint, updatePlayerStage } from './line-panel.js'
-import { stopMediaTests } from './media-test.js'
+import { stopMediaTests, probeMedia } from './media-test.js'
 import { tvMode, pushTvLayer } from '../lib/tv.js'
 import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine } from './lines.js'
-import { markLineVerified, lineScore } from '../lib/media.js'
-import { shell } from '../lib/shell.js'
+import { lineScore, lineTest, lineTestRank, lineTestTargets, lineKey, mediaKind, markLineVerified } from '../lib/media.js'
+import { shell, onShellEvent } from '../lib/shell.js'
+import { openTvStage, closeTvStage } from './tv-stage.js'
 import {
   renderEpisodes,
   playInitial,
@@ -28,7 +29,8 @@ import {
   setMessage,
   hideLoading,
   stopPlayer,
-  flushProgress
+  flushProgress,
+  setDirectFailoverHandler
 } from './player.js'
 
 export { renderDetailRoute, stopPlayer, flushProgress, playDirect }
@@ -60,7 +62,12 @@ function openDetailDrawer(name, trigger) {
   drawer.hidden = false
   document.body.classList.add('drawer-open')
   if (name === 'episodes' && state.lines.length) renderEpisodes()
-  drawer.querySelector('.drawer-close')?.focus({ preventScroll: true })
+  // 抽屉打开后先落到内容上：选集落当前集，片源落当前线路。
+  // 落在右上角的关闭键上，等于一按 OK 就把面板关掉，遥控器要多走一步。
+  const primary = name === 'episodes'
+    ? (drawer.querySelector('#episodeGrid .ep-btn[aria-current="true"]') || drawer.querySelector('#episodeGrid .ep-btn'))
+    : (drawer.querySelector('#altSources .sp-line[aria-pressed="true"]') || drawer.querySelector('#altSources .sp-line'))
+  ;(primary || drawer.querySelector('.drawer-close'))?.focus({ preventScroll: true })
 }
 
 // 普通网页按 Esc、电视遥控器/壳按返回时，优先关抽屉；没有抽屉再走原来的返回逻辑。
@@ -79,6 +86,19 @@ pushTvLayer(closeDetailDrawers)
 async function renderDetailRoute(title, year) {
   if (!title) {
     location.hash = '#/'
+    return
+  }
+
+  // 电视壳里没有详情页：万一走到这条路由（旧的历史记录、外部链接），回首页直接起播
+  if (tvMode && shell.available) {
+    const meta = state.pendingMeta && titlesMatch(state.pendingMeta.title || title, title) ? state.pendingMeta : null
+    state.pendingMeta = null
+    const start = () => {
+      window.removeEventListener('hashchange', start)
+      playDirect(title, year, meta)
+    }
+    window.addEventListener('hashchange', start)
+    location.replace('#/')
     return
   }
 
@@ -143,6 +163,10 @@ async function renderDetailRoute(title, year) {
     const match = pickDetailMatch(groups, title, year) || fallback
 
     if (!match) {
+      const answered = result.total - result.errors.length
+      // 多数片源都正常回答了却没有这部片：多半是外部榜单里有、采集站里没有。
+      // 告诉首页把这张精选 banner 先收起来，别让每个用户都来点一次才发现放不了。
+      if (answered * 2 >= result.total) announceUnplayable(title, year)
       const reason = result.errors.length === result.total ? result.errors[0].message : ''
       renderNotFound(title, reason)
       return
@@ -713,51 +737,402 @@ function showDetail(group, meta, options = {}) {
 
 /* ---------------- 电视端点卡片直接播放 ---------------- */
 
-// 电视上的常规操作是「选中就播」：点卡片不再先渲染详情页，而是只取当前片源的详情，
-// 拿到线路就交给原生播放器全屏起播；选集、换线、画面比例都在播放器里完成。
-// 取不到线路时回落到原来的详情页流程，不让用户卡在 loading 上。
-let directToken = 0
+// 电视上的常规操作是「选中就播」：点卡片不渲染详情页，拿到线路就交给原生播放器全屏起播，
+// 选集、换线、收藏都在播放器里完成，列表页一直留在舞台层底下。
+//
+// - 带片源与影片 ID 的卡片（搜索、分类、观看记录）：只取当前片源，一次请求就起播
+// - 只有片名的卡片（首屏精选、收藏）：先全源找到这部片，把各片源的线路一起交给播放器
+// - 当前片源的线路都放不了：同一块舞台上升级成全源；还是没有就停在舞台上重试或返回
+const DIRECT_SOURCE_LIMIT = 8
+const DETAIL_TIMEOUT_MS = 12000
+// 全源搜索只等到这部片出现为止；后面的片源在后台继续合并，不拖住起播
+const SEARCH_TIMEOUT_MS = 20000
+// 线路到了却一直没有可用结论（都慢、都没响应）：等这么久就按默认顺序交给播放器，换源兜底
+const LINE_CAP_MS = 6000
+const LINE_WAIT_MS = 15000
+
+// 当前这次直通的会话。换成别的对象（或 null）就说明旧会话作废，它挂着的回调全部直接返回。
+let direct = null
+let directAbort = null
+let directTimers = []
 
 function playDirect(title, year, meta) {
-  if (!tvMode || !shell.available || !meta) return false
-  const group = directGroup(title, year, meta)
-  if (!group) return false
-  const entry = directEntry(group, meta)
-  if (!entry) return false
-
-  const token = ++directToken
-  const done = showDirectLoading(title || group.title, posterSrc(group) || metaPosterUrl(meta))
-  directPlay(token, group, entry, meta)
-    .catch(() => {})
-    .finally(done)
+  if (!tvMode || !shell.available || !title) return false
+  // 从卡片重新点进来是一次全新的尝试，上一轮「放不了」的线路重新算
+  state.player.failedLines = new Set()
+  startDirect({ title, year, meta: meta || null })
   return true
 }
 
-async function directPlay(token, group, entry, meta) {
-  const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), 12000)
-  let data = null
-  try {
-    data = await getJSON(detailPath(entry), { signal: abort.signal })
-  } catch {}
-  clearTimeout(timer)
-  if (token !== directToken) return
+function startDirect(request, note) {
+  cancelDirect()
+  const session = {
+    request,
+    stage: null,
+    title: request.title,
+    poster: metaPosterUrl(request.meta),
+    started: false,
+    firstLineAt: 0,
+    probing: false,
+    searchDone: false
+  }
+  direct = session
 
-  const lines = directLines(data, entry)
-  if (!lines.length) {
-    openDirectFallback(group, meta)
+  const group = request.wide ? null : directGroup(request.title, request.year, request.meta)
+  const entry = group ? directEntry(group, request.meta) : null
+  if (!group || !entry) {
+    runWide(session, note)
     return
   }
 
+  session.stage = openTvStage({
+    note: note || `正在打开《${group.title}》`,
+    poster: posterSrc(group) || session.poster,
+    onClose: cancelDirect
+  })
+  fetchDirectDetail(entry).then(data => {
+    if (direct !== session) return
+    const lines = data ? directLines(data, entry) : []
+    if (!lines.length) {
+      // 当前片源没有可播放线路：不回详情页，在同一块舞台上接着去别的片源找
+      request.wide = true
+      runWide(session, '当前片源没有可播放线路，正在找其它片源…')
+      return
+    }
+    session.title = group.title
+    resetDirectState(group, request.meta)
+    mergeDirectLines(lines, session)
+    startNative(session, directTarget(state.lines, group, resumeLineIndex(0)))
+  })
+}
+
+// 作废当前会话：挂着的搜索、取线路、试播和定时器全部停掉
+function cancelDirect() {
+  direct = null
+  if (directAbort) directAbort.abort()
+  directAbort = null
+  directTimers.forEach(clearTimeout)
+  directTimers = []
+  stopMediaTests()
+}
+
+function directLater(delay, fn) {
+  const timer = setTimeout(() => {
+    directTimers = directTimers.filter(item => item !== timer)
+    fn()
+  }, delay)
+  directTimers.push(timer)
+}
+
+async function fetchDirectDetail(entry) {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), DETAIL_TIMEOUT_MS)
+  try {
+    return await getJSON(detailPath(entry), { signal: abort.signal })
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// 全源：先找到这部片，再把各个片源的线路并起来交给播放器。
+async function runWide(session, note) {
+  const { request } = session
+  const { title, year, meta } = request
+  const wantedYear = rememberedYear(title, year)
+  session.stage = openTvStage({
+    note: note || `正在查找《${title}》…`,
+    poster: session.poster,
+    onClose: cancelDirect
+  })
+
+  // 试播要用 hls.js（300 多 KB）：找片的同时就让它下载、编译，线路到了不用再等它
+  loadHls().catch(() => {})
+
+  const abort = new AbortController()
+  directAbort = abort
+  let match = null
+
+  // 搜索结果回来一批就看一眼：这部片一出现就去取线路，不等其余片源
+  const adopt = items => {
+    if (direct !== session) return
+    const found = pickDetailMatch(buildGroups(items, title), title, wantedYear)
+    if (!found) return
+    if (!match) {
+      match = found
+      beginDirectLines(session, found)
+      return
+    }
+    if (sameDetailTarget(match, found)) {
+      match = mergeDetailGroup(match, found)
+      state.group = match
+      loadDirectLines(match, session, session.linesToken)
+      return
+    }
+    // 同名不同年的那一部（比如以前看过的年份）来得晚：还没起播就换成它，续播才接得上
+    if (!session.started && detailMatchScore(found, title, wantedYear) > detailMatchScore(match, title, wantedYear)) {
+      match = found
+      beginDirectLines(session, found)
+    }
+  }
+
+  directLater(SEARCH_TIMEOUT_MS, () => {
+    if (!match) failDirect(session, '片源里没有找到这部片', '各片源迟迟没有响应，可以重试或换一部')
+  })
+
+  const result = await collectItemsProgressive(title, {
+    signal: abort.signal,
+    onProgress: ({ done, total, items }) => {
+      if (direct !== session) return
+      adopt(items)
+      if (!match) session.stage.note(`正在查找《${title}》… ${done}/${total}`)
+    }
+  }).catch(() => null)
+  if (direct !== session) return
+  session.searchDone = true
+  state.detailSearchDone = true
+  if (!match) {
+    const errors = (result && result.errors) || []
+    const total = (result && result.total) || 0
+    // 多数片源都正常回答了却没有这部片：多半是外部榜单里有、采集站里没有（TMDB 上的欧美综艺就是）。
+    // 告诉首页把这张 banner 先收起来，别让每个用户都来点一次才发现放不了。
+    if ((total - errors.length) * 2 >= total) announceUnplayable(title, year)
+    const unreachable = !!result && errors.length === result.total
+    failDirect(session, unreachable ? '片源都没有响应' : '片源里没有找到这部片', unreachable ? errors[0].message : '')
+    return
+  }
+  settleDirect(session)
+}
+
+// 首页监听这个事件，把确认没有片源的精选 banner 收起来；别处（收藏卡）触发不会有影响
+function announceUnplayable(title, year) {
+  window.dispatchEvent(new CustomEvent('tvhub:unplayable', { detail: { title, year } }))
+}
+
+// 同一部片在不同片源里年份常对不上（辛普森一家就有 1989 / 2016 / 2024 几种写法）。
+// 观看记录和收藏按「片名|年份」存，全源找片时优先认以前看过或收藏过的那个年份，续播和收藏状态才接得上。
+function rememberedYear(title, year) {
+  const base = baseTitle(title)
+  if (!base) return year
+  const known = state.watch.find(record => baseTitle(record.title) === base) ||
+    state.favorites.find(record => baseTitle(record.title) === base)
+  return (known && known.year) || year
+}
+
+function beginDirectLines(session, group) {
+  // 中途换成另一部同名片时，旧片源还在路上的取线路请求靠这个序号作废
+  session.linesToken = (session.linesToken || 0) + 1
+  resetDirectState(group, session.request.meta)
+  session.title = group.title
+  session.poster = posterSrc(group) || session.poster
+  session.stage.note(`正在取《${group.title}》的播放线路…`)
+  loadDirectLines(group, session, session.linesToken)
+  // 找到了这部片却一直取不到线路（片源都不响应）：别让用户对着转圈干等
+  directLater(LINE_WAIT_MS, () => {
+    if (!state.lines.length) failDirect(session, '没有取到播放地址', '各片源都没有响应，可以重试或换一部')
+  })
+}
+
+// 向还没问过的片源取线路。一条线路都还没有时保持最多 8 个请求在飞、取完接着往后问；
+// 已经有线路了就只在 8 个片源以内补齐，不为后面几十个源白等。
+function loadDirectLines(group, session, token) {
+  if (direct !== session || token !== session.linesToken) return
+  const rest = group.sources.filter(entry => !state.requestedSources.has(entry.source.id))
+  const room = state.lines.length
+    ? DIRECT_SOURCE_LIMIT - state.requestedSources.size
+    : DIRECT_SOURCE_LIMIT - state.linePending.size
+  for (const entry of rest.slice(0, Math.max(0, room))) {
+    state.requestedSources.add(entry.source.id)
+    state.linePending.add(entry.source.id)
+    fetchDirectDetail(entry)
+      .then(data => {
+        if (direct !== session || token !== session.linesToken) return
+        const lines = data ? directLines(data, entry) : []
+        if (lines.length) mergeDirectLines(lines, session)
+      })
+      .finally(() => {
+        if (direct !== session || token !== session.linesToken) return
+        state.linePending.delete(entry.source.id)
+        loadDirectLines(group, session, token)
+        settleDirect(session)
+      })
+  }
+}
+
+// 多个片源常指向同一家上游：首集地址和集数都一样的线路只留一条
+function directLineKey(line) {
+  return String((line.episodes[0] && line.episodes[0].url) || '') + '|' + line.episodes.length
+}
+
+function mergeDirectLines(fresh, session) {
+  const seen = new Set(state.lines.map(directLineKey))
+  const added = []
+  for (const line of fresh) {
+    const key = directLineKey(line)
+    if (seen.has(key)) continue
+    seen.add(key)
+    added.push(line)
+  }
+  if (!added.length) return
+  state.lines = state.lines.concat(added)
+  if (!session.started) rankDirectLines()
+  if (!session.firstLineAt) {
+    session.firstLineAt = Date.now()
+    directLater(LINE_CAP_MS, () => settleDirect(session))
+  }
+  ensureDirectProbes(session)
+}
+
+// 试播通过的排前面、确定失败的沉底，其余按线路评分：起播前的默认顺序和播放器的线路面板都按它。
+// 起播后不再排：原生播放页按下标记线路，重排会让两边的下标对不上。
+function rankDirectLines() {
+  const order = new Map(state.lines.map((line, index) => [line, index]))
+  state.lines.sort((a, b) =>
+    lineTestRank(b) - lineTestRank(a) ||
+    lineScore(b) - lineScore(a) ||
+    order.get(a) - order.get(b))
+}
+
+// 播放前先试播：试出第一条活着的就起播，不用对着几条死线路一条条等它超时。
+// 只确认到子清单（见 probeMedia 的 manifestOnly）：分片几 MB，等它比用户愿意等的时间还长。
+function ensureDirectProbes(session) {
+  if (session.probing || direct !== session) return
+  session.probing = true
+  state.lineTesting = true
+
+  const worker = async index => {
+    while (direct === session) {
+      // 起播后只留一路继续试，给正片让带宽；结论留给换源时排顺序
+      if (session.started && index > 0) return
+      const targets = lineTestTargets(state.lines, {
+        activeIndex: state.lineIndex,
+        tested: state.tests,
+        testing: state.testing
+      })
+      if (!targets.length) return
+      const target = targets[0]
+      const started = performance.now()
+      state.testing.add(target.url)
+      let result = null
+      let failure = null
+      try {
+        result = await probeMedia(target.url, state.testToken, target.sourceId, { manifestOnly: true })
+      } catch (error) {
+        failure = error
+      }
+      state.testing.delete(target.url)
+      if (direct !== session) return
+      // 被「停止试播」打断的不算结论，否则好好的线路会被记成放不了
+      if (failure && failure.message === '已取消') return
+      state.testedCount += 1
+      state.tests[target.url] = failure
+        ? {
+          ok: false,
+          soft: !!failure.soft,
+          ms: Math.round(performance.now() - started),
+          height: 0,
+          reason: failure.message || '无法播放',
+          at: Date.now()
+        }
+        : {
+          ok: true,
+          ms: Math.max(1, Math.round(result.ms || performance.now() - started)),
+          height: Number(result.height) || 0,
+          at: Date.now()
+        }
+      settleDirect(session)
+    }
+  }
+
+  Promise.all([worker(0), worker(1)]).finally(() => {
+    if (direct !== session) return
+    session.probing = false
+    state.lineTesting = false
+  })
+}
+
+// 线路或试播结论每变一次就判断一次：能不能起播、该起哪一条，还是已经可以判定失败。
+function settleDirect(session) {
+  if (direct !== session || session.started) return
+
+  if (!state.lines.length) {
+    // 能问的片源都问完了还是没有线路，搜索也结束了（不会有新的片源再来）
+    if (!state.linePending.size && session.searchDone) {
+      failDirect(session, '没有取到播放地址', '找到的片源都没有给出可播放的线路，可以重试')
+    }
+    return
+  }
+
+  rankDirectLines()
+  const capped = Date.now() - session.firstLineAt >= LINE_CAP_MS
+  const record = state.resumeRecord
+  let target = null
+
+  if (record) {
+    // 上次看的那条线路到了就直接续播，不让别的源抢播后丢掉集数和进度
+    const index = resumeLineIndex(-1)
+    if (index >= 0) target = directTarget(state.lines, state.group, index)
+    else if (capped) target = directTarget(state.lines, state.group, usableLineIndex())
+  } else {
+    const ok = state.lines.findIndex(line => {
+      const test = lineTest(line)
+      return !!test && test.ok
+    })
+    // 全是网页线路时没法试播，直接交给播放器
+    const onlyFrames = state.lines.every(line =>
+      mediaKind((line.episodes[0] && line.episodes[0].url) || '') === 'frame')
+    if (ok >= 0) target = directTarget(state.lines, state.group, ok)
+    else if (onlyFrames || capped) target = directTarget(state.lines, state.group, usableLineIndex())
+  }
+  if (target) startNative(session, target)
+}
+
+// 第一条没被真机判过「放不了」的线路（列表已经排好：可用 → 没结论 → 放不了）
+function usableLineIndex() {
+  const index = state.lines.findIndex(line => !state.player.failedLines.has(lineKey(line)))
+  return index >= 0 ? index : 0
+}
+
+// 有观看记录就优先回到记录里的那条线路；找不到就退回调用方选好的线路
+function resumeLineIndex(fallback) {
+  const record = state.resumeRecord
+  if (!record) return fallback
+  let index = state.lines.findIndex(line => line.sourceId === record.sourceId && line.lineName === record.lineName)
+  if (index < 0) index = state.lines.findIndex(line => line.sourceId === record.sourceId)
+  return index >= 0 && !state.player.failedLines.has(lineKey(state.lines[index])) ? index : fallback
+}
+
+function startNative(session, target) {
+  session.started = true
+  playEpisode(target.lineIndex, target.episodeIndex, { resumeTime: target.resumeTime })
+  // playEpisode 会先清掉上一次的原生状态，标记要放在它之后
+  state.directPlay = true
+}
+
+// 所有办法都试过了：停在舞台上让用户重试或返回，不回详情页
+function failDirect(session, reason, detail) {
+  const { title, poster, request } = session
+  cancelDirect()
+  openTvStage({ poster, onClose: cancelDirect }).fail({
+    title: `《${title}》`,
+    reason,
+    detail,
+    onRetry: () => startDirect(request)
+  })
+}
+
+// 直通没有 showDetail 那一步：把进详情页时会重置的线路状态在这里一并清干净
+function resetDirectState(group, meta) {
   state.pendingGroup = null
   state.pendingMeta = null
   state.group = group
-  state.detailMeta = meta
+  state.detailMeta = meta || null
   state.detailQuery = { title: group.title, year: group.year || '' }
   state.detailSearchDone = true
-  state.lines = lines
+  state.lines = []
   state.lineFailures = []
-  state.requestedSources = new Set([entry.source.id])
+  state.requestedSources = new Set()
   state.linePending = new Set()
   state.resumeApplied = true
   state.resumePending = false
@@ -765,20 +1140,17 @@ async function directPlay(token, group, entry, meta) {
   state.linePicked = true
   state.lineManual = true
   state.autoPlayOnTest = false
-  state.playIntent = true
+  state.playIntent = false
   state.tests = {}
   state.testing = new Set()
+  state.lineTesting = false
+  state.testedCount = 0
+  state.lineIndex = 0
+  state.episodeIndex = 0
   state.episodeOrder = 'asc'
   state.lineToken += 1
   state.routeToken += 1
   state.player.tried = new Set()
-
-  const target = directTarget(lines, group)
-  playEpisode(target.lineIndex, target.episodeIndex, { resumeTime: target.resumeTime })
-  // playEpisode 会先清掉上一次的原生状态，标记要放在它之后
-  state.directPlay = true
-  // 起播之后再把这条片源的其它线路试一遍，播放失败时 failover 有依据
-  testLines()
 }
 
 // 只保留可播放的线路；按页面同一套评分排序，m3u8/HTTPS 排前面。
@@ -840,14 +1212,11 @@ function directEntry(group, meta) {
   return group.primary || group.sources[0] || null
 }
 
-// 有观看记录就回到上次那条线路和那一集；没有就从第一条线路的正片开始。
-function directTarget(lines, group) {
+// preferred 是选好的线路。有观看记录就回到记录里的那一集和进度，没有就从第一部正片开始。
+function directTarget(lines, group, preferred) {
+  const lineIndex = Math.min(Math.max(0, preferred), lines.length - 1)
   const record = findWatch(group)
-  if (!record) return { lineIndex: 0, episodeIndex: 0, resumeTime: 0 }
-
-  let lineIndex = lines.findIndex(line => line.sourceId === record.sourceId && line.lineName === record.lineName)
-  if (lineIndex < 0) lineIndex = lines.findIndex(line => line.sourceId === record.sourceId)
-  if (lineIndex < 0) lineIndex = 0
+  if (!record) return { lineIndex, episodeIndex: 0, resumeTime: 0 }
 
   const episodes = lines[lineIndex].episodes
   const number = episodeNumber(record.episodeName)
@@ -862,25 +1231,34 @@ function directTarget(lines, group) {
   }
 }
 
-function openDirectFallback(group, meta) {
-  state.pendingGroup = group
-  state.pendingMeta = meta
-  const params = new URLSearchParams()
-  if (group.year) params.set('year', group.year)
-  const query = params.toString()
-  location.hash = '#/detail/' + encodeURIComponent(group.title) + (query ? '?' + query : '')
-}
+// 当前片源的线路真机都放不了：升级成全源去找别的片源；已经是全源就停在舞台上重试
+setDirectFailoverHandler(({ reason }) => {
+  const session = direct
+  if (!session) return
+  if (session.request.wide) {
+    failDirect(session, '所有线路都无法播放', reason)
+    return
+  }
+  session.request.wide = true
+  startDirect(session.request, '当前片源的线路都放不了，正在找其它片源…')
+})
 
-function showDirectLoading(title, poster) {
-  const box = document.createElement('div')
-  box.className = 'tv-direct-loading'
-  box.innerHTML = loadingStageMarkup(title, poster, `正在打开《${esc(title)}》`)
-  document.body.appendChild(box)
-  return () => box.remove()
-}
+// 用户退出原生播放页：这次直通结束，后台还在跑的搜索、取线路和试播一并停掉
+onShellEvent(event => {
+  if (!event || event.type !== 'player' || event.event !== 'closed') return
+  // 已经开始播下一部了，这是上一轮残留的事件
+  if (state.player.native) return
+  cancelDirect()
+})
 
-// 电视端统一的等待画面：暗场 + 模糊海报 + 转圈 + 一行文字。
-// 直点播放取线路和详情页找源共用同一套 UI，过程中只换文案，不换画面。
+// 舞台层盖着的时候列表页不会跳转；真有路由变化（比如从详情路由退回）就当作取消
+window.addEventListener('hashchange', () => {
+  cancelDirect()
+  closeTvStage()
+})
+
+// 电视端（浏览器 ?tv=1、没有壳）详情页找源期间的等待画面：暗场 + 模糊海报 + 转圈 + 一行文字。
+// 壳里点卡片走上面的直通播放，同一套视觉在 ./tv-stage.js 里。
 function loadingStageMarkup(title, poster, note, textId) {
   return `
     ${poster ? `<img class="tv-direct-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
