@@ -10,7 +10,7 @@ import { preloadHls } from '../lib/hls.js'
 import { goSearch } from './search.js'
 import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHint, updatePlayerStage } from './line-panel.js'
 import { stopMediaTests } from './media-test.js'
-import { tvMode } from '../lib/tv.js'
+import { tvMode, pushTvLayer } from '../lib/tv.js'
 import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine } from './lines.js'
 import { markLineVerified, lineScore } from '../lib/media.js'
 import { shell } from '../lib/shell.js'
@@ -71,7 +71,8 @@ document.addEventListener('keydown', event => {
   event.stopPropagation()
 }, true)
 
-window.__tvhubCloseLayer = closeDetailDrawers
+// 抽屉是可关闭的一层：电视返回键先关它，关不掉才继续退路由。
+pushTvLayer(closeDetailDrawers)
 
 /* ---------------- detail ---------------- */
 
