@@ -184,6 +184,7 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
 // 关掉原生播放页并清空原生状态；旧会话的 closed 事件会被 session 过滤掉
 function clearNativeState() {
   if (state.player.native) shell.stop()
+  state.directPlay = false
   state.player.native = false
   state.player.nativeUrl = ''
   state.player.nativeReady = false
@@ -335,12 +336,28 @@ function playNative(url, options, token) {
   shell.play({
     session,
     url,
+    name: (state.group && state.group.title) || '',
     title: [state.group && state.group.title, episode && episode.name].filter(Boolean).join(' '),
+    episodeName: (episode && episode.name) || '',
+    lineName: (line && line.lineName) || '',
     startTime: startTime > 0 ? startTime : 0,
     referer: mediaReferer(url),
-    userAgent: navigator.userAgent
+    userAgent: navigator.userAgent,
+    lineIndex: state.lineIndex,
+    episodeIndex: state.episodeIndex,
+    // 整条线路表交给壳：电视上选集/换线都在播放器里完成，不再跳回网页
+    lines: nativeLines()
   })
   armPlaybackTimeout(token)
+}
+
+// 壳只认识「线路 + 集」两层结构，把内部字段裁掉，减少跨进程 JSON 体积
+function nativeLines() {
+  return state.lines.map(line => ({
+    name: line.lineName || '线路',
+    sourceName: line.sourceName || '',
+    episodes: (line.episodes || []).map(episode => ({ name: episode.name, url: episode.url }))
+  }))
 }
 
 function mediaReferer(url) {
@@ -447,6 +464,7 @@ function nudgePlaybackTimeout(token) {
 
 function failover(reason) {
   if (!state.player.playing) return
+  const wasDirect = state.directPlay
   const line = state.lines[state.lineIndex]
   const episode = line && line.episodes[state.episodeIndex]
   const number = episodeNumber(episode && episode.name)
@@ -476,6 +494,7 @@ function failover(reason) {
     const resumeTime = resumeRecord && nextEpisodeIndex === state.episodeIndex ? resumeRecord.time || 0 : 0
     showToast(`${reason}，已切到：${shortSourceName(nextLine.sourceName)}`)
     playEpisode(candidate.index, nextEpisodeIndex, { keepTried: true, resumeTime })
+    if (wasDirect) state.directPlay = true
     return
   }
 
@@ -483,6 +502,18 @@ function failover(reason) {
   hideLoading()
   setMessage(reason + '，所有线路都试过了')
   updatePlayerStage()
+
+  // 电视直点直播只带当前片源的线路：全失败时打开多源详情页，让用户换其它片源
+  if (state.directPlay && state.group) {
+    state.directPlay = false
+    state.pendingGroup = null
+    state.pendingMeta = state.detailMeta || null
+    state.playIntent = false
+    const params = new URLSearchParams()
+    if (state.group.year) params.set('year', state.group.year)
+    const query = params.toString()
+    location.hash = '#/detail/' + encodeURIComponent(state.group.title) + (query ? '?' + query : '')
+  }
 }
 
 function nextEpisode() {
@@ -768,13 +799,22 @@ onShellEvent(event => {
     state.player.nativeTime = position
     state.player.nativeDuration = duration
     markProgressDone()
-    const line = state.lines[state.lineIndex]
-    if (line && state.episodeIndex + 1 < line.episodes.length) {
-      nextEpisode()
-    } else {
-      showToast('已经是最后一集')
-      shell.stop()
-    }
+    // 原生播放器自己会接下一集（有下一集时随后发 switch），网页不再重复拉起播放页
+    return
+  }
+
+  if (event.event === 'switch') {
+    // 电视上在播放器里选集/换线：把网页状态跟上，进度才记得住
+    const nextLine = Number(event.lineIndex)
+    const nextEpisode = Number(event.episodeIndex)
+    if (!Number.isInteger(nextLine) || !Number.isInteger(nextEpisode)) return
+    if (!state.lines[nextLine] || !state.lines[nextLine].episodes[nextEpisode]) return
+    state.lineIndex = nextLine
+    state.episodeIndex = nextEpisode
+    state.player.nativeUrl = event.url || ''
+    state.player.nativeTime = 0
+    state.player.nativeDuration = 0
+    saveWatch(state.lines[nextLine].episodes[nextEpisode])
     return
   }
 

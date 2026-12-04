@@ -17,7 +17,7 @@ async function fetchBrowsePage(category, page, options = {}) {
       const data = await getJSON(browsePath(source, category, page), { signal: options.signal })
       if (data.hasMore) anyMore = true
       for (const item of data.items || []) {
-        collected.push({ ...item, sourceId: source.id, sourceName: source.name })
+        collected.push({ ...item, sourceId: source.id, sourceName: source.name, sourceUrl: source.url || '' })
       }
     } catch {}
   })
@@ -33,7 +33,10 @@ function openBrowseCard(card) {
     type: card.dataset.browseType,
     area: card.dataset.browseArea,
     remarks: card.dataset.browseRemarks,
-    sourceId: card.dataset.browseSource
+    sourceId: card.dataset.browseSource,
+    sourceName: card.dataset.browseSourceName,
+    sourceUrl: card.dataset.browseSourceUrl,
+    itemId: card.dataset.browseId
   })
 }
 
@@ -90,7 +93,7 @@ function browseCard(item, index) {
   const meta = [item.year, item.area || item.type].filter(Boolean).join(' · ')
   const tag = item.remarks || (item.episodes > 1 ? `${item.episodes} 集` : '')
   return `
-    <button type="button" class="shelf-card board-card" data-browse-title="${escAttr(title)}" data-browse-year="${escAttr(item.year || '')}" data-browse-poster="${escAttr(item.pic || '')}" data-browse-type="${escAttr(item.type || '')}" data-browse-area="${escAttr(item.area || '')}" data-browse-remarks="${escAttr(item.remarks || '')}" data-browse-source="${escAttr(item.sourceId || '')}" style="animation-delay:${Math.min((index % 20) * 30, 300)}ms" aria-label="在片源里找《${escAttr(title)}》">
+    <button type="button" class="shelf-card board-card" data-browse-title="${escAttr(title)}" data-browse-year="${escAttr(item.year || '')}" data-browse-poster="${escAttr(item.pic || '')}" data-browse-type="${escAttr(item.type || '')}" data-browse-area="${escAttr(item.area || '')}" data-browse-remarks="${escAttr(item.remarks || '')}" data-browse-source="${escAttr(item.sourceId || '')}" data-browse-source-name="${escAttr(item.sourceName || '')}" data-browse-source-url="${escAttr(item.sourceUrl || '')}" data-browse-id="${escAttr(item.id || '')}" style="animation-delay:${Math.min((index % 20) * 30, 300)}ms" aria-label="播放《${escAttr(title)}》">
       <span class="shelf-poster">
         <span class="shelf-fallback">${esc(firstChar(title))}</span>
         ${cover ? `<img src="${escAttr(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}

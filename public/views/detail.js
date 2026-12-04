@@ -2,9 +2,9 @@
 // 线路获取/试播在 ./lines.js，播放器在 ./player.js，线路面板在 ./line-panel.js。
 import { state, persistSkip, findWatch } from '../lib/store.js'
 import { app, ICONS, setTitle, showToast } from '../lib/ui.js'
-import { esc, escAttr, firstChar, baseTitle, titlesMatch } from '../lib/text.js'
+import { esc, escAttr, firstChar, baseTitle, titlesMatch, episodeNumber } from '../lib/text.js'
 import { betterItem, buildGroups, groupKey } from '../lib/group.js'
-import { collectItemsProgressive, imageUrl, posterSrc } from '../lib/api.js'
+import { collectItemsProgressive, imageUrl, posterSrc, getJSON, detailPath } from '../lib/api.js'
 import { isFavorite, toggleFavorite } from '../lib/favorites.js'
 import { preloadHls } from '../lib/hls.js'
 import { goSearch } from './search.js'
@@ -12,10 +12,12 @@ import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHin
 import { stopMediaTests } from './media-test.js'
 import { tvMode } from '../lib/tv.js'
 import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine } from './lines.js'
-import { markLineVerified } from '../lib/media.js'
+import { markLineVerified, lineScore } from '../lib/media.js'
+import { shell } from '../lib/shell.js'
 import {
   renderEpisodes,
   playInitial,
+  playEpisode,
   nextEpisode,
   prevEpisode,
   failover,
@@ -29,7 +31,7 @@ import {
   flushProgress
 } from './player.js'
 
-export { renderDetailRoute, stopPlayer, flushProgress }
+export { renderDetailRoute, stopPlayer, flushProgress, playDirect }
 
 /* ---------------- detail drawers ---------------- */
 
@@ -79,6 +81,7 @@ async function renderDetailRoute(title, year) {
     return
   }
 
+  state.directPlay = false
   // 只有进详情才可能播放；首页/搜索/我的不再为 300KB 的 hls.js 白下载一次
   preloadHls()
 
@@ -713,4 +716,178 @@ function showDetail(group, meta, options = {}) {
 
   updateOverlayLabel()
   if (!options.skipLoad) loadLines(group)
+}
+
+/* ---------------- 电视端点卡片直接播放 ---------------- */
+
+// 电视上的常规操作是「选中就播」：点卡片不再先渲染详情页，而是只取当前片源的详情，
+// 拿到线路就交给原生播放器全屏起播；选集、换线、画面比例都在播放器里完成。
+// 取不到线路时回落到原来的详情页流程，不让用户卡在 loading 上。
+let directToken = 0
+
+function playDirect(title, year, meta) {
+  if (!tvMode || !shell.available || !meta) return false
+  const group = directGroup(title, year, meta)
+  if (!group) return false
+  const entry = directEntry(group, meta)
+  if (!entry) return false
+
+  const token = ++directToken
+  const done = showDirectLoading(title || group.title, posterSrc(group) || metaPosterUrl(meta))
+  directPlay(token, group, entry, meta)
+    .catch(() => {})
+    .finally(done)
+  return true
+}
+
+async function directPlay(token, group, entry, meta) {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 12000)
+  let data = null
+  try {
+    data = await getJSON(detailPath(entry), { signal: abort.signal })
+  } catch {}
+  clearTimeout(timer)
+  if (token !== directToken) return
+
+  const lines = directLines(data, entry)
+  if (!lines.length) {
+    openDirectFallback(group, meta)
+    return
+  }
+
+  state.pendingGroup = null
+  state.pendingMeta = null
+  state.group = group
+  state.detailMeta = meta
+  state.detailQuery = { title: group.title, year: group.year || '' }
+  state.detailSearchDone = true
+  state.lines = lines
+  state.lineFailures = []
+  state.requestedSources = new Set([entry.source.id])
+  state.linePending = new Set()
+  state.resumeApplied = true
+  state.resumePending = false
+  state.resumeRecord = findWatch(group)
+  state.linePicked = true
+  state.lineManual = true
+  state.autoPlayOnTest = false
+  state.playIntent = true
+  state.tests = {}
+  state.testing = new Set()
+  state.episodeOrder = 'asc'
+  state.lineToken += 1
+  state.routeToken += 1
+  state.player.tried = new Set()
+
+  const target = directTarget(lines, group)
+  playEpisode(target.lineIndex, target.episodeIndex, { resumeTime: target.resumeTime })
+  // playEpisode 会先清掉上一次的原生状态，标记要放在它之后
+  state.directPlay = true
+  // 起播之后再把这条片源的其它线路试一遍，播放失败时 failover 有依据
+  testLines()
+}
+
+// 只保留可播放的线路；按页面同一套评分排序，m3u8/HTTPS 排前面。
+function directLines(data, entry) {
+  const raw = data && Array.isArray(data.lines) ? data.lines : []
+  return raw
+    .filter(line => line && Array.isArray(line.episodes) && line.episodes.length)
+    .map(line => ({
+      sourceId: entry.source.id,
+      sourceName: entry.source.name,
+      lineName: line.name || '线路',
+      episodes: line.episodes,
+      priority: entry.source.priority || 99
+    }))
+    .sort((a, b) => lineScore(b) - lineScore(a))
+}
+
+function directGroup(title, year, meta) {
+  if (meta && meta.group && Array.isArray(meta.group.sources) && meta.group.sources.length) return meta.group
+  const entry = directMetaEntry(meta)
+  if (!entry) return null
+  return buildGroups([entry], title || entry.item.name)[0] || null
+}
+
+function directMetaEntry(meta) {
+  if (!meta || !meta.itemId) return null
+  const source = state.sources.find(item => item.id === meta.sourceId) ||
+    (meta.sourceUrl
+      ? { id: meta.sourceId, name: meta.sourceName || '自定义片源', url: meta.sourceUrl, custom: true, priority: 99 }
+      : null)
+  if (!source) return null
+  return {
+    source,
+    item: {
+      id: meta.itemId,
+      name: meta.title || '',
+      year: meta.year || '',
+      pic: meta.poster || '',
+      type: meta.type || '',
+      area: meta.area || '',
+      remarks: meta.remarks || '',
+      episodes: Number(meta.episodes) || 1,
+      lines: Number(meta.lines) || 1
+    }
+  }
+}
+
+function directEntry(group, meta) {
+  const sourceId = meta && meta.sourceId
+  if (sourceId) {
+    const hit = group.sources.find(entry => entry.source.id === sourceId)
+    if (hit) return hit
+  }
+  const itemId = meta && meta.itemId
+  if (itemId) {
+    const hit = group.sources.find(entry => entry.item && entry.item.id === itemId)
+    if (hit) return hit
+  }
+  return group.primary || group.sources[0] || null
+}
+
+// 有观看记录就回到上次那条线路和那一集；没有就从第一条线路的正片开始。
+function directTarget(lines, group) {
+  const record = findWatch(group)
+  if (!record) return { lineIndex: 0, episodeIndex: 0, resumeTime: 0 }
+
+  let lineIndex = lines.findIndex(line => line.sourceId === record.sourceId && line.lineName === record.lineName)
+  if (lineIndex < 0) lineIndex = lines.findIndex(line => line.sourceId === record.sourceId)
+  if (lineIndex < 0) lineIndex = 0
+
+  const episodes = lines[lineIndex].episodes
+  const number = episodeNumber(record.episodeName)
+  let episodeIndex = number != null ? episodes.findIndex(episode => episodeNumber(episode.name) === number) : -1
+  if (episodeIndex < 0) episodeIndex = episodes.findIndex(episode => episode.name === record.episodeName)
+  if (episodeIndex < 0) episodeIndex = Math.min(record.episodeIndex || 0, episodes.length - 1)
+
+  return {
+    lineIndex,
+    episodeIndex: Math.max(0, episodeIndex),
+    resumeTime: record.time || 0
+  }
+}
+
+function openDirectFallback(group, meta) {
+  state.pendingGroup = group
+  state.pendingMeta = meta
+  const params = new URLSearchParams()
+  if (group.year) params.set('year', group.year)
+  const query = params.toString()
+  location.hash = '#/detail/' + encodeURIComponent(group.title) + (query ? '?' + query : '')
+}
+
+function showDirectLoading(title, poster) {
+  const box = document.createElement('div')
+  box.className = 'tv-direct-loading'
+  box.innerHTML = `
+    ${poster ? `<img class="tv-direct-poster" src="${escAttr(poster)}" alt="" referrerpolicy="no-referrer">` : ''}
+    <div class="tv-direct-copy">
+      <span class="spinner"></span>
+      <p>正在打开《${esc(title)}》</p>
+    </div>
+  `
+  document.body.appendChild(box)
+  return () => box.remove()
 }

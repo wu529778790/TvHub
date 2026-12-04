@@ -105,16 +105,18 @@ npm run shots   # 重新生成 README 截图
 ## 电视端
 
 - 网页端 URL 加 `?tv=1`，或 UA 里带 `TvHubTV`，切到 1080p 大屏版式：隐藏底部标签栏和页脚，顶栏保留「片源」入口，海报按 6 列重排。
-- 详情页是电视单独一版：标题、年份 / 类型 / 片源数和「播放 / 收藏 / 片源 / 选集」压在播放器上方一行，960×540 一屏放完。
-- 遥控器方向键做空间导航，OK 触发点击，返回键逐层退回并回到上次那张卡片；播放页左右键 ±10 秒、空格暂停。
+- 详情页仍是电视单独一版：标题、年份 / 类型 / 片源数和「播放 / 收藏 / 片源 / 选集」压在播放器上方一行，960×540 一屏放完；TMDB 精选卡与直达播放失败时都回到这里。
+- 遥控器方向键做空间导航，OK 触发点击，返回键逐层退回并回到上次那张卡片；网页播放页左右键 ±10 秒、空格暂停。
 
 Android 电视壳（WebView + ExoPlayer）只通过 GitHub Release 分发，不上架应用商店：
 
-- 前端资源随 APK 打包，从 `appassets` 本地域加载；`/api/sources`、`/api/config` 由内置配置直接响应，其余数据接口过渡期仍由 Worker 代理，后续逐个改成壳内实现。
-- 网页负责搜索、详情、选集、换源与进度，壳只负责整屏跑网页，并在网页调用 `TvHubNative.play()` 时用原生 ExoPlayer 播 m3u8 / mp4，视频交给盒子硬解。
-- 原生播放器按电视网络调缓冲；遥控器控制条隐藏时左右 ±10 秒、长按 ±60 秒、OK 播放/暂停、上下唤出控制条、MENU/INFO 查看分辨率与缓冲。
+- 前端资源随 APK 打包，从 `appassets` 本地域加载；`/api/sources`、`/api/config`、`/api/search`、`/api/detail`、`/api/browse`、`/api/img`、`/api/m3u8`、`/api/probe`、`/api/ping` 都由壳内直接实现，榜单 / 发现 / TVBox / 更新检查仍透传 Worker。
+- 片源完整地址放在 `res/raw/tvhub_config.json`，网页侧只读公开配置，不会拿到上游接口地址。
+- 带片源信息的搜索、片库和观看记录卡片在电视壳里不再先进详情页：按键后只取当前片源详情，拿到线路就进全屏原生播放器；当前片源线路全失败才回退多源详情页。TMDB 精选卡仍走详情页。
+- 原生播放器整屏显示视频；控制栏提供播放 / 暂停、上一集 / 下一集、选集、线路、画面比例、倍速、信息。隐藏时左右 ±10 秒、长按 ±60 秒，OK 唤出 / 确认，返回先收面板再收控制栏最后退出；MENU/INFO 查看分辨率与缓冲。
+- 选集、换线都在播放器里完成，切集 / 切线回传网页继续记进度；画面比例支持自适应（保留黑边）、拉伸铺满、裁剪放大、16:9 和 4:3。
 - 启动时问一次 `/api/tv/latest`，有新版本弹窗展示更新说明并直接调起安装器。
-- 构建：`cd android && ./gradlew assembleDebug`；改了 `src/sources.js` 后先跑 `npm run android:config` 重新生成内置配置。产物在 `android/app/build/outputs/apk/debug/app-debug.apk`；发版就是 `git tag v1.2.0 && git push origin v1.2.0`，工作流自动签名并挂到同名 Release。
+- 构建：`cd android && ./gradlew assembleDebug`；改了 `src/sources.js` 后先跑 `npm run android:config` 重新生成 `res/raw/tvhub_config.json`。产物在 `android/app/build/outputs/apk/debug/app-debug.apk`；发版就是 `git tag v1.2.0 && git push origin v1.2.0`，工作流自动签名并挂到同名 Release。
 
 ## TVBox 订阅
 

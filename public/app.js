@@ -5,10 +5,14 @@ import { loadSources } from './lib/source-list.js'
 import { goSearch } from './views/search.js'
 import { renderHome } from './views/home.js'
 import { renderSearch } from './views/search.js'
-import { renderDetailRoute, stopPlayer, flushProgress } from './views/detail.js'
+import { renderDetailRoute, stopPlayer, flushProgress, playDirect } from './views/detail.js'
 import { renderLibrary } from './views/library.js'
 import { renderSources } from './views/sources.js'
 import { initTv } from './lib/tv.js'
+import { setDirectPlayHandler } from './lib/nav.js'
+
+// 电视端点卡片直连播放器；网页端保持原来的详情页流程。
+setDirectPlayHandler(playDirect)
 
 async function init() {
   initTv()

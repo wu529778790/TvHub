@@ -7,7 +7,8 @@ import { SOURCES, SOURCES_VERSION, publicSources } from '../src/sources.js'
 import { buildConfig } from '../src/lib/config.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const out = path.join(root, 'android/app/src/main/assets/web-config.json')
+// res/raw 不会走 WebViewAssetLoader，网页侧读不到完整上游地址。
+const out = path.join(root, 'android/app/src/main/res/raw/tvhub_config.json')
 
 const payload = {
   version: SOURCES_VERSION,
@@ -29,7 +30,7 @@ const body = JSON.stringify(payload, null, 2) + '\n'
 if (process.argv.includes('--check')) {
   const current = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : ''
   if (current !== body) {
-    console.error('android/app/src/main/assets/web-config.json 不是最新，请运行 npm run android:config')
+    console.error('android/app/src/main/res/raw/tvhub_config.json 不是最新，请运行 npm run android:config')
     process.exit(1)
   }
   console.log('android 内置配置已是最新')

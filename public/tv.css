@@ -899,3 +899,45 @@ html.tv .site-footer {
     padding-top: 56.25%;
   }
 }
+
+/* ---------- 电视端点卡片直点直播：取线路期间的全屏等待层 ---------- */
+
+.tv-direct-loading {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0f16;
+  overflow: hidden;
+}
+
+.tv-direct-poster {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 120%;
+  height: 120%;
+  margin: -60% 0 0 -60%;
+  object-fit: cover;
+  opacity: 0.22;
+  filter: blur(6px);
+}
+
+.tv-direct-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #e6edf7;
+}
+
+.tv-direct-copy p {
+  margin: 1.1rem 0 0;
+  font-size: 1.35rem;
+  letter-spacing: 0.02em;
+}

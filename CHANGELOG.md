@@ -58,10 +58,13 @@
 - 海报行统一 6 列；焦点从金色描边改成白色光晕 + 放大，滚动时为片名留出安全边距。
 - 进入页面后自动把焦点放到第一张海报，不用先按方向键。
 - 详情、搜索、片库、设置的卡片、按钮、开关、选中态统一成同一套黑白灰；片源行隐去接口地址，一屏能多看两行。
-- 前端资源随 APK 打包，壳从 `appassets` 本地域加载，启动不再等远端 HTML；`/api/sources`、`/api/config` 由内置配置直接响应，其余接口过渡期仍透传 Worker 并逐批替换。
+- 前端资源随 APK 打包，壳从 `appassets` 本地域加载，启动不再等远端 HTML；`/api/sources`、`/api/config`、`/api/search`、`/api/detail`、`/api/browse`、`/api/img`、`/api/m3u8`、`/api/probe`、`/api/ping` 都由壳内直接访问上游，榜单 / 发现 / TVBox / 更新检查仍透传 Worker。
+- 完整片源地址从网页可见的 `assets/web-config.json` 移到 `res/raw/tvhub_config.json`，内置缓存、降级搜索、片库类目发现、清单改写与安全校验都留在壳里，网页侧只拿公开配置。
 - 增加原生启动层；本地资源异常自动回退远端站点，外部链接交给系统浏览器。
-- ExoPlayer 按电视网络调缓冲（15s / 60s、起播 2.5s、回缓冲 5s），加网络唤醒与拔耳机暂停；控制条隐藏时左右 ±10 秒、长按 ±60 秒、OK 播放/暂停、上下唤出控制条、MENU/INFO 查看分辨率与缓冲。
-- `npm run android:config` 从 `src/sources.js` 生成 `android/app/src/main/assets/web-config.json`，片源清单不再手抄。
+- 电视壳里带片源信息的卡片改成「选中即播」：只取当前片源详情就进全屏原生播放器，不再先渲染多源详情页；当前片源线路全失败才回退详情页换源，TMDB 精选卡仍走详情。
+- ExoPlayer 按电视网络调缓冲（15s / 60s、起播 2.5s、回缓冲 5s），加网络唤醒与拔耳机暂停；原生播放页改成电视盒式控制栏：播放 / 暂停、上一集 / 下一集、选集、线路、画面比例、倍速、信息，隐藏时左右 ±10 秒、长按 ±60 秒，OK 唤出 / 确认，返回先收面板再收控制栏，MENU/INFO 查看分辨率与缓冲。
+- 选集、线路、画面比例都在播放器面板里操作；切集 / 切线回传网页继续记进度，画面比例支持自适应、拉伸铺满、裁剪放大、16:9 与 4:3。
+- `npm run android:config` 从 `src/sources.js` 生成 `android/app/src/main/res/raw/tvhub_config.json`，片源清单不再手抄。
 
 ### 片库
 

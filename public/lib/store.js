@@ -65,6 +65,8 @@ const state = {
   listScroll: 0,
   listScrollHash: '',
   currentRoute: '',
+  // 电视端从卡片直接起播（没有渲染详情页），失败时要回到多源详情页换源
+  directPlay: false,
   player: { token: 0, hls: null, timer: null, playing: false, kind: '', tried: new Set(), lastSave: 0, outroDone: false, native: false, nativeUrl: '', nativeSession: '', nativeReady: false, nativeTime: 0, nativeDuration: 0 }
 }
 
