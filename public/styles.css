@@ -954,7 +954,8 @@ body.is-home.home-no-hero .site-header {
   bottom: clamp(16px, 3vw, 36px);
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  /* 列数跟着精选条数走：5 条就铺满 5 列，绝不把空位留在右边 */
+  grid-template-columns: repeat(var(--featured-cols, 6), minmax(0, 1fr));
   gap: 12px;
   width: min(1240px, calc(100% - 48px));
   margin: 0;

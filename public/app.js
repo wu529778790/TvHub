@@ -8,7 +8,8 @@ import { renderSearch } from './views/search.js'
 import { renderDetailRoute, stopPlayer, flushProgress, playDirect } from './views/detail.js'
 import { renderLibrary } from './views/library.js'
 import { renderSources } from './views/sources.js'
-import { initTv } from './lib/tv.js'
+import { initTv, tvMode } from './lib/tv.js'
+import { openTvSearch } from './lib/tv-search.js'
 import { setDirectPlayHandler } from './lib/nav.js'
 
 // 电视端点卡片直连播放器；网页端保持原来的详情页流程。
@@ -130,10 +131,30 @@ function bindGlobal() {
     window.addEventListener('resize', syncPlaceholder)
   }
   if (globalForm) {
+    // 电视没有物理键盘：顶栏搜索框只是入口，按 OK 交给壳的原生输入框
+    const openTvHeaderSearch = () => {
+      openTvSearch({
+        initial: globalKeyword ? globalKeyword.value : '',
+        onSubmit: value => goSearch(value)
+      })
+    }
     globalForm.addEventListener('submit', event => {
       event.preventDefault()
+      if (tvMode) {
+        openTvHeaderSearch()
+        return
+      }
       goSearch(globalKeyword ? globalKeyword.value : '')
     })
+    if (tvMode && globalKeyword) {
+      // readonly 防止 WebView 自己抢着弹软键盘；真正的输入走原生对话框
+      globalKeyword.setAttribute('readonly', 'readonly')
+      globalKeyword.setAttribute('inputmode', 'none')
+      globalForm.addEventListener('click', event => {
+        event.preventDefault()
+        openTvHeaderSearch()
+      })
+    }
   }
 
   const focusSearchInput = () => {

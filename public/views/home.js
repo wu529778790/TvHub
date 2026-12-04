@@ -12,7 +12,7 @@ import { shell } from '../lib/shell.js'
 export { renderHome }
 
 // 首页：TMDB 横版剧照 banner + 精选横排 + 分类 tab 切换网格。
-const FEATURED_LIMIT = 5
+const FEATURED_LIMIT = 6
 const FEATURED_INTERVAL_MS = 6500
 let homeToken = 0
 let homeAutoplay = null
@@ -89,7 +89,7 @@ function renderHome() {
           </div>
           <div class="home-featured-track" id="featuredTrack" role="tablist" aria-label="精选" data-nav="row"></div>
           <div class="home-hero-skeleton" aria-hidden="true">
-            <div class="hero-skeleton-track"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="hero-skeleton-track"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           </div>
         </div>
       </div>
@@ -543,6 +543,7 @@ async function loadHomeFeatured(myToken) {
   await preloadImage(featuredImage(first, first.backdrop || first.cover))
   if (myToken !== homeToken || !featured.isConnected) return
 
+  track.style.setProperty('--featured-cols', String(picked.length))
   track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
   track.addEventListener('click', event => {
     const card = event.target.closest('[data-featured]')

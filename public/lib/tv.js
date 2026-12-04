@@ -192,6 +192,13 @@ function onKeyDown(event) {
     return
   }
 
+  // 只读输入框（电视顶栏搜索）没有编辑态：OK 键交给所在表单，弹出原生输入层
+  if (event.key === 'Enter' && active.tagName === 'INPUT' && active.readOnly) {
+    event.preventDefault()
+    active.click()
+    return
+  }
+
   const direction = DIRECTIONS[event.key]
   if (direction) {
     event.preventDefault()
@@ -210,7 +217,9 @@ function onKeyDown(event) {
 function isEditable(element) {
   if (!element) return false
   const tag = element.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable
+  // 只读输入框在电视上只是入口（顶栏搜索），不能把方向键锁死在里面
+  if (tag === 'INPUT') return !element.readOnly
+  return tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable
 }
 
 // 长按方向键：第一下立即响应，同一个方向继续按住时按 REPEAT_GAP_MS 限速；
@@ -407,6 +416,37 @@ function moveFocus(direction, options = {}) {
     const first = document.querySelector('.home-featured-track .featured-card')
     if (first) {
       focusEl(first, options)
+      return
+    }
+  }
+  // 顶栏固定在最上方、又被全屏遮罩盖住，几何算法够不到：
+  // 首屏按上进顶栏搜索，顶栏按下回大图，遥控器才真的用得到搜索框和设置。
+  if (direction === 'up' && active.id === 'heroScrim') {
+    const target = document.querySelector('.site-header .header-search-form input')
+    if (target) {
+      focusEl(target, options)
+      return
+    }
+  }
+  if (direction === 'down' && active.closest && active.closest('.site-header')) {
+    const scrim = document.getElementById('heroScrim')
+    if (scrim) {
+      focusEl(scrim, options)
+      return
+    }
+  }
+  // 顶栏元素不在页面焦点池里（池只扫 #app），左右在搜索框和设置之间显式连通
+  if (direction === 'right' && active.id === 'globalKeyword') {
+    const gear = document.querySelector('.site-header .header-icon:not(.header-search-icon)')
+    if (gear) {
+      focusEl(gear, options)
+      return
+    }
+  }
+  if (direction === 'left' && active.closest && active.closest('.site-header')) {
+    const input = document.querySelector('.site-header .header-search-form input')
+    if (input) {
+      focusEl(input, options)
       return
     }
   }

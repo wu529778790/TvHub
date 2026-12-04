@@ -76,34 +76,37 @@ html.tv .site-header.is-scrolled {
 
 html.tv .header-inner {
   height: var(--tv-header);
-  gap: 1.75rem;
+  /* Chromium 83 的 flex 没有 gap，统一用 margin 控间距，预览和真机才一致 */
+  gap: 0;
   flex-wrap: nowrap;
 }
 
 html.tv .brand {
   gap: 0.65rem;
+  color: var(--tv-text);
 }
 
+/* 电视上也用网页端那枚黄色 logo：品牌识别不能只剩一行灰字 */
 html.tv .brand-mark {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-color: rgba(255, 255, 255, 0.14);
-  border-radius: 0.4rem;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--tv-text);
+  width: 1.9rem;
+  height: 1.9rem;
+  border-color: rgba(244, 193, 93, 0.32);
+  border-radius: 0.5rem;
+  background: linear-gradient(145deg, rgba(244, 193, 93, 0.18), rgba(244, 193, 93, 0.05));
+  color: var(--accent, #f4c15d);
   /* Chromium 83 的 flex 没有 gap，图标和文字的间距只能靠 margin */
-  margin-right: 0.65rem;
+  margin-right: 0.7rem;
 }
 
 html.tv .brand-mark svg {
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 1.3rem;
+  height: 1.3rem;
 }
 
 html.tv .brand-text strong {
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 /* 电视上「影视聚合」这种副标只会显得拥挤 */
@@ -135,40 +138,69 @@ html.tv .nav a.nav-sources {
   display: block;
 }
 
+/* 搜索框和网页端同一形态：输入框 + 黄色搜索键，只是尺寸收到电视顶栏的比例 */
 html.tv .header-search-form {
   flex: 0 0 auto;
-  width: 15rem;
-  max-width: 15rem;
-  height: 2rem;
+  width: 19rem;
+  max-width: 19rem;
+  height: 2.2rem;
+  padding: 0.16rem 0.16rem 0.16rem 0.8rem;
   border-radius: 999px;
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.08);
 }
 
+html.tv .header-search-form:focus-within {
+  border-color: rgba(244, 193, 93, 0.5);
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 0.07rem rgba(244, 193, 93, 0.24);
+}
+
 html.tv .header-search-form input {
-  padding-left: 1.75rem;
+  padding: 0 0.2rem;
   font-size: 0.8125rem;
+  color: var(--tv-text);
+}
+
+html.tv .header-search-form input::placeholder {
+  color: var(--tv-faint);
 }
 
 html.tv .header-search-form .search-icon {
-  left: 0.6rem;
   width: 0.85rem;
   height: 0.85rem;
   color: var(--tv-faint);
 }
 
-html.tv .header-search-form button {
-  height: 1.6rem;
-  padding: 0 0.85rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  color: var(--tv-text);
-  font-size: 0.75rem;
+html.tv .header-search-form .search-icon svg {
+  width: 0.85rem;
+  height: 0.85rem;
 }
 
-/* 电视顶栏只留两个小图标：搜索和设置，不再占一整条输入框 */
-html.tv .nav,
-html.tv .header-search-form {
+html.tv .header-search-form button {
+  height: 1.75rem;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f7cf74, #eda94f);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* 输入框在电视上只是入口，OK 键走壳的原生输入；焦点时黄键变实色 */
+html.tv .header-search-form button:focus {
+  outline: none;
+  background: var(--accent, #f4c15d);
+  color: #111;
+}
+
+/* 电视顶栏：logo + 搜索框 + 设置；导航和独立搜索图标都收起来 */
+html.tv .nav {
+  display: none;
+}
+
+/* 选择器要比 html.tv .header-icon 更具体，否则会被它的 display: grid 盖回来 */
+html.tv a.header-search-icon {
   display: none;
 }
 
@@ -182,15 +214,12 @@ html.tv .header-icon {
   color: rgba(255, 255, 255, 0.55);
   opacity: 0.72;
   transition: opacity 0.18s ease, background 0.18s ease;
+  /* 搜索框和设置之间靠 margin，Chromium 83 的 flex 没有 gap */
+  margin-left: 1.5rem;
 }
 
 html.tv .header-icon + .header-icon {
   margin-left: 0.55rem;
-}
-
-/* 搜索图标作为右侧图标组的起点，把两个图标一起推到右上角 */
-html.tv .header-search-icon {
-  margin-left: auto;
 }
 
 html.tv .header-icon svg {
@@ -484,7 +513,8 @@ html.tv .home-hero-title {
 }
 
 html.tv .home-featured-track {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* 列数由首页按精选条数写入 --featured-cols，默认 6 列正好铺满一行 */
+  grid-template-columns: repeat(var(--featured-cols, 6), minmax(0, 1fr));
   gap: 0.8rem;
   width: min(1200px, calc(100% - 4rem));
   bottom: 2.25rem;
@@ -961,36 +991,27 @@ html.tv .site-header {
   /* 电视端顶栏只留 logo 和搜索，自己完全不挡背景海报 */
   background: none;
   border-bottom: 0;
+  /* 往下翻海报时顶栏淡出，别和封面抢视线；焦点回到顶栏再回来 */
+  transition: opacity 0.25s ease;
+}
+
+html.tv .site-header.is-scrolled {
+  opacity: 0.45;
+}
+
+html.tv .site-header:focus-within,
+html.tv .site-header.is-scrolled:focus-within {
+  opacity: 1;
 }
 
 html.tv .brand {
-  opacity: 0.42;
+  opacity: 0.9;
   transition: opacity 0.18s ease;
 }
 
 html.tv .brand:focus {
-  opacity: 0.78;
+  opacity: 1;
   outline: none;
-}
-
-html.tv .brand-mark {
-  width: 1.15rem;
-  height: 1.15rem;
-  border-color: rgba(255, 255, 255, 0.1);
-  background: transparent;
-  margin-right: 0.45rem;
-}
-
-html.tv .brand-mark svg {
-  width: 0.8rem;
-  height: 0.8rem;
-  opacity: 0.7;
-}
-
-html.tv .brand-text strong {
-  font-size: 0.82rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
 }
 
 html.tv .nav a {
@@ -1002,47 +1023,6 @@ html.tv .nav a {
 html.tv .nav a.active {
   color: rgba(255, 255, 255, 0.8);
   background: transparent;
-}
-
-html.tv .header-search-form {
-  width: 7.5rem;
-  max-width: 7.5rem;
-  height: 1.7rem;
-  border-color: rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
-  opacity: 0.58;
-  transition: opacity 0.18s ease, background 0.18s ease;
-}
-
-html.tv .header-search-form:focus-within {
-  opacity: 1;
-  background: rgba(0, 0, 0, 0.42);
-}
-
-html.tv .header-search-form input {
-  padding-left: 1.55rem;
-  font-size: 0.72rem;
-  color: rgba(255, 255, 255, 0.78);
-}
-
-html.tv .header-search-form .search-icon {
-  left: 0.45rem;
-  width: 0.7rem;
-  height: 0.7rem;
-}
-
-html.tv .header-search-form button {
-  height: 1.25rem;
-  padding: 0 0.5rem;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 0.62rem;
-}
-
-html.tv .header-search-form button:focus {
-  outline: none;
-  background: transparent;
-  color: #fff;
 }
 
 html.tv .home-hero-scrim {
@@ -1160,8 +1140,7 @@ html.tv .ep-btn:focus,
 html.tv .filter-chip:focus,
 html.tv .source-row:focus,
 html.tv .sp-row:focus,
-html.tv .browse-tab:focus,
-html.tv .header-search-form button:focus {
+html.tv .browse-tab:focus {
   color: var(--accent, #f4c15d);
   transform: scale(1.12);
 }
@@ -1189,7 +1168,6 @@ html.tv #heroScrim:focus {
 
 html.tv .brand {
   pointer-events: none;
-  opacity: 0.42;
 }
 
 html.tv .browse-tab.is-active {
@@ -1257,7 +1235,7 @@ html.tv .hero-skeleton-track {
   width: min(1200px, calc(100% - 4rem));
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.8rem;
 }
 
