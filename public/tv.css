@@ -64,15 +64,14 @@ html.tv .site-header {
   left: 0;
   z-index: 60;
   border-bottom: 0;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
-  transition: background 0.25s ease, box-shadow 0.25s ease;
+  background: transparent;
 }
 
 html.tv .site-header.is-scrolled {
-  background: rgba(0, 0, 0, 0.86);
-  -webkit-backdrop-filter: blur(1.2rem);
-  backdrop-filter: blur(1.2rem);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  border-bottom: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html.tv .header-inner {
@@ -432,9 +431,9 @@ html.tv .home-hero-title {
 }
 
 html.tv .home-featured-track {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.7rem;
-  width: min(1120px, calc(100% - 5rem));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.8rem;
+  width: min(1200px, calc(100% - 4rem));
   bottom: 2.25rem;
   margin: 0;
   overflow: visible;
@@ -1068,9 +1067,9 @@ html.tv .home-hero-meta {
 }
 
 html.tv .home-featured-track {
-  width: min(1120px, calc(100% - 5rem));
+  width: min(1200px, calc(100% - 4rem));
   bottom: 2.25rem;
-  gap: 0.7rem;
+  gap: 0.8rem;
 }
 
 html.tv .featured-card {
@@ -1084,7 +1083,7 @@ html.tv .featured-card.is-active {
 }
 
 html.tv .featured-banner {
-  height: 4.6rem;
+  height: 5.4rem;
   border: 0;
   border-radius: 0.3rem;
   background: rgba(255, 255, 255, 0.06);
@@ -1215,16 +1214,16 @@ html.tv .hero-skeleton-track {
   position: absolute;
   left: 50%;
   bottom: 2.25rem;
-  width: min(1120px, calc(100% - 5rem));
+  width: min(1200px, calc(100% - 4rem));
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.7rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.8rem;
 }
 
 html.tv .hero-skeleton-track i {
   display: block;
-  height: 4.6rem;
+  height: 5.4rem;
   border-radius: 0.3rem;
   background: rgba(255, 255, 255, 0.06);
 }

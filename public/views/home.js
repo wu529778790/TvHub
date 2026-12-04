@@ -11,7 +11,7 @@ import { shell } from '../lib/shell.js'
 export { renderHome }
 
 // 首页：TMDB 横版剧照 banner + 精选横排 + 分类 tab 切换网格。
-const FEATURED_LIMIT = 6
+const FEATURED_LIMIT = 5
 const FEATURED_INTERVAL_MS = 6500
 let homeToken = 0
 let homeAutoplay = null
