@@ -1046,24 +1046,8 @@ body.is-home .site-header {
   margin-top: 26px;
 }
 
-.home-tabs-bar {
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.home-tabs-bar .browse-tabs {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  border-bottom: 0;
-}
-
-.home-tabs-bar .shelf-more {
-  flex-shrink: 0;
-  padding-bottom: 12px;
-  white-space: nowrap;
+.home-library .browse-tabs {
+  margin: 10px 0 4px;
 }
 
 .home-grid {

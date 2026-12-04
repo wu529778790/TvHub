@@ -336,12 +336,8 @@ html.tv .home-library {
   margin-top: 1.2rem;
 }
 
-html.tv .home-tabs-bar .browse-tabs {
+html.tv .home-library .browse-tabs {
   margin: 0;
-}
-
-html.tv .home-tabs-bar .shelf-more {
-  padding-bottom: 0.65rem;
 }
 
 /* ---------- 搜索 / 榜单网格 ---------- */

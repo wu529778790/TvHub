@@ -63,11 +63,8 @@ function renderHome() {
       </div>
       <div class="home-resume" id="homeResume" hidden></div>
       <div class="home-library" id="homeLibrary">
-        <div class="home-tabs-bar">
-          <div class="browse-tabs" id="homeTabs" role="tablist" aria-label="分类">
-            ${CATEGORIES.map((category, index) => `<button type="button" class="browse-tab${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-category="${category.id}">${esc(category.title)}</button>`).join('')}
-          </div>
-          <a class="shelf-more" id="homeCategoryMore" href="#/browse/${CATEGORIES[0].id}">全部</a>
+        <div class="browse-tabs" id="homeTabs" role="tablist" aria-label="分类">
+          ${CATEGORIES.map((category, index) => `<button type="button" class="browse-tab${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0}" data-category="${category.id}">${esc(category.title)}</button>`).join('')}
         </div>
         <div class="board-grid home-grid" id="homeGrid"></div>
       </div>
@@ -158,7 +155,6 @@ function switchHomeCategory(categoryId, myToken) {
   const category = CATEGORIES.find(item => item.id === categoryId) || CATEGORIES[0]
   const tabs = document.getElementById('homeTabs')
   const grid = document.getElementById('homeGrid')
-  const more = document.getElementById('homeCategoryMore')
   if (!tabs || !grid) return
 
   tabs.querySelectorAll('[data-category]').forEach(tab => {
@@ -166,7 +162,6 @@ function switchHomeCategory(categoryId, myToken) {
     tab.classList.toggle('is-active', active)
     tab.setAttribute('aria-selected', String(active))
   })
-  if (more) more.setAttribute('href', '#/browse/' + category.id)
 
   const token = ++homeCategoryToken
   const render = items => {
