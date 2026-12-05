@@ -163,6 +163,14 @@ function playEpisode(lineIndex, episodeIndex, options = {}) {
   state.player.outroDone = false
   state.player.kind = mediaKind(episode.url)
 
+  // 电视壳里没有放网页线路的 iframe。直通流程取线路时已经把网页线路滤掉了，
+  // 真有漏网的，按「这条线路放不了」交回直通流程换源，别停在没有任何兜底的等待里。
+  if (state.player.kind === 'frame' && shell.available) {
+    state.player.failedLines.add(lineKey(line))
+    if (state.directPlay && directFailoverHandler) directFailoverHandler({ reason: '网页线路放不了' })
+    return
+  }
+
   renderEpisodes()
   renderAltSources(state.group)
   updateOverlayLabel()
@@ -353,7 +361,6 @@ function playNative(url, options, token) {
     episodeName: (episode && episode.name) || '',
     lineName: (line && line.lineName) || '',
     startTime: startTime > 0 ? startTime : 0,
-    referer: mediaReferer(url),
     userAgent: navigator.userAgent,
     lineIndex: state.lineIndex,
     episodeIndex: state.episodeIndex,
@@ -384,14 +391,6 @@ function nativeLineNote(line) {
   if (!test) return ''
   if (!test.ok) return test.soft ? '' : (test.reason || '无法播放')
   return [qualityLabelOf(test.height), test.manual ? '' : test.ms + 'ms'].filter(Boolean).join(' · ')
-}
-
-function mediaReferer(url) {
-  try {
-    return new URL(url).origin + '/'
-  } catch {
-    return ''
-  }
 }
 
 function playFrame(url, options) {

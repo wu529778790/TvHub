@@ -10,6 +10,7 @@ export {
   lineTestRank,
   resumeStubIndex,
   lineTestTargets,
+  lineIsDirect,
   lineKey,
   lineTag,
   lineQualityLabel,
@@ -32,6 +33,13 @@ function mediaKind(url) {
   if (/\.m3u8$/i.test(path) || /[?&](?:type|format)=m3u8/i.test(value)) return 'm3u8'
   if (/\.(?:mp4|webm|m4v|ogv|mov)$/i.test(path)) return 'mp4'
   return 'frame'
+}
+
+// 一条线路能不能不靠网页直接播：首集地址是 m3u8 / mp4 这类直链。
+// 网页线路是站点的播放页，要放进 iframe 才放得了；电视壳里没有这一层。
+function lineIsDirect(line) {
+  const url = line && Array.isArray(line.episodes) && line.episodes[0] && line.episodes[0].url
+  return !!url && mediaKind(url) !== 'frame'
 }
 
 // 续播先插的单集线路只是占位：真实线路回来后按地址优先、线路名兜底找到它并原位替换。

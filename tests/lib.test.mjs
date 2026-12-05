@@ -11,7 +11,7 @@ import {
 import { buildGroups, groupTypes } from '../public/lib/group.js'
 import { CATEGORIES, categoryById, categoryForBoard } from '../public/lib/categories.js'
 import { resumeMeta } from '../public/lib/nav.js'
-import { mediaKind, formatClock, resumeStubIndex, lineTestTargets, lineTestState, lineTestRank, markLineVerified } from '../public/lib/media.js'
+import { mediaKind, formatClock, resumeStubIndex, lineTestTargets, lineIsDirect, lineTestState, lineTestRank, markLineVerified } from '../public/lib/media.js'
 import { state } from '../public/lib/store.js'
 import { fallbackQueryOf } from '../src/search-title.js'
 import { rewriteManifest } from '../src/lib/manifest.js'
@@ -139,6 +139,19 @@ test('线路类型判断：清单、直链与网页线路', () => {
   assert.equal(mediaKind('https://api.example.com/play?type=m3u8&id=1'), 'm3u8')
   assert.equal(mediaKind('https://v.qq.com/x/cover/abc.html'), 'frame')
   assert.equal(mediaKind(''), 'frame')
+})
+
+test('线路能不能直接播：只认首集是直链的，网页线路和空线路都不算', () => {
+  const direct = { lineName: 'lzm3u8', episodes: [{ name: '第1集', url: 'https://cdn.example.com/01.m3u8' }] }
+  const mp4 = { lineName: 'mp4', episodes: [{ name: '正片', url: 'https://cdn.example.com/a.mp4' }] }
+  const web = { lineName: 'youku', episodes: [{ name: '第1期', url: 'https://v.youku.com/v_show/id_fake.html' }] }
+  // 电视壳里没有 iframe：网页线路交过去只会停在等待层，取线路时要滤掉
+  assert.equal(lineIsDirect(direct), true)
+  assert.equal(lineIsDirect(mp4), true)
+  assert.equal(lineIsDirect(web), false)
+  assert.equal(lineIsDirect({ lineName: '空', episodes: [] }), false)
+  assert.equal(lineIsDirect({ lineName: '无地址', episodes: [{ name: '第1集', url: '' }] }), false)
+  assert.equal(lineIsDirect(null), false)
 })
 
 test('续播占位线路可以被完整线路按地址或名称替换', () => {

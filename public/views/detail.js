@@ -12,7 +12,7 @@ import { renderAltSources, refreshLineViews, updateOverlayLabel, resetOverlayHin
 import { stopMediaTests, probeMedia } from './media-test.js'
 import { tvMode, pushTvLayer } from '../lib/tv.js'
 import { loadLines, loadMoreLines, testLines, pickAndPlayLine, resetLineTesting, seedResumeLine } from './lines.js'
-import { lineScore, lineTest, lineTestRank, lineTestTargets, lineKey, mediaKind, markLineVerified } from '../lib/media.js'
+import { lineScore, lineTest, lineTestRank, lineTestTargets, lineKey, lineIsDirect, markLineVerified } from '../lib/media.js'
 import { shell, onShellEvent } from '../lib/shell.js'
 import { openTvStage, closeTvStage } from './tv-stage.js'
 import {
@@ -774,7 +774,9 @@ function startDirect(request, note) {
     started: false,
     firstLineAt: 0,
     probing: false,
-    searchDone: false
+    searchDone: false,
+    // 问过的片源里有只给了网页线路的：最后一条都放不了时，失败原因要说准
+    webOnly: false
   }
   direct = session
 
@@ -796,7 +798,10 @@ function startDirect(request, note) {
     if (!lines.length) {
       // 当前片源没有可播放线路：不回详情页，在同一块舞台上接着去别的片源找
       request.wide = true
-      runWide(session, '当前片源没有可播放线路，正在找其它片源…')
+      session.webOnly = onlyWebLines(data)
+      runWide(session, session.webOnly
+        ? '当前片源只有网页线路，正在找其它片源…'
+        : '当前片源没有可播放线路，正在找其它片源…')
       return
     }
     session.title = group.title
@@ -949,6 +954,7 @@ function loadDirectLines(group, session, token) {
       .then(data => {
         if (direct !== session || token !== session.linesToken) return
         const lines = data ? directLines(data, entry) : []
+        if (onlyWebLines(data)) session.webOnly = true
         if (lines.length) mergeDirectLines(lines, session)
       })
       .finally(() => {
@@ -1059,7 +1065,9 @@ function settleDirect(session) {
   if (!state.lines.length) {
     // 能问的片源都问完了还是没有线路，搜索也结束了（不会有新的片源再来）
     if (!state.linePending.size && session.searchDone) {
-      failDirect(session, '没有取到播放地址', '找到的片源都没有给出可播放的线路，可以重试')
+      failDirect(session, '没有取到播放地址', session.webOnly
+        ? '片源只提供网页播放页，电视上放不了，可以重试或换一部'
+        : '找到的片源都没有给出可播放的线路，可以重试')
     }
     return
   }
@@ -1079,11 +1087,8 @@ function settleDirect(session) {
       const test = lineTest(line)
       return !!test && test.ok
     })
-    // 全是网页线路时没法试播，直接交给播放器
-    const onlyFrames = state.lines.every(line =>
-      mediaKind((line.episodes[0] && line.episodes[0].url) || '') === 'frame')
     if (ok >= 0) target = directTarget(state.lines, state.group, ok)
-    else if (onlyFrames || capped) target = directTarget(state.lines, state.group, usableLineIndex())
+    else if (capped) target = directTarget(state.lines, state.group, usableLineIndex())
   }
   if (target) startNative(session, target)
 }
@@ -1153,11 +1158,12 @@ function resetDirectState(group, meta) {
   state.player.tried = new Set()
 }
 
-// 只保留可播放的线路；按页面同一套评分排序，m3u8/HTTPS 排前面。
+// 只保留能直接交给原生播放器的线路（m3u8 / mp4）；按页面同一套评分排序，m3u8/HTTPS 排前面。
+// 网页线路要放进 iframe 才放得了，壳里没有这一层：混进来只会停在等待层。
 function directLines(data, entry) {
   const raw = data && Array.isArray(data.lines) ? data.lines : []
   return raw
-    .filter(line => line && Array.isArray(line.episodes) && line.episodes.length)
+    .filter(line => lineIsDirect(line))
     .map(line => ({
       sourceId: entry.source.id,
       sourceName: entry.source.name,
@@ -1166,6 +1172,12 @@ function directLines(data, entry) {
       priority: entry.source.priority || 99
     }))
     .sort((a, b) => lineScore(b) - lineScore(a))
+}
+
+// 片源给了线路，却没有一条能直接播的（只有网页线路，或地址都无效）
+function onlyWebLines(data) {
+  const raw = data && Array.isArray(data.lines) ? data.lines : []
+  return raw.length > 0 && !raw.some(line => lineIsDirect(line))
 }
 
 function directGroup(title, year, meta) {
