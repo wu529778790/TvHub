@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -93,6 +94,8 @@ class PlayerActivity : Activity() {
     private var seeking = false
     private var announcedReady = false
     private var closed = false
+    // 起播数据在进程里的编号（见 PlayPayloads），播放页销毁时按它清掉
+    private var payloadToken = ""
 
     private val ticker = Handler(Looper.getMainLooper())
 
@@ -175,8 +178,11 @@ class PlayerActivity : Activity() {
         root = container
         setContentView(container)
 
-        val payload = readPayload(intent)
+        payloadToken = intent?.getStringExtra(EXTRA_PAYLOAD).orEmpty()
+        val payload = PlayPayloads.peek(payloadToken)
         if (payload == null) {
+            // 进程被系统回收后又恢复：线路表已经不在了，没有可播的东西
+            Log.i(TAG, "起播数据不在了，关闭播放页")
             finish()
             return
         }
@@ -1029,6 +1035,8 @@ class PlayerActivity : Activity() {
 
     override fun onDestroy() {
         releasePlayer()
+        // 真正退出才释放起播数据；配置变化引起的重建还要照着它再起播
+        if (isFinishing) PlayPayloads.drop(payloadToken)
         if (current === this) current = null
         super.onDestroy()
     }
@@ -1099,14 +1107,8 @@ class PlayerActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun readPayload(intent: Intent?): JSONObject? = try {
-        val text = intent?.getStringExtra(EXTRA_PAYLOAD)
-        if (text.isNullOrBlank()) null else JSONObject(text)
-    } catch (error: Exception) {
-        null
-    }
-
     companion object {
+        private const val TAG = "TvHubPlayer"
         private const val EXTRA_PAYLOAD = "payload"
         private const val SEEK_MS = 10_000L
         private const val LONG_SEEK_MS = 60_000L
@@ -1119,8 +1121,9 @@ class PlayerActivity : Activity() {
         var current: PlayerActivity? = null
             private set
 
-        fun intentFor(context: Context, payload: JSONObject): Intent =
-            Intent(context, PlayerActivity::class.java).putExtra(EXTRA_PAYLOAD, payload.toString())
+        // Intent 里只放起播数据的编号：线路表本身在 PlayPayloads 里，不走 Binder
+        fun intentFor(context: Context, payloadToken: String): Intent =
+            Intent(context, PlayerActivity::class.java).putExtra(EXTRA_PAYLOAD, payloadToken)
 
         fun closeCurrent() {
             current?.let { activity ->

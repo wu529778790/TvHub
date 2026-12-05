@@ -37,7 +37,10 @@ class ShellBridge(private val activity: MainActivity, private val webView: WebVi
         activity.runOnUiThread {
             val open = PlayerActivity.current
             if (open != null) open.open(json)
-            else activity.startActivityForResult(PlayerActivity.intentFor(activity, json), REQ_PLAYER)
+            else activity.startActivityForResult(
+                PlayerActivity.intentFor(activity, PlayPayloads.stash(json)),
+                REQ_PLAYER
+            )
         }
     }
 
