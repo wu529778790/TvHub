@@ -18,3 +18,43 @@ jobs:
         run: npm test
       - name: Android 内置片源配置
         run: npm run android:config:check
+
+  # 电视端的回归：假壳 + 遥控器按键，把首屏、焦点、直通起播与失败态走一遍。
+  # 接口在脚本里现造，不碰真片源，所以进了 CI（npm run smoke 依赖第三方片源，只在本机跑）。
+  tv:
+    name: 电视端遥控器回归
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # playwright-core 不带浏览器，用的是 runner 自带的 Chrome
+      - run: npm ci --no-audit --no-fund
+      - name: 电视端冒烟
+        run: npm run smoke:tv
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+
+  # public/ 就是 APK 的 assets：任何前端改动都是安卓改动，每次 push 都要能出包。
+  # 只验证能构建；签名和发 Release 仍然只在打 v* 标签时做（android.yml）。
+  android:
+    name: 电视壳 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: 安装 SDK 组件
+        run: |
+          SDKMANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: 构建 debug 包
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace

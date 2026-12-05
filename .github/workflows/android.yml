@@ -89,17 +89,23 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "打包版本：$VERSION（versionCode=$CODE）"
 
+      # workers.dev 在部分网络下解析被污染。仓库 Variables 里设了 TVHUB_URL（自己给 Worker 绑的域名），
+      # 壳的更新检查和远端回退就改用它；没设就还是代码里的默认地址。
       - name: 构建 APK
         working-directory: android
+        env:
+          TVHUB_URL: ${{ vars.TVHUB_URL }}
         run: |
+          REMOTE_ARGS=""
+          if [ -n "$TVHUB_URL" ]; then REMOTE_ARGS="-PtvhubUrl=$TVHUB_URL"; fi
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             ./gradlew assembleRelease --no-daemon --stacktrace \
               -PversionName="${{ steps.version.outputs.version }}" \
-              -PversionCode="${{ steps.version.outputs.code }}"
+              -PversionCode="${{ steps.version.outputs.code }}" $REMOTE_ARGS
           else
             ./gradlew assembleDebug --no-daemon --stacktrace \
               -PversionName="${{ steps.version.outputs.version }}" \
-              -PversionCode="${{ steps.version.outputs.code }}"
+              -PversionCode="${{ steps.version.outputs.code }}" $REMOTE_ARGS
           fi
 
       - name: 校验签名

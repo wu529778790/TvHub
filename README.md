@@ -97,10 +97,11 @@ npm run dev:node   # 或者不装 wrangler，用纯 Node 适配器：http://127.
 npm test        # node --test：接口 + 前端纯函数
 npm run check   # 语法检查
 npm run smoke   # UI 冒烟：自动起 dev server + headless Chrome
+npm run smoke:tv # 电视端冒烟：假壳 + 遥控器按键走一遍首屏到起播，接口现造、不依赖网络
 npm run shots   # 重新生成 README 截图
 ```
 
-测试不依赖网络，也不需要 `npm install`，会 stub 外部请求直接调 Worker。冒烟和截图需要本机 Chrome（`CHROME_BIN` 可指定路径），片源的超时和跨域只记为提示，不影响结论。
+测试不依赖网络，也不需要 `npm install`，会 stub 外部请求直接调 Worker。冒烟和截图需要本机 Chrome（`CHROME_BIN` 可指定路径），片源的超时和跨域只记为提示，不影响结论；电视端冒烟要 `npm install`（用到的 playwright-core 不带浏览器）。
 
 ## 电视端
 
@@ -118,7 +119,10 @@ Android 电视壳（WebView + ExoPlayer）只通过 GitHub Release 分发，不�
 - 原生播放器整屏显示视频；控制栏提供播放 / 暂停、上一集 / 下一集、选集、线路、画面比例、倍速、信息、收藏。隐藏时左右 ±10 秒、长按 ±60 秒，OK 唤出 / 确认，返回先收面板再收控制栏最后退出；MENU/INFO 查看分辨率与缓冲。
 - 选集、换线、收藏都在播放器里完成，切集 / 切线 / 收藏回传网页记录；画面比例支持自适应（保留黑边）、拉伸铺满、裁剪放大、16:9 和 4:3。
 - 启动时问一次 `/api/tv/latest`，有新版本弹窗展示更新说明并直接调起安装器。
+- 页面脚本需要系统 WebView 是 Chromium 80 及以上（大致是 Android 9 以后的固件）。更老的内核解析不了页面脚本，启动时会直接提示「这台电视的系统内核太旧」，不会停在空白页。
 - 构建：`cd android && ./gradlew assembleDebug`；改了 `src/sources.js` 后先跑 `npm run android:config` 重新生成 `res/raw/tvhub_config.json`。产物在 `android/app/build/outputs/apk/debug/app-debug.apk`；发版就是 `git tag v1.2.0 && git push origin v1.2.0`，工作流自动签名并挂到同名 Release。
+
+`*.workers.dev` 在部分网络下解析被污染，电视直连不到。给 Worker 绑了自己的域名后，在仓库 Settings → Secrets and variables → Actions → Variables 里加一个 `TVHUB_URL`，发版工作流会改用它（壳的更新检查与远端回退都认这个地址）。
 
 ## TVBox 订阅
 
