@@ -61,6 +61,14 @@ const shell = {
     try {
       native.stop()
     } catch {}
+  },
+  // 页面启动完成后告诉壳一声。壳据此知道脚本真的跑起来了；
+  // 老内核连页面脚本都解析不了时不会有这一声，壳超时后给出提示，而不是留一块空页面。
+  booted() {
+    if (!native || typeof native.booted !== 'function') return
+    try {
+      native.booted()
+    } catch {}
   }
 }
 

@@ -21,12 +21,14 @@ class ShellBridge(private val activity: MainActivity, private val webView: WebVi
         put("version", VERSION)
         put("platform", "android")
         put("sdk", Build.VERSION.SDK_INT)
+        // 网页内核的主版本号：电视 WebView 是哪个年代的 Chromium，排查兼容问题时第一件事就是看它
+        put("chromium", activity.chromiumVersion())
         put("player", "exo")
         put("tv", true)
     }.toString()
 
     /**
-     * payload: {url, title, startTime, referer, userAgent, lines, favorite}；解析失败直接忽略。
+     * payload: {url, title, startTime, userAgent, lines, favorite}；解析失败直接忽略。
      * 播放器里的收藏、选集、换线通过 [emit] 回传网页（favorite / switch / closed 等事件）。
      */
     @JavascriptInterface
@@ -47,6 +49,15 @@ class ShellBridge(private val activity: MainActivity, private val webView: WebVi
     @JavascriptInterface
     fun stop() {
         activity.runOnUiThread { PlayerActivity.closeCurrent() }
+    }
+
+    /**
+     * 网页首屏画完后调一次。壳用它确认脚本真的跑起来了：
+     * 老内核连页面脚本都解析不了时不会有这一声，壳超时后给出提示，而不是留一块空页面。
+     */
+    @JavascriptInterface
+    fun booted() {
+        activity.runOnUiThread { activity.onPageBooted() }
     }
 
     /**

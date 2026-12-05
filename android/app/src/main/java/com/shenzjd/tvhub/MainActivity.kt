@@ -52,7 +52,9 @@ class MainActivity : Activity() {
     private lateinit var bridge: ShellBridge
     private lateinit var localWeb: LocalWeb
     private lateinit var errorPanel: LinearLayout
+    private lateinit var errorTitle: TextView
     private lateinit var errorDetail: TextView
+    private lateinit var errorHint: TextView
     private lateinit var splashView: LinearLayout
     private var splashPulse: ValueAnimator? = null
     private var updateChecked = false
@@ -68,6 +70,21 @@ class MainActivity : Activity() {
     private val loadWatchdog = Runnable {
         Log.i(TAG, "watchdog fired, pageLoaded=$pageLoaded")
         if (!pageLoaded) showError("加载超时：15 秒内没有收到页面响应")
+    }
+
+    // 网页内核（Chromium）的主版本号。页面脚本用了可选链等新语法，老内核连解析都过不去，
+    // 只会留下一块空页面，所以要把它量出来，出问题时说清楚是内核太旧。
+    @Volatile
+    private var chromium = 0
+
+    // 页面加载完成、网页却一直没有回「已启动」（见 ShellBridge.booted）：
+    // 多半是内核太旧、脚本解析失败，给一句看得懂的提示，而不是留一块空页面。
+    private var pageBooted = false
+    private val bootWatchdog = Runnable {
+        if (!pageBooted && !errorPanel.isShown) {
+            Log.w(TAG, "boot watchdog fired, chromium=$chromium")
+            showBootFailure()
+        }
     }
 
     // 下载完成由系统通知，拿到 DownloadManager 的 content:// 地址直接调安装器
@@ -110,6 +127,10 @@ class MainActivity : Activity() {
         )
         webView.setBackgroundColor(BG)
         webView.overScrollMode = View.OVER_SCROLL_NEVER
+        // 趁 UA 还是默认值先读内核版本；下面的 UA 标记只追加在末尾，不影响这个数
+        chromium = Regex("Chrome/(\\d+)").find(webView.settings.userAgentString.orEmpty())
+            ?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        Log.i(TAG, "webView chromium=$chromium sdk=${Build.VERSION.SDK_INT}")
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -156,6 +177,8 @@ class MainActivity : Activity() {
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 Log.i(TAG, "onPageStarted $url")
                 pageLoaded = false
+                pageBooted = false
+                mainHandler.removeCallbacks(bootWatchdog)
                 startWatchdog()
             }
 
@@ -166,12 +189,15 @@ class MainActivity : Activity() {
                 hideSplash()
                 // UA 之外的第二重保险：页面脚本早期就能读到电视标记
                 view.evaluateJavascript("window.__TVHUB_TV__=true", null)
+                // 只有随包的页面保证会回「已启动」。远端站点的版本不受这里控制，不盯它
+                if (BuildConfig.USE_LOCAL_WEB && Uri.parse(url).host == LOCAL_HOST) armBootWatchdog()
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (!request.isForMainFrame) return
                 pageLoaded = true
                 mainHandler.removeCallbacks(loadWatchdog)
+                mainHandler.removeCallbacks(bootWatchdog)
                 // 本地资源异常时先回退远端站点，避免一个缺文件就让电视完全打不开
                 if (BuildConfig.USE_LOCAL_WEB && !localFallbackTried && request.url.host == LOCAL_HOST) {
                     localFallbackTried = true
@@ -238,6 +264,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(loadWatchdog)
+        mainHandler.removeCallbacks(bootWatchdog)
         runCatching { unregisterReceiver(downloadReceiver) }
         bridge.destroy()
         (webView.parent as? ViewGroup)?.removeView(webView)
@@ -328,12 +355,12 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT
         )
 
-        val text = TextView(this)
-        text.setTextColor(Color.parseColor("#e6edf7"))
-        text.textSize = 20f
-        text.gravity = android.view.Gravity.CENTER
-        text.text = "网络连接失败，请检查网络后重试"
-        panel.addView(text)
+        errorTitle = TextView(this)
+        errorTitle.setTextColor(Color.parseColor("#e6edf7"))
+        errorTitle.textSize = 20f
+        errorTitle.gravity = android.view.Gravity.CENTER
+        errorTitle.text = LOAD_ERROR_TITLE
+        panel.addView(errorTitle)
 
         errorDetail = TextView(this)
         errorDetail.setTextColor(Color.parseColor("#8f9bb3"))
@@ -342,13 +369,13 @@ class MainActivity : Activity() {
         errorDetail.setPadding(64, 18, 64, 0)
         panel.addView(errorDetail)
 
-        val hint = TextView(this)
-        hint.setTextColor(Color.parseColor("#6b7689"))
-        hint.textSize = 13f
-        hint.gravity = android.view.Gravity.CENTER
-        hint.setPadding(64, 26, 64, 0)
-        hint.text = "页面已经打包在本地；如果这里打不开，多半是片源接口或当前网络被电视拦住了"
-        panel.addView(hint)
+        errorHint = TextView(this)
+        errorHint.setTextColor(Color.parseColor("#6b7689"))
+        errorHint.textSize = 13f
+        errorHint.gravity = android.view.Gravity.CENTER
+        errorHint.setPadding(64, 26, 64, 0)
+        errorHint.text = LOAD_ERROR_HINT
+        panel.addView(errorHint)
 
         val retry = Button(this)
         retry.text = "重新加载"
@@ -363,11 +390,45 @@ class MainActivity : Activity() {
         return panel
     }
 
-    private fun showError(detail: String = "") {
+    // 默认是「网络不通」的说法；脚本没跑起来时由 showBootFailure 换成内核相关的说法
+    private fun showError(detail: String = "", title: String = LOAD_ERROR_TITLE, hint: String = LOAD_ERROR_HINT) {
         hideSplash()
+        errorTitle.text = title
         errorDetail.text = detail
+        errorHint.text = hint
         errorPanel.visibility = View.VISIBLE
         errorPanel.requestFocus()
+    }
+
+    private fun armBootWatchdog() {
+        mainHandler.removeCallbacks(bootWatchdog)
+        mainHandler.postDelayed(bootWatchdog, BOOT_TIMEOUT_MS)
+    }
+
+    /** 网页首屏画完了（网页侧经 ShellBridge.booted 回调）。 */
+    fun onPageBooted() {
+        pageBooted = true
+        mainHandler.removeCallbacks(bootWatchdog)
+        Log.i(TAG, "page booted, chromium=$chromium")
+    }
+
+    fun chromiumVersion(): Int = chromium
+
+    private fun showBootFailure() {
+        val version = if (chromium > 0) "Chromium $chromium" else "未知版本"
+        if (chromium in 1 until MIN_CHROMIUM) {
+            showError(
+                detail = "网页内核是 $version，TvHub 需要 Chromium $MIN_CHROMIUM 及以上",
+                title = "这台电视的系统内核太旧",
+                hint = "系统 WebView 随电视固件定制，应用没法自行升级它"
+            )
+            return
+        }
+        showError(
+            detail = "页面加载完成，但脚本没有运行起来（网页内核 $version）",
+            title = "页面没有启动",
+            hint = "可以点「重新加载」再试一次"
+        )
     }
 
     private fun startUrl(): String =
@@ -408,6 +469,8 @@ class MainActivity : Activity() {
     private fun reload() {
         errorPanel.visibility = View.GONE
         pageLoaded = false
+        pageBooted = false
+        mainHandler.removeCallbacks(bootWatchdog)
         webView.requestFocus()
         startWatchdog()
         val url = currentUrl.ifBlank { startUrl() }
@@ -527,6 +590,12 @@ class MainActivity : Activity() {
         const val TAG = "TvHubWeb"
         const val LOCAL_HOST = "appassets.androidplatform.net"
         const val LOAD_TIMEOUT_MS = 15000L
+        // 随包的页面从本地加载，首屏在页面加载完成的一瞬间就画好了；等这么久还没有「已启动」就是脚本没跑起来
+        const val BOOT_TIMEOUT_MS = 8000L
+        // 页面脚本用了可选链和空值合并，Chromium 80 才支持；更老的内核会在解析阶段直接失败
+        const val MIN_CHROMIUM = 80
+        const val LOAD_ERROR_TITLE = "网络连接失败，请检查网络后重试"
+        const val LOAD_ERROR_HINT = "页面已经打包在本地；如果这里打不开，多半是片源接口或当前网络被电视拦住了"
         const val BACK_SCRIPT =
             "(function(){try{return !!(window.__tvhubBack&&window.__tvhubBack())}catch(e){return false}})()"
     }

@@ -11,6 +11,7 @@ import { renderSources } from './views/sources.js'
 import { initTv, tvMode } from './lib/tv.js'
 import { openTvSearch } from './lib/tv-search.js'
 import { setDirectPlayHandler } from './lib/nav.js'
+import { shell } from './lib/shell.js'
 
 // 电视端点卡片直连播放器；网页端保持原来的详情页流程。
 setDirectPlayHandler(playDirect)
@@ -25,6 +26,8 @@ async function init() {
   bindGlobal()
   await loadSources()
   route()
+  // 到这里首屏已经画出来。壳在等这一声：等不到就说明脚本没跑起来，它会给出提示
+  shell.booted()
 }
 
 function route() {
