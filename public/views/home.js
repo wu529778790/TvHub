@@ -19,6 +19,31 @@ let homeAutoplay = null
 let homeActiveIndex = 0
 let homeCopyTimer = 0
 let heroArtFront = 'heroArt'
+// 首屏当前的精选清单；焦点进出精选条的处理函数只挂一次，要从这里拿最新的一份
+let homeFeaturedItems = []
+
+// 电视端：焦点在轮播条上左右移动时实时切换大图（Apple TV 行为），焦点离开轮播条后恢复自动轮播。
+//
+// 监听挂在 #app 上、整个页面只挂一次：收起没片源的 banner 后精选条会原地重铺，挂在 track 上会越挂越多。
+// 也不能写 track.onfocusin：Chromium 里挂在上层元素上的 onfocusin / onfocusout 不会因子元素获得焦点而触发，
+// 大图就成了自顾自轮播、OK 放的却不是画面上那一部。
+app.addEventListener('focusin', event => {
+  if (!tvMode) return
+  const card = event.target.closest && event.target.closest('.home-featured-track [data-featured]')
+  if (!card) return
+  const index = Number(card.dataset.featured)
+  if (!homeFeaturedItems[index]) return
+  stopHomeAutoplay()
+  selectFeatured(homeFeaturedItems, index, homeToken)
+})
+
+app.addEventListener('focusout', event => {
+  if (!tvMode) return
+  const track = event.target.closest && event.target.closest('.home-featured-track')
+  // 焦点只是在条内换了一张卡，不算离开
+  if (!track || track.contains(event.relatedTarget)) return
+  startHomeAutoplay(homeFeaturedItems, homeToken)
+})
 
 const TMDB_IMAGE = /^https:\/\/image\.tmdb\.org\/t\/p\//
 
@@ -629,6 +654,7 @@ async function loadHomeFeatured(myToken) {
 
   track.style.setProperty('--featured-cols', String(picked.length))
   track.innerHTML = picked.map((item, index) => featuredCard(item, index)).join('')
+  homeFeaturedItems = picked
   // 用赋值而不是 addEventListener：收起没片源的 banner 后会原地重铺，不能每次都再挂一个监听
   track.onclick = event => {
     const card = event.target.closest('[data-featured]')
@@ -649,21 +675,6 @@ async function loadHomeFeatured(myToken) {
       return
     }
     selectFeatured(picked, index, myToken)
-    startHomeAutoplay(picked, myToken)
-  }
-  // 电视端：焦点在轮播条上左右移动时实时切换大图（Apple TV 行为），
-  // 焦点离开轮播条后恢复自动轮播
-  track.onfocusin = event => {
-    if (!tvMode) return
-    const card = event.target.closest?.('[data-featured]')
-    if (!card) return
-    const index = Number(card.dataset.featured)
-    if (!picked[index]) return
-    stopHomeAutoplay()
-    selectFeatured(picked, index, myToken)
-  }
-  track.onfocusout = event => {
-    if (!tvMode || track.contains(event.relatedTarget)) return
     startHomeAutoplay(picked, myToken)
   }
   const scrim = document.getElementById('heroScrim')
@@ -762,12 +773,14 @@ function setHeroCopy(item, animate, myToken) {
   const action = document.getElementById('heroAction')
   if (!copy || !title || !meta || !action) return
 
+  // OK 放的必须是「当前选中的这一部」，所以立刻换，不等文案淡出走完：
+  // 连着换卡再按 OK 时，慢半拍的按钮不能把要放的片带回上一部
+  if (myToken === homeToken) action.onclick = () => openFeatured(item)
   const update = () => {
     if (myToken !== homeToken || !copy.isConnected) return
     title.textContent = item.title
     meta.textContent = [item.year, item.rate ? `★ ${item.rate.toFixed(1)}` : '', item.kind === 'tv' ? '剧集' : '电影']
       .filter(Boolean).join(' · ')
-    action.onclick = () => openFeatured(item)
     copy.classList.remove('is-changing')
   }
 
